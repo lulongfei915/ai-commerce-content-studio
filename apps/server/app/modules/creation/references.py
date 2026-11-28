@@ -23,6 +23,7 @@ def resolve_reference(
     origin: str = "independent",
     *,
     draft: Creation | None = None,
+    allow_pending_canvas: bool = True,
 ) -> ReferenceView:
     if data.kind == "case":
         case, file = licensed_case_file(
@@ -32,7 +33,9 @@ def resolve_reference(
     elif data.kind == "result":
         if draft is None:
             reject(field, "reference_not_ready")
-        output = output_source(db, draft, data.source_id, field)
+        output = output_source(
+            db, draft, data.source_id, field, allow_pending_canvas=allow_pending_canvas
+        )
         file = ready_file(db, product.tenant_id, output.file_id or "", field)
         if output.file_version != file.version:
             reject(field, "reference_version_invalid")

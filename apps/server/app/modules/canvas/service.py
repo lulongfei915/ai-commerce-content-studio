@@ -7,7 +7,7 @@ from app.modules.assets.models import PrivateFile
 from app.modules.cases.models import Case
 from app.modules.creation.lineage import output_files
 from app.modules.creation.models import Creation
-from app.modules.creation.results import file_ready, result_rows, result_view
+from app.modules.creation.results import file_ready, pending_canvas_image, result_rows, result_view
 from app.modules.creation.schemas import ReferenceView
 from app.modules.creation.service import view
 from app.modules.products.models import ProductPhotoBinding
@@ -180,7 +180,7 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
                 source_version=result.version,
                 execution_id=result.execution_id,
                 previewable=result.previewable,
-                referenceable=result.referenceable,
+                referenceable=result.referenceable or pending_canvas_image(output, owner, file),
             )
         )
     existing = {node.id for node in nodes}

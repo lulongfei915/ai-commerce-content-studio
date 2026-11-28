@@ -1,4 +1,4 @@
-.canvas-stage[data-editing-media] .canvas-focused .canvas-node-creation {
+.canvas-stage[data-editing-media='video'] .canvas-focused .canvas-node-creation {
   position: relative;
   display: block;
   outline: 0;
@@ -7,39 +7,27 @@
   border-radius: 5px;
   box-shadow: none;
 }
-.canvas-stage[data-editing-media] .canvas-focused .canvas-node-heading {
+.canvas-stage[data-editing-media='video'] .canvas-focused .canvas-node-heading {
   position: absolute;
   bottom: calc(100% + 3px);
   padding: 0;
   font-size: 10px;
   color: #bcbcc1;
 }
-.canvas-stage[data-editing-media] .canvas-focused .canvas-node-heading b {
+.canvas-stage[data-editing-media='video'] .canvas-focused .canvas-node-heading b {
   font-weight: 500;
 }
-.canvas-stage[data-editing-media='image'] .canvas-focused .canvas-image-node {
-  background: #202020;
-  border-color: #adadad;
-  border-radius: 8px;
-}
-.canvas-stage[data-editing-media] .canvas-focused .canvas-node-media {
+.canvas-stage[data-editing-media='video'] .canvas-focused .canvas-node-media {
   height: auto;
-  aspect-ratio: 16/9;
+  aspect-ratio: 4/3;
   border-radius: 4px;
   background: #212123;
 }
-.canvas-stage[data-editing-media='video'] .canvas-focused .canvas-node-media {
-  aspect-ratio: 4/3;
-}
-.canvas-stage[data-editing-media='image'] .canvas-focused .canvas-image-node .canvas-node-media {
-  border-radius: 7px;
-  background: #202020;
-}
-.canvas-stage[data-editing-media] .canvas-focused .canvas-media-symbol {
+.canvas-stage[data-editing-media='video'] .canvas-focused .canvas-media-symbol {
   color: #606064;
   font-size: 21px;
 }
-.canvas-stage[data-editing-media] .canvas-focused .canvas-node-meta {
+.canvas-stage[data-editing-media='video'] .canvas-focused .canvas-node-meta {
   position: absolute;
   inset: auto 0 0;
   padding: 3px 6px;
@@ -47,21 +35,24 @@
   background: transparent;
   font-size: 7px;
 }
-.canvas-stage[data-editing-media] .canvas-focused .react-flow__handle {
+.canvas-stage[data-editing-media='video'] .canvas-focused .react-flow__handle {
   width: 7px;
   height: 7px;
   border: 1px solid #66666a;
   background: #313134;
 }
-.canvas-stage[data-editing-media] .canvas-focused .react-flow__handle:not(.connectable) {
+.canvas-stage[data-editing-media='video'] .canvas-focused .react-flow__handle:not(.connectable) {
   opacity: 0.55;
 }
 .workspace .canvas-composer-panel {
-  --editor-paper: #232325;
-  --editor-line: #39393c;
+  --editor-paper: #242424;
+  --editor-line: #373737;
   --editor-ink: #eaeaec;
+  --composer-inline: 16px;
+  --composer-top: 10px;
+  --composer-close-size: 26px;
   max-height: calc(100% - var(--panel-top) - 58px);
-  border: 0;
+  border: 1px solid var(--editor-line);
   border-radius: 8px;
   background: var(--editor-paper);
   color: var(--editor-ink);
@@ -69,11 +60,14 @@
   display: flex;
   flex-direction: column;
 }
-.canvas-composer-panel .canvas-panel-header {
+.workspace .canvas-composer-panel .canvas-panel-header {
   position: absolute;
-  right: 1px;
-  bottom: calc(100% + 3px);
+  z-index: 1;
+  top: var(--composer-top);
+  right: var(--composer-inline);
+  min-height: 28px;
   padding: 0;
+  border: 0;
 }
 .canvas-composer-panel .canvas-panel-header h3 {
   position: absolute;
@@ -83,11 +77,17 @@
   overflow: hidden;
 }
 .workspace .canvas-composer-panel .canvas-panel-header button {
-  width: 25px;
-  min-height: 25px;
-  color: #aaa9af;
-  background: #252527;
-  border-radius: 50%;
+  flex-basis: var(--composer-close-size);
+  width: var(--composer-close-size);
+  min-height: var(--composer-close-size);
+  color: #a9a9a9;
+  background: transparent;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.workspace .canvas-composer-panel .canvas-panel-header button:enabled:hover {
+  color: #eee;
+  background: #343434;
 }
 .canvas-composer-panel .canvas-panel-content,
 .canvas-composer-panel .creative-in-canvas {
@@ -111,14 +111,11 @@
   display: flex;
   flex-flow: column;
   gap: 7px;
-  padding: 10px 12px 8px;
-  background: var(--editor-paper);
-  border: 1px solid var(--editor-line);
-  border-radius: 8px;
+  padding: var(--composer-top) var(--composer-inline) 8px;
   min-width: 0;
 }
-.composer-writing-surface:focus-within {
-  border-color: #59595d;
+.composer-prompt-actions {
+  margin-inline-end: calc(var(--composer-close-size) + 5px);
 }
 .composer-prompt-actions,
 .composer-bar,
@@ -134,45 +131,39 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-height: 29px;
+  min-height: 28px;
   padding: 3px 7px;
-  background: #303033;
-  color: #c5c5cb;
+  background: #2e2e2e;
+  color: #c2c2c2;
   border: 1px solid transparent;
   border-radius: 6px;
   font-size: 12px;
 }
-.composer-source-tools {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  margin-inline-start: 3px;
-  padding-inline-start: 7px;
-  border-inline-start: 1px solid var(--editor-line);
-}
-.workspace .composer-source-tools button {
-  width: 30px;
-  min-height: 30px;
-  padding: 0;
+.workspace .composer-prompt-actions button.composer-material-trigger {
+  width: 28px;
+  margin-inline-start: auto;
   background: transparent;
-  font-size: 16px;
+  font-size: 14px;
 }
-.composer-source-tools button img {
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
-  object-fit: cover;
+.composer-material-menu .ant-dropdown-menu {
+  background: #28292c;
+  border: 1px solid #45464a;
+  color-scheme: dark;
+}
+.composer-material-menu .ant-dropdown-menu .ant-dropdown-menu-item { color: #f2f2f3; }
+.composer-material-menu .ant-dropdown-menu .ant-dropdown-menu-item:hover,
+.composer-material-menu .ant-dropdown-menu .ant-dropdown-menu-item-active {
+  background: #3c3d41;
 }
 .workspace .composer-writing-surface button:not(:disabled):hover {
   background: #39393d;
   color: white;
 }
-.workspace .canvas-panel.canvas-composer-panel .creative-prompt textarea {
+.workspace .canvas-panel.canvas-composer-panel .canvas-prompt-editor {
   display: block;
   min-height: 0;
   height: 82px;
-  resize: none;
-  padding: 5px 2px;
+  padding: 5px 0;
   color: var(--editor-ink);
   border: 0;
   background: transparent;
@@ -180,10 +171,15 @@
   font-size: 15px;
   line-height: 1.55;
   outline: none;
+  overflow: auto;
+  overflow-wrap: anywhere;
   overscroll-behavior: contain;
 }
-.workspace .canvas-composer-panel .creative-prompt textarea::placeholder {
-  color: #909096;
+.canvas-prompt-editor[data-placeholder]:not([data-placeholder=''])::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  color: #a0a0a0;
+  pointer-events: none;
 }
 .workspace .composer-spec-trigger {
   gap: 9px;
@@ -227,6 +223,9 @@
 }
 .canvas-image-parameters .quick-parameter-trigger .anticon:first-child {
   font-size: 13px;
+}
+.workspace .canvas-image-parameters > .quick-parameter-trigger:first-child {
+  padding-inline-start: 0;
 }
 .workspace .canvas-image-parameters .quick-parameter-trigger[aria-expanded='true'] {
   background: #363636;
@@ -319,7 +318,7 @@
   padding: 5px 10px;
   border: 0;
   border-radius: 7px;
-  background: var(--canvas-accent);
+  background: #f2f2f2;
   color: var(--canvas-on-accent);
   font-size: 13px;
   font-weight: 650;
@@ -329,8 +328,8 @@
 }
 .workspace .composer-bar .image-generate:disabled {
   opacity: 1;
-  background: #555559;
-  color: #dadade;
+  background: #3c3c3c;
+  color: #bdbdbd;
 }
 .composer-feedback:empty {
   display: none;
@@ -362,25 +361,31 @@
 }
 .workspace .canvas-composer .canvas-reference-strip {
   max-width: 100%;
+  padding-inline: 0;
   overflow-x: auto;
 }
 @media (max-width: 700px) {
   .workspace .canvas-composer-panel {
+    --composer-inline: 10px;
     top: auto;
     bottom: 58px;
     left: 6px;
     width: calc(100% - 12px);
     max-height: calc(100% - 156px);
   }
-  .composer-source-tools {
-    margin-inline-start: 0;
-    padding-inline-start: 0;
-    border-inline-start: 0;
-  }
-  .composer-writing-surface {
-    padding-inline: 8px;
-  }
   .workspace .composer-spec-trigger {
     width: 100%;
+  }
+}
+@media (max-width: 370px) {
+  .composer-prompt-actions {
+    gap: 4px;
+  }
+  .workspace .composer-prompt-actions button {
+    padding-inline: 5px;
+    font-size: 11px;
+  }
+  .workspace .composer-prompt-actions button.composer-material-trigger {
+    width: 24px;
   }
 }

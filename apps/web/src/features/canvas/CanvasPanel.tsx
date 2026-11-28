@@ -13,6 +13,7 @@ export function CanvasPanel({
   returnFocusId,
   busy,
   editor,
+  suspended = false,
 }: {
   title: string;
   children: ReactNode;
@@ -22,6 +23,7 @@ export function CanvasPanel({
   returnFocusId?: string;
   busy: boolean;
   editor: boolean;
+  suspended?: boolean;
 }) {
   const label = useId();
   const panel = useRef<HTMLElement>(null);
@@ -74,12 +76,12 @@ export function CanvasPanel({
     const origin = document.activeElement as HTMLElement | null;
     const prompt =
       stage.clientWidth > 700 && editor
-        ? panel.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="提示词"]')
+        ? panel.current?.querySelector<HTMLElement>('[role="textbox"][aria-label="提示词"]')
         : null;
     (prompt ?? close.current)?.focus({ preventScroll: true });
     return () => {
-      function restoreFocus() {
-        if (stage.querySelector('.canvas-panel')) return;
+      function restoreFocus(remaining: number) {
+        if (!stage.isConnected || stage.querySelector('.canvas-panel')) return;
         const node = returnFocusId
           ? stage.querySelector<HTMLElement>(
               `.react-flow__node[data-id="${CSS.escape(returnFocusId)}"]`,
@@ -88,17 +90,20 @@ export function CanvasPanel({
         const target = node ?? origin;
         if (target?.isConnected && !target.closest('[inert]')) {
           target.focus({ preventScroll: true });
+          if (document.activeElement === target) return;
         }
+        if (remaining > 0) requestAnimationFrame(() => restoreFocus(remaining - 1));
       }
-      requestAnimationFrame(() => requestAnimationFrame(restoreFocus));
+      requestAnimationFrame(() => requestAnimationFrame(() => restoreFocus(8)));
     };
   }, [editor, returnFocusId, stage]);
   useEffect(() => {
+    if (suspended) return;
     function onEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.isComposing || stage.querySelector('dialog[open]')) return;
       if (
         event.target instanceof Element &&
-        event.target.closest('[data-parameter-open], [data-reference-mention-open]')
+        event.target.closest('[data-parameter-open], [data-reference-mention-open], [data-material-open], .composer-material-menu')
       ) return;
       event.stopPropagation();
       event.preventDefault();
@@ -106,7 +111,7 @@ export function CanvasPanel({
     }
     document.addEventListener('keydown', onEscape, true);
     return () => document.removeEventListener('keydown', onEscape, true);
-  }, [busy, onClose, stage]);
+  }, [busy, onClose, stage, suspended]);
   const style = {
     '--panel-left': `${position.left}px`,
     '--panel-top': `${position.top}px`,
@@ -115,6 +120,7 @@ export function CanvasPanel({
   return (
     <div
       className={editor ? 'canvas-scrim canvas-editor-layer' : 'canvas-scrim'}
+      hidden={suspended}
       onPointerDown={(event) => {
         if (event.currentTarget === event.target && !busy) onClose();
       }}

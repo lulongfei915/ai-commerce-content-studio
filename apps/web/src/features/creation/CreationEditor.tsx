@@ -9,6 +9,8 @@ import { ParametersFields } from './ParametersFields';
 import { ReferenceStrip } from './ReferenceStrip';
 import { CanvasComposer } from './CanvasComposer';
 import { CanvasPromptField, DraftPromptField, type CanvasMentionMaterial } from './CanvasPromptField';
+import { promptLimit, referencePattern, referenceTag } from './canvasPromptReferences';
+import type { CanvasPromptHandle } from './useCanvasPromptEditor';
 import { VideoFields } from './VideoFields';
 import { ImageProduction } from './ImageProduction';
 import type { ImageExecution } from './useImageExecution';
@@ -71,6 +73,7 @@ export function CreationEditor({
   };
   const { prompt, parameters } = values;
   const video = values.video ?? savedVideo;
+  const canvasPrompt = useRef<CanvasPromptHandle>(null);
   const text = useRef<HTMLTextAreaElement>(null);
   const [picker, setPicker] = useState<'case' | 'template'>();
   const [working, setBusy] = useState(false);
@@ -80,7 +83,7 @@ export function CreationEditor({
   const [issues, setIssues] = useState<Issue[]>();
   const dirty = Boolean(edits);
   const known = new Set(draft.references.map((ref) => ref.id));
-  const dangling = [...prompt.matchAll(/\[\[ref:([^\]\r\n]+)\]\]/g)].some(
+  const dangling = [...prompt.matchAll(referencePattern)].some(
     ([, id]) => !known.has(id),
   );
   useEffect(() => {
@@ -130,21 +133,9 @@ export function CreationEditor({
       .catch((cause: unknown) => setError(actionError(cause)))
       .finally(() => setBusy(false));
   }
-  function insert(ref: Reference) {
-    const at = text.current?.selectionStart ?? prompt.length;
-    const end = text.current?.selectionEnd ?? at;
-    const tag = `[[ref:${ref.id}]]`;
-    const next = `${prompt.slice(0, at)}${tag}${prompt.slice(end)}`;
-    if (next.length > 6000) return;
-    edit({ ...values, prompt: next });
-    requestAnimationFrame(() => {
-      text.current?.focus();
-      text.current?.setSelectionRange(at + tag.length, at + tag.length);
-    });
-  }
   const promptField = inCanvas ? (
     <CanvasPromptField
-      text={text}
+      control={canvasPrompt}
       prompt={prompt}
       video={isVideo}
       busy={busy}
@@ -155,9 +146,9 @@ export function CreationEditor({
       onAttach={async (attach) => {
         start();
         try {
-          const { updated, ref } = await attach();
-          onSaved(updated);
-          return ref;
+          const attached = await attach();
+          onSaved(attached.updated);
+          return attached;
         } finally {
           setBusy(false);
         }
@@ -186,7 +177,7 @@ export function CreationEditor({
       references={draft.references}
       busy={busy}
       preview={previewUrl}
-      insert={insert}
+      insert={(ref) => canvasPrompt.current?.insert(ref)}
       locate={onLocateReference}
       remove={(ref) => run(() => removeReference(draft, token, ref.id), 'references')}
     />
@@ -293,7 +284,19 @@ export function CreationEditor({
           draft={draft}
           busy={busy}
           preview={previewUrl}
-          insert={insert}
+          insert={(ref) => {
+            const field = text.current;
+            if (!field) return;
+            const start = field.selectionStart;
+            const tag = referenceTag(ref.id);
+            const next = `${prompt.slice(0, start)}${tag}${prompt.slice(field.selectionEnd)}`;
+            if (next.length > promptLimit) return;
+            edit({ ...values, prompt: next });
+            requestAnimationFrame(() => {
+              field.focus();
+              field.setSelectionRange(start + tag.length, start + tag.length);
+            });
+          }}
           remove={(ref) => run(() => removeReference(draft, token, ref.id), 'references')}
           updateUsage={(ref, usage) =>
             run(
@@ -364,8 +367,9 @@ export function CreationEditor({
       className={`work-form creative-editor${inCanvas ? ' creative-in-canvas' : ' work-card'}`}
       aria-label="创作编辑器"
     >
-      {inCanvas ? (
+      {inCanvas && imageExecution ? (
         <CanvasComposer
+          execution={imageExecution}
           draft={draft}
           product={product}
           token={token}
@@ -379,7 +383,8 @@ export function CreationEditor({
           storyboard={storyboard}
           feedback={feedback}
           onSaved={onSaved}
-          onPrompt={(value) => edit({ ...values, prompt: value })}
+          onInsertPreset={(value) => canvasPrompt.current?.insertText(value) ?? false}
+          onRememberCaret={() => canvasPrompt.current?.rememberCaret()}
           onChangeParameters={edit}
           onTemplate={() => setPicker('template')}
           onCase={() => setPicker('case')}
@@ -391,19 +396,6 @@ export function CreationEditor({
             run(() => addProductPhotoReference(draft, token, photo), 'references')
           }
           onResetParameters={resetParameters}
-          onPreparePromptTools={async () => {
-            if (!dirty) return true;
-            start();
-            try {
-              await prepareDraft();
-              return true;
-            } catch (cause) {
-              setError(actionError(cause));
-              return false;
-            } finally {
-              setBusy(false);
-            }
-          }}
           onGenerate={async (submit) => {
             start();
             try {

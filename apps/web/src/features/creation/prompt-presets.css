@@ -1,0 +1,245 @@
+.studio-dialog.preset-dialog {
+  --preset-surface: #1d1e20;
+  --preset-field: #28292c;
+  --preset-line: #45464a;
+  --preset-text: #f2f2f3;
+  --preset-muted: #b9b9bf;
+  inset: 0;
+  margin: auto;
+  width: min(860px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid var(--preset-line);
+  border-radius: 8px;
+  background: var(--preset-surface);
+  color: var(--preset-text);
+  color-scheme: dark;
+  font-size: 13px;
+}
+.preset-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.studio-dialog.preset-library[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  height: min(440px, calc(100dvh - 24px));
+  overflow: hidden;
+}
+.studio-dialog.preset-dialog > header {
+  min-width: 0;
+  min-height: 54px;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 18px;
+}
+.preset-dialog > header h2 {
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+.preset-dialog > header > button {
+  flex: 0 0 32px;
+  width: 32px;
+  padding: 0;
+  min-height: 32px;
+  font-size: 21px;
+  background: transparent;
+}
+.preset-dialog button,
+.preset-dialog :is(input, textarea, select) {
+  color: var(--preset-text);
+  border-color: var(--preset-line);
+}
+.preset-dialog button:focus-visible,
+.preset-dialog :is(input, textarea, select):focus-visible {
+  outline: 2px solid #d1d2d5;
+  outline-offset: 2px;
+}
+.preset-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.preset-dialog .preset-tabs button {
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--preset-muted);
+  font-weight: 600;
+}
+.preset-dialog .preset-tabs button[aria-selected='true'] {
+  background: var(--preset-field);
+  color: var(--preset-text);
+}
+.preset-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px 12px;
+  border-bottom: 1px solid var(--preset-line);
+}
+.preset-search {
+  display: flex;
+  align-items: center;
+  min-width: min(170px, 100%);
+  max-width: 320px;
+  flex: 1;
+  gap: 7px;
+  padding: 0 10px;
+  background: var(--preset-field);
+  color: var(--preset-muted);
+  border: 1px solid var(--preset-line);
+  border-radius: 6px;
+}
+.preset-dialog .preset-search input {
+  min-width: 0;
+  width: 100%;
+  height: 34px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.preset-search:focus-within { outline: 2px solid #d1d2d5; outline-offset: 2px; }
+.preset-toolbar > :last-child:not(.preset-search) { margin-inline-start: auto; }
+.preset-dialog button.preset-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  gap: 6px;
+  background: #ececee;
+  border-color: #ececee;
+  color: #1b1b1d;
+  font-weight: 600;
+}
+.preset-dialog button.preset-primary:enabled:hover { background: #fff; }
+.preset-results {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 18px;
+}
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  align-content: start;
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.preset-card {
+  position: relative;
+  min-width: 0;
+}
+.preset-dialog button.preset-card-open {
+  width: 100%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 20px;
+  gap: 10px;
+  height: 164px;
+  padding: 12px;
+  background: #26272a;
+  text-align: start;
+  border-radius: 8px;
+}
+.preset-dialog button.preset-card-open:enabled:hover {
+  background: #2e2f33;
+  border-color: #86878b;
+}
+.preset-card-copy {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  align-self: start;
+  color: var(--preset-muted);
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.preset-card-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.preset-card:has(.preset-card-actions) .preset-card-title { padding-inline-end: 66px; }
+.preset-card-actions {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  display: flex;
+  gap: 2px;
+}
+.preset-dialog .preset-card-actions button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  min-height: 30px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+}
+.preset-state {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 190px;
+  gap: 8px;
+  color: var(--preset-muted);
+  text-align: center;
+}
+.preset-empty {
+  border: 1px dashed var(--preset-line);
+  border-radius: 8px;
+}
+.preset-empty > .anticon { font-size: 26px; }
+.studio-dialog.preset-detail { width: min(480px, calc(100% - 24px)); }
+.preset-form,
+.preset-detail-copy,
+.preset-delete-copy { margin: 0 18px 16px; }
+.preset-form { display: grid; gap: 12px; }
+.preset-dialog .preset-form :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--preset-field);
+}
+.preset-form textarea { height: min(220px, 36dvh); resize: vertical; }
+.preset-detail-copy {
+  max-height: min(48dvh, 350px);
+  overflow: auto;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--preset-field);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.preset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 18px 16px;
+}
+.preset-form .preset-actions { margin: 0; }
+.preset-error { margin: 0 18px 12px; color: #ffb8ad; }
+.preset-form .preset-error { margin: 0; }
+.preset-dialog button.preset-danger { color: #ffb8ad; }
+.preset-history-feedback { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 500px) {
+  .studio-dialog.preset-dialog > header,
+  .preset-toolbar,
+  .preset-results { padding-inline: 10px; }
+  .preset-tabs { gap: 2px; }
+  .preset-dialog .preset-tabs button { padding-inline: 5px; font-size: 12px; }
+  .preset-grid { gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .preset-dialog button.preset-card-open { height: 150px; padding: 9px; }
+  .preset-card:has(.preset-card-actions) .preset-card-title { padding-inline-end: 0; }
+  .preset-card:has(.preset-card-actions) button.preset-card-open { height: 176px; padding-bottom: 35px; }
+}

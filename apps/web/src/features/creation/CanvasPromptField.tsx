@@ -1,6 +1,9 @@
 import { FileImageOutlined, VideoCameraOutlined } from '@ant-design/icons';
-import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import type { EditorView } from 'prosemirror-view';
 import { actionError, type Draft, type Reference } from './api';
+import { promptLimit } from './canvasPromptReferences';
+import { useCanvasPromptEditor, type CanvasPromptHandle } from './useCanvasPromptEditor';
 import './canvas-prompt.css';
 
 type Material = {
@@ -16,24 +19,23 @@ export type CanvasMentionMaterial = Material & {
 type Choice = Material & { reference?: Reference; attach?: CanvasMentionMaterial['attach'] };
 type Mention = { start: number; end: number; query: string };
 
-function mentionAt(field: HTMLTextAreaElement): Mention | undefined {
-  const end = field.selectionStart;
-  if (end !== field.selectionEnd) return;
-  const match = /[@＠]([^\s@＠[\]，。！？、；：,!?;:]*)$/.exec(field.value.slice(0, end));
-  if (match) return { start: match.index, end, query: match[1] };
+function mentionAt(view: EditorView): Mention | undefined {
+  if (!view.state.selection.empty) return;
+  const end = view.state.selection.from;
+  const before = view.state.doc.textBetween(1, end, '', '\n');
+  const match = /[@＠]([^\s@＠[\]，。！？、；：,!?;:]*)$/.exec(before);
+  if (match) return { start: 1 + match.index, end, query: match[1] };
 }
 
-const promptLimit = 6000;
-const referenceTag = (id: string) => `[[ref:${id}]]`;
-
 type PromptFieldProps = {
-  text: RefObject<HTMLTextAreaElement>;
   prompt: string;
   busy: boolean;
   onChange: (prompt: string) => void;
 };
 
-export function DraftPromptField({ text, prompt, busy, onChange }: PromptFieldProps) {
+export function DraftPromptField({ text, prompt, busy, onChange }: PromptFieldProps & {
+  text: RefObject<HTMLTextAreaElement>;
+}) {
   return (
     <label className="work-form creative-prompt">
       提示词
@@ -51,16 +53,18 @@ export function DraftPromptField({ text, prompt, busy, onChange }: PromptFieldPr
 }
 
 export function CanvasPromptField({
-  text, prompt, video, busy, references, materials, preview, onChange, onAttach,
+  control, prompt, video, busy, references, materials, preview, onChange, onAttach,
 }: PromptFieldProps & {
+  control: RefObject<CanvasPromptHandle>;
   video: boolean;
   references: Reference[];
   materials: CanvasMentionMaterial[];
   preview?: (ref: Reference) => string | undefined;
-  onAttach: (attach: CanvasMentionMaterial['attach']) => Promise<Reference>;
+  onAttach: (attach: CanvasMentionMaterial['attach']) => ReturnType<CanvasMentionMaterial['attach']>;
 }) {
   const id = useId();
   const popup = useRef<HTMLDivElement>(null);
+  const mount = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
   const [mention, setMention] = useState<Mention>();
   const [index, setIndex] = useState(0);
@@ -75,9 +79,60 @@ export function CanvasPromptField({
   const choices = [...linked, ...available];
   const active = Math.min(index, choices.length - 1);
   const open = Boolean(mention);
+  const placeholder = video ? '描述商品视频的场景、动作和镜头运动…' : '描述你想生成的商品画面，例如背景、光线和构图…';
+  const editor = useCanvasPromptEditor(mount, {
+    prompt,
+    readOnly: busy || pending,
+    references,
+    preview,
+    attributes: {
+      class: 'canvas-prompt-editor',
+      role: 'textbox',
+      'aria-label': '提示词',
+      'aria-multiline': 'true',
+      'aria-autocomplete': 'list',
+      'aria-readonly': String(busy || pending),
+      ...(open ? { 'aria-controls': id } : {}),
+      ...(open && active >= 0 ? { 'aria-activedescendant': `${id}-${active}` } : {}),
+      'data-placeholder': prompt ? '' : placeholder,
+      tabindex: '0',
+    },
+    onChange,
+    onActivity: (view, changed) => {
+      if (!pending && !composing.current && (changed || open)) sync(view);
+    },
+    onKeyDown: (_view, event) => {
+      if (!open || composing.current || event.isComposing) return false;
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        if (!pending) setMention(undefined);
+      } else if (event.key === 'Enter' && active >= 0 && !event.shiftKey) {
+        void choose(choices[active]);
+      } else if (choices.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setIndex((active + step + choices.length) % choices.length);
+      } else return false;
+      return true;
+    },
+    onComposition: (active, view) => {
+      composing.current = active;
+      if (active) setMention(undefined);
+      else requestAnimationFrame(() => {
+        if (view.hasFocus() && !composing.current) sync(view);
+      });
+    },
+    onBlur: (event) => {
+      if (!(event.relatedTarget instanceof Node) || !popup.current?.contains(event.relatedTarget)) {
+        setMention(undefined);
+      }
+    },
+  });
+  useImperativeHandle(control, () => ({
+    insert: editor.insert, insertText: editor.insertText, rememberCaret: editor.rememberCaret,
+  }));
 
   useLayoutEffect(() => {
-    const field = text.current;
+    const field = editor.view.current?.dom;
     const menu = popup.current;
     if (!open || !field || !menu) return;
     function place() {
@@ -104,7 +159,7 @@ export function CanvasPromptField({
       window.visualViewport?.removeEventListener('resize', place);
       window.visualViewport?.removeEventListener('scroll', place);
     };
-  }, [choices.length, error, open, text]);
+  }, [choices.length, editor.view, error, open]);
 
   useLayoutEffect(() => {
     const menu = popup.current;
@@ -116,33 +171,30 @@ export function CanvasPromptField({
     if (item.bottom > bounds.bottom) menu.scrollTop += item.bottom - bounds.bottom;
   }, [active, id, query]);
 
-  function sync(field: HTMLTextAreaElement) {
-    setMention(composing.current ? undefined : mentionAt(field));
-    setIndex(0);
-    setError('');
+  function sync(view: EditorView) {
+    const next = mentionAt(view);
+    if (next?.start !== mention?.start || next?.end !== mention?.end || next?.query !== mention?.query) {
+      setMention(next);
+      setIndex(0);
+      setError('');
+    }
   }
 
   async function choose(choice: Choice) {
     if (!mention || busy || pending) return;
-    const { start, end } = mention;
     // New reference IDs are UUIDs. Reserve token space before attaching a new source.
-    const idLength = choice.reference?.id.length ?? 36;
-    if (prompt.length - (end - start) + idLength + referenceTag('').length > promptLimit) {
+    if (!editor.fitsReference(choice.reference?.id ?? '0'.repeat(36), mention)) {
       setError('提示词空间不足，无法插入引用。');
       return;
     }
     setPending(true);
     setError('');
     try {
-      const ref = choice.reference ?? (choice.attach && await onAttach(choice.attach));
+      const attached = choice.attach && await onAttach(choice.attach);
+      const ref = choice.reference ?? attached?.ref;
       if (!ref) return;
-      const tag = referenceTag(ref.id);
-      onChange(`${prompt.slice(0, start)}${tag}${prompt.slice(end)}`);
+      if (!editor.insert(ref, mention)) return;
       setMention(undefined);
-      requestAnimationFrame(() => {
-        text.current?.focus({ preventScroll: true });
-        text.current?.setSelectionRange(start + tag.length, start + tag.length);
-      });
     } catch (cause) {
       setError(actionError(cause));
     } finally {
@@ -178,53 +230,7 @@ export function CanvasPromptField({
 
   return (
     <div className="work-form creative-prompt" data-reference-mention-open={open || undefined}>
-      <textarea
-        aria-label="提示词"
-        aria-autocomplete="list"
-        aria-controls={open ? id : undefined}
-        aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
-        placeholder={video ? '描述商品视频的场景、动作和镜头运动…' : '描述你想生成的商品画面，例如背景、光线和构图…'}
-        ref={text}
-        rows={5}
-        maxLength={promptLimit}
-        value={prompt}
-        readOnly={busy || pending}
-        onChange={(event) => {
-          onChange(event.currentTarget.value);
-          sync(event.currentTarget);
-        }}
-        onSelect={(event) => {
-          if (!open || pending || composing.current) return;
-          const next = mentionAt(event.currentTarget);
-          if (next?.start !== mention?.start || next?.end !== mention?.end) sync(event.currentTarget);
-        }}
-        onCompositionStart={() => {
-          composing.current = true;
-          setMention(undefined);
-        }}
-        onCompositionEnd={(event) => {
-          composing.current = false;
-          sync(event.currentTarget);
-        }}
-        onBlur={(event) => {
-          if (!popup.current?.contains(event.relatedTarget)) setMention(undefined);
-        }}
-        onKeyDown={(event) => {
-          if (!open || composing.current || event.nativeEvent.isComposing) return;
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            if (!pending) setMention(undefined);
-          } else if (event.key === 'Enter' && active >= 0 && !event.shiftKey) {
-            event.preventDefault();
-            void choose(choices[active]);
-          } else if (choices.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-            event.preventDefault();
-            const step = event.key === 'ArrowDown' ? 1 : -1;
-            setIndex((active + step + choices.length) % choices.length);
-          }
-        }}
-      />
+      <div ref={mount} />
       {open && (
         <div className="canvas-mention-popup" ref={popup}>
           <div id={id} role="listbox" aria-label="画布素材" aria-busy={pending}>

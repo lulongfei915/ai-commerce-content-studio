@@ -137,9 +137,19 @@
 .react-flow__node.selected .canvas-node {
   outline: 1px solid #d7d8cf;
 }
-.canvas-image-node.canvas-node {
-  background: #202020;
-  border-color: #3b3b3b;
+.canvas-background .canvas-image-node.canvas-node {
+  display: block;
+  background: #252525;
+  border-color: #464646;
+  box-shadow: none;
+}
+.canvas-background .react-flow__node:is(.canvas-focused, .selected) .canvas-image-node {
+  border-color: #737373;
+  outline: none;
+}
+.canvas-background .react-flow__node:focus-visible > .canvas-image-node.canvas-node {
+  outline: 1px dashed #c1c1c1;
+  outline-offset: 3px;
 }
 :is(.canvas-image-node, .canvas-image-asset) .canvas-node-heading {
   width: 100%;
@@ -185,25 +195,119 @@
   background: var(--canvas-accent);
 }
 .canvas-image-node .canvas-node-media {
+  position: relative;
+  height: auto;
   aspect-ratio: 16 / 9;
-  background: #202020;
+  background: transparent;
+}
+.canvas-image-node .canvas-node-media:has(.canvas-image-activity) .canvas-media-symbol {
+  visibility: hidden;
+}
+.canvas-image-activity {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 5px;
+  color: #e3e3e3;
+  text-align: center;
+}
+.canvas-image-activity[data-running] {
+  background: radial-gradient(circle at center, #393939 0.6px, transparent 0.8px) 0 0 / 7px 7px;
+}
+.canvas-image-activity-label {
+  background: #252525;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 16px;
+}
+.canvas-image-activity-track {
+  width: 32px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #4d4d4d;
+}
+.canvas-image-activity-track::after {
+  content: '';
+  display: block;
+  width: 12px;
+  height: 100%;
+  border-radius: inherit;
+  background: #c9c9c9;
+  animation: canvas-image-loading 1.2s ease-in-out infinite alternate;
+}
+@keyframes canvas-image-loading {
+  to { transform: translateX(20px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .canvas-image-activity-track::after {
+    animation: none;
+  }
+}
+.workspace .canvas-image-activity button {
+  position: absolute;
+  inset: auto auto 4px;
+  min-height: 20px;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 4px;
+  background: #252525;
+  color: #bdbdbd;
+  font-size: 10px;
+  line-height: 14px;
+}
+.workspace .canvas-image-activity button:is(:hover, :focus-visible) {
+  background: #353535;
+  color: #eee;
+}
+.canvas-image-activity-error {
+  position: absolute;
+  top: 4px;
+  max-width: 95%;
+  overflow: hidden;
+  color: #f1ac9e;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.canvas-image-node .canvas-node-heading {
+  padding: 0;
+  font-size: 10px;
 }
 .canvas-image-node .canvas-media-symbol {
-  color: #636363;
-  font-size: 28px;
+  color: #646464;
+  font-size: 24px;
 }
-.canvas-background .canvas-image-node .react-flow__handle {
-  width: 8px;
-  height: 8px;
-  border: 1px solid #737373;
-  background: #282828;
+.canvas-background .canvas-image-node.canvas-node .react-flow__handle {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid #575757;
+  background: var(--canvas-ground);
+  color: #c0c0c0;
 }
-.canvas-background .canvas-image-node .react-flow__handle:hover,
-.canvas-background .canvas-image-node .react-flow__handle.connectingto {
-  background: var(--canvas-accent);
+.canvas-background .canvas-image-node .react-flow__handle-left {
+  left: -10px;
 }
-.canvas-background .canvas-image-node .react-flow__handle-bottom {
-  visibility: hidden;
+.canvas-background .canvas-image-node .react-flow__handle-right {
+  right: -10px;
+}
+.canvas-image-node .react-flow__handle::after {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.65;
+}
+.canvas-background .canvas-image-node .react-flow__handle.connectable:is(:hover, .connectingto) {
+  border-color: #bcbcbc;
+  background: #414141;
+  color: #fff;
 }
 .canvas-context {
   font-size: 12px;

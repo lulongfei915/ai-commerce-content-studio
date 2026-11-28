@@ -330,7 +330,10 @@ def add_creation_reference(
     draft = view(item)
     product = member_product(db, item.tenant_id, item.task_id, item.product_id)
     field = f"references.{len(draft.references)}"
-    reference = resolve_reference(db, product, data, field, item.purpose, draft=item)
+    reference = resolve_reference(
+        db, product, data, field, item.purpose, draft=item,
+        allow_pending_canvas=not data.company_library,
+    )
     if (data.file_version is not None and data.file_version != reference.file_version) or (
         data.source_version is not None and data.source_version != reference.source_version
     ):

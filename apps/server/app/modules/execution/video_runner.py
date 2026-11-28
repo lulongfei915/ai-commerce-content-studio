@@ -127,7 +127,7 @@ def process_video(
             db.rollback()
             return
         try:
-            verify_sources(db, job.tenant_id, job.snapshot)
+            verify_sources(db, job.tenant_id, job.snapshot, allow_pending_canvas=True)
             for ref in job.snapshot["references"]:
                 file = db.get(PrivateFile, ref["file_id"])
                 if not file or not file.object_key:

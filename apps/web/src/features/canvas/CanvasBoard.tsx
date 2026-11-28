@@ -19,6 +19,7 @@ import type { Draft } from '../creation/api';
 import type { CanvasProps, SaveQueue } from './CanvasPage';
 import { CanvasHeader } from './CanvasHeader';
 import { CanvasPanelContent } from './CanvasPanelContent';
+import { CanvasReferenceMode } from './CanvasReferenceMode';
 import { AddChoices, CanvasTools, ToolButton } from './CanvasTools';
 import type { Canvas, CanvasNode, Positions, Viewport } from './api';
 import {
@@ -34,6 +35,9 @@ import { MediaNode } from './MediaNode';
 import { useCanvasCamera } from './useCanvasCamera';
 import { useComposerCamera } from './useComposerCamera';
 import { useCanvasDraftPanel } from './useCanvasDraftPanel';
+import { useCanvasExecution } from './useCanvasExecution';
+import { useCanvasReferenceMode } from './useCanvasReferenceMode';
+import { useVisibleCanvas } from './useVisibleCanvas';
 
 const nodeTypes = { studio: MediaNode };
 
@@ -85,16 +89,6 @@ function Board(props: BoardProps) {
   const token = session.csrf_token;
   const edges = useMemo(() => projectEdges(canvas), [canvas]);
   const byId = useMemo(() => new Map(canvas.nodes.map((node) => [node.id, node])), [canvas.nodes]);
-  const related = useMemo(
-    () =>
-      new Set([
-        focused,
-        ...edges.flatMap((edge) =>
-          edge.source === focused ? [edge.target] : edge.target === focused ? [edge.source] : [],
-        ),
-      ]),
-    [edges, focused],
-  );
   const positions = useMemo(
     () => new Map(layout.value.map((point) => [point.id, point])),
     [layout.value],
@@ -104,11 +98,28 @@ function Board(props: BoardProps) {
     [canvas, positions, task],
   );
   const [nodes, setNodes, onNodesChange] = useNodesState(modelNodes);
+  const editing = panel?.kind === 'edit' ? byId.get(panel.id) : undefined;
+  const reference = useCanvasReferenceMode({
+    flow, stage, canvas, editing, drafts: props.drafts, busy, token, onBusy, onSaved: refreshAfter,
+  });
+  const { active: pickingReference, candidates, source, files } = reference;
+  const referenceProduct = reference.draft?.product_id;
+  const referenceProjection = useMemo(() => referenceProduct ? {
+    targetId: editing?.id, productId: referenceProduct, sourceId: source?.id, candidates, files,
+  } : undefined, [editing?.id, referenceProduct, source?.id, candidates, files]);
+  const { visibleNodes, visibleIds, visibleEdges } = useVisibleCanvas(
+    nodes, edges, sku, relations, focused, selectedEdge, referenceProjection,
+  );
+  const { execution, executionNodes } = useCanvasExecution({
+    canvasNodes: canvas.nodes, visibleNodes, taskId: task.id, token,
+    draft: props.drafts.find((item) => item.id === editing?.source_id),
+    actionable: editable && !pickingReference && !busy,
+  });
   useEffect(() => setNodes(modelNodes), [modelNodes, setNodes]);
   useLayoutEffect(() => {
     if (background.current)
-      background.current.inert = Boolean(panel && (panel.kind !== 'edit' || busy));
-  }, [panel, busy]);
+      background.current.inert = Boolean(panel && !pickingReference && (panel.kind !== 'edit' || busy));
+  }, [panel, busy, pickingReference]);
   useEffect(() => {
     if (!menu) return;
     function dismiss(event: KeyboardEvent) {
@@ -118,45 +129,9 @@ function Board(props: BoardProps) {
     return () => document.removeEventListener('keydown', dismiss);
   }, [menu]);
 
-  const visibleNodes = useMemo(
-    () =>
-      nodes.map((node) => {
-        const hidden = Boolean(
-          (sku && node.data.product_id && node.data.product_id !== sku) ||
-          (relations && focused && !related.has(node.id)),
-        );
-        const className =
-          node.id === focused
-            ? 'canvas-focused'
-            : focused && !related.has(node.id)
-              ? 'canvas-dim'
-              : '';
-        return { ...node, hidden, className };
-      }),
-    [nodes, sku, relations, focused, related],
-  );
-  const visibleIds = useMemo(
-    () => new Set(visibleNodes.filter((node) => !node.hidden).map((node) => node.id)),
-    [visibleNodes],
-  );
-  const visibleEdges = useMemo(
-    () =>
-      edges
-        .filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target))
-        .map((edge) => {
-          const highlighted =
-            edge.id === selectedEdge ||
-            Boolean(focused && [edge.source, edge.target].includes(focused));
-          return {
-            ...edge,
-            className: `${edge.className ?? ''}${highlighted ? ' canvas-edge-active' : focused ? ' canvas-dim' : ''}`,
-          };
-        }),
-    [edges, focused, selectedEdge, visibleIds],
-  );
   const focusedNode = byId.get(focused);
-  const editing = panel?.kind === 'edit' ? byId.get(panel.id) : undefined;
   useComposerCamera(flow, stage, editing?.id);
+
   const connect = useCallback(
     (sourceId: string, targetId: string) => {
       const source = byId.get(sourceId);
@@ -182,6 +157,10 @@ function Board(props: BoardProps) {
   }
 
   function selectNode(event: MouseEvent, node: FlowNode) {
+    if (pickingReference) {
+      reference.pick(node.data);
+      return;
+    }
     setMenu(undefined);
     if (moving || busy) return;
     const target = event.currentTarget;
@@ -244,14 +223,6 @@ function Board(props: BoardProps) {
       (focusedNode.kind === 'result' && !focusedNode.source_creation_id)) &&
     positions.has(focused) &&
     !canvas.edges.some((edge) => edge.source === focused);
-  const anchorId =
-    panel && ('id' in panel ? panel.id : panel.kind === 'connect' ? panel.target : '');
-  const anchor = anchorId
-    ? stage.current?.querySelector<HTMLElement>(
-        `.react-flow__node[data-id="${CSS.escape(anchorId)}"]`,
-      )
-    : undefined;
-
   return (
     <section className="canvas-shell" aria-label="制作画布">
       <CanvasHeader
@@ -262,17 +233,23 @@ function Board(props: BoardProps) {
         viewport={viewport}
         reload={reload}
         onError={setError}
-        onSku={(next) => clearPanel(() => {
-          setSku(next);
-          setFocused('');
-          setRelations(false);
-          requestAnimationFrame(() => void camera('fit'));
-        })}
+        onSku={(next) => {
+          if (pickingReference) return;
+          clearPanel(() => {
+            setSku(next);
+            setFocused('');
+            setRelations(false);
+            requestAnimationFrame(() => void camera('fit'));
+          });
+        }}
+        skuLocked={pickingReference}
       />
       <div
         className="canvas-stage"
         data-editing-media={editing?.media}
+        data-reference-mode={pickingReference || undefined}
         ref={stage}
+        onKeyDownCapture={reference.onKeyDown}
         onDoubleClick={(event) => {
           if (
             !editable ||
@@ -292,13 +269,13 @@ function Board(props: BoardProps) {
       >
         <div ref={background} className="canvas-background">
           <ReactFlow<FlowNode>
-            nodes={visibleNodes}
+            nodes={executionNodes}
             edges={visibleEdges}
             nodeTypes={nodeTypes}
             onNodesChange={onNodesChange}
             onNodeClick={selectNode}
             onNodeDoubleClick={(_event, node) => {
-              if (!moving) open(node.data);
+              if (!pickingReference && !moving) open(node.data);
             }}
             onNodeDragStop={(_event, _node, dragged) => {
               layout.save(
@@ -310,24 +287,25 @@ function Board(props: BoardProps) {
             }}
             onConnect={(connection: Connection) => connect(connection.source, connection.target)}
             onMoveEnd={(event, next) => {
-              if (event) saveCamera(next);
+              if (event && !pickingReference) saveCamera(next);
             }}
-            onEdgeClick={(_event, edge) => clearPanel(() => {
+            onEdgeClick={pickingReference ? undefined : (_event, edge) => clearPanel(() => {
               setFocused('');
               setSelectedEdge(edge.id);
               setRelations(false);
             })}
-            onPaneClick={() => clearPanel(() => {
+            onPaneClick={pickingReference ? undefined : () => clearPanel(() => {
               setFocused('');
               setSelectedEdge('');
               setRelations(false);
               setMenu(undefined);
             })}
-            nodesDraggable={editable && !moving && !busy}
-            nodesConnectable={editable && !moving && !busy}
-            elementsSelectable={!moving}
-            panOnDrag={moving ? true : [1, 2]}
-            selectionOnDrag={!moving}
+            nodesDraggable={editable && !moving && !busy && !pickingReference}
+            nodesConnectable={editable && !moving && !busy && !pickingReference}
+            elementsSelectable={!moving && !pickingReference}
+            edgesFocusable={!pickingReference}
+            panOnDrag={moving || pickingReference ? true : [1, 2]}
+            selectionOnDrag={!moving && !pickingReference}
             selectionMode={SelectionMode.Partial}
             zoomOnDoubleClick={false}
             deleteKeyCode={null}
@@ -439,7 +417,7 @@ function Board(props: BoardProps) {
               {error}
             </p>
           )}
-          <CanvasTools
+          {!pickingReference && <CanvasTools
             editable={editable}
             moving={moving}
             selected={Boolean(focused)}
@@ -464,18 +442,40 @@ function Board(props: BoardProps) {
               );
               requestAnimationFrame(() => void camera('fit'));
             }}
-          />
+          />}
         </div>
+        {reference.draft && (
+          <CanvasReferenceMode
+            draft={reference.draft}
+            token={token}
+            source={source}
+            busy={busy}
+            error={reference.error}
+            hasCandidates={Boolean(candidates.size)}
+            onReturn={reference.leave}
+            onAdd={reference.add}
+            onSaved={(draft) => void refreshAfter(draft)}
+            onBusy={onBusy}
+          />
+        )}
         {panel && stage.current && (
           <CanvasPanelContent
             key={panel.kind}
             {...props}
             panel={panel}
             stage={stage.current}
-            anchor={anchor}
             sku={sku}
             addPosition={addPosition}
             onClose={() => clearPanel()}
+            pickingReference={pickingReference}
+            execution={execution}
+            onPickReference={() => {
+              reference.start();
+              setMenu(undefined);
+              setLinking('');
+              setSelectedEdge('');
+              setError('');
+            }}
             onRefresh={refreshAfter}
             onLocate={(id) => clearPanel(() => {
               setFocused(id);

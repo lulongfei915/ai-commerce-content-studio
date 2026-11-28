@@ -5,13 +5,16 @@ from sqlalchemy.orm import Session
 
 from app.modules.assets.models import PrivateFile
 from app.modules.cases.service import licensed_case_file
-from app.modules.creation.models import CreationOutput
+from app.modules.creation.lineage import result_reference_status_allowed
+from app.modules.creation.models import Creation, CreationOutput
 from app.modules.products.service import get_product
 
 from .models import Execution
 
 
-def verify_sources(db: Session, tenant: str, snapshot: dict[str, Any]) -> None:
+def verify_sources(
+    db: Session, tenant: str, snapshot: dict[str, Any], *, allow_pending_canvas: bool = False
+) -> None:
     pending = [snapshot]
     visited: set[str] = set()
     while pending:
@@ -48,10 +51,16 @@ def verify_sources(db: Session, tenant: str, snapshot: dict[str, Any]) -> None:
                     raise HTTPException(409, "source_review_required")
             if ref["kind"] == "result":
                 output = db.get(CreationOutput, ref["source_id"])
-                if not output or (output.status, output.version, output.file_id) != (
-                    "approved",
-                    ref["source_version"],
-                    file.id,
+                source = db.get(Creation, output.creation_id) if output else None
+                target = snap["draft"] if allow_pending_canvas else {}
+                if (
+                    not output
+                    or not source
+                    or source.tenant_id != tenant
+                    or source.product_id != product.id
+                    or (output.version, output.file_id, output.file_version)
+                    != (ref["source_version"], file.id, file.version)
+                    or not result_reference_status_allowed(output, source, file, target)
                 ):
                     raise HTTPException(409, "source_review_required")
                 if output.id not in visited:

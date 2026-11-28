@@ -55,6 +55,10 @@ class Card(BaseModel):
 @router.get("/prompt-cards")
 def cards(identity: ActiveIdentity) -> list[Card]:
     require_permission(identity, Permission.VIEW)
+    return official_cards()
+
+
+def official_cards() -> list[Card]:
     return [
         Card(
             id="studio",

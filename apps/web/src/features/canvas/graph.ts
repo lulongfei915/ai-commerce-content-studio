@@ -2,21 +2,34 @@ import type { Edge, Node, XYPosition } from '@xyflow/react';
 
 import { usageLabel } from '../creation/api';
 import type { Draft, ReferenceUsage } from '../creation/api';
+import type { ImageExecution } from '../creation/useImageExecution';
+import { activeImageStatuses } from '../creation/useImageExecution';
 import type { Canvas, CanvasNode, Positions } from './api';
 import { nodePreview } from './api';
 import { purposeLabel, type Task } from '../tasks/api';
 
-export type FlowNode = Node<CanvasNode & { sku?: string; purpose?: string; preview?: string }, 'studio'>;
+export type FlowNode = Node<CanvasNode & {
+  sku?: string;
+  purpose?: string;
+  preview?: string;
+  linkedReference?: boolean;
+  imageJob?: ImageExecution['job'];
+  updateImageJob?: ImageExecution['update'];
+}, 'studio'>;
 
 export function projectNodes(
   canvas: Canvas,
   positions: Map<string, XYPosition>,
   task: Task,
 ): FlowNode[] {
-  const defaults = defaultPositions(canvas.nodes);
+  const visible = canvas.nodes.filter((node) => !(
+    node.kind === 'result' && node.media === 'image' && node.source_creation_id &&
+    !node.file_id && (activeImageStatuses.has(node.status) || node.status === 'cancelled')
+  ));
+  const defaults = defaultPositions(visible, positions);
   const purposes = new Map(canvas.creations.map((draft) => [draft.id, purposeLabel[draft.purpose]]));
   const products = new Map(task.products.map((product) => [product.id, product.sku]));
-  return canvas.nodes.map((node) => {
+  return visible.map((node) => {
     const sku = products.get(node.product_id ?? '');
     return {
       id: node.id,
@@ -36,7 +49,10 @@ export function projectNodes(
   });
 }
 
-export function defaultPositions(nodes: CanvasNode[]): Record<string, XYPosition> {
+export function defaultPositions(
+  nodes: CanvasNode[],
+  placed?: ReadonlyMap<string, XYPosition>,
+): Record<string, XYPosition> {
   const positions: Record<string, XYPosition> = {};
   let inputs = 0;
   let drafts = 0;
@@ -53,7 +69,8 @@ export function defaultPositions(nodes: CanvasNode[]): Record<string, XYPosition
   for (const node of nodes) {
     if (node.kind !== 'result') continue;
     const owner = node.source_creation_id ?? '';
-    const parent = positions[`creation:${owner}`] ?? { x: 270, y: 0 };
+    const parentId = `creation:${owner}`;
+    const parent = placed?.get(parentId) ?? positions[parentId] ?? { x: 270, y: 0 };
     const index = results.get(owner) ?? 0;
     results.set(owner, index + 1);
     positions[node.id] = { x: parent.x + index * 235, y: parent.y + 175 };

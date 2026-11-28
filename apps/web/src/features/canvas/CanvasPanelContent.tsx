@@ -1,3 +1,4 @@
+import { NodeIndexOutlined } from '@ant-design/icons';
 import { useMemo, useState } from 'react';
 import type { XYPosition } from '@xyflow/react';
 
@@ -6,12 +7,12 @@ import { CaseBrowser } from '../cases/CaseBrowser';
 import { actionError, draftWrite, usageLabel } from '../creation/api';
 import type { Draft, ReferenceUsage } from '../creation/api';
 import { CreationEditor } from '../creation/CreationEditor';
+import type { ImageExecution } from '../creation/useImageExecution';
 import { TaskResultPicker } from '../creation/TaskResultPicker';
 import { photoPreviewUrl } from '../products/preview';
 import { purposeLabel } from '../tasks/api';
 import type { PanelState } from './useCanvasDraftPanel';
 import { CanvasPanel } from './CanvasPanel';
-import { CanvasReferencePicker } from './CanvasReferencePicker';
 import { attachCanvasReference, referenceCandidates } from './referenceCandidates';
 import type { CanvasProps } from './CanvasPage';
 import { nodePreview } from './api';
@@ -23,7 +24,6 @@ import { VersionActions } from '../tasks/VersionActions';
 export function CanvasPanelContent({
   panel,
   stage,
-  anchor,
   sku,
   canvas,
   task,
@@ -40,10 +40,12 @@ export function CanvasPanelContent({
   onActivate,
   onEdit,
   onLocate,
+  pickingReference,
+  execution,
+  onPickReference,
 }: CanvasProps & {
   panel: PanelState;
   stage: HTMLElement;
-  anchor?: HTMLElement | null;
   sku: string;
   canvas: Canvas;
   addPosition: (id: string, position?: XYPosition) => void;
@@ -51,6 +53,9 @@ export function CanvasPanelContent({
   onRefresh: (draft?: Draft) => Promise<void>;
   onActivate: (draft: Draft) => void;
   onLocate: (id: string) => void;
+  pickingReference: boolean;
+  execution: ImageExecution;
+  onPickReference: () => void;
 }) {
   const [productId, setProductId] = useState(sku || task.products[0]?.id || '');
   const [purpose, setPurpose] = useState<'main' | 'detail'>('main');
@@ -88,6 +93,10 @@ export function CanvasPanelContent({
     node?.previewable && node.file_version
       ? nodePreview(task.id, node.id, node.file_version, node.source_version ?? undefined)
       : undefined;
+  const anchorId = 'id' in panel ? panel.id : panel.kind === 'connect' ? panel.target : undefined;
+  const anchor = anchorId
+    ? stage.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(anchorId)}"]`)
+    : undefined;
 
   async function run(operation: () => Promise<void>) {
     onBusy(true);
@@ -107,9 +116,10 @@ export function CanvasPanelContent({
       onClose={onClose}
       stage={stage}
       anchor={anchor}
-      returnFocusId={'id' in panel ? panel.id : panel.kind === 'connect' ? panel.target : undefined}
+      returnFocusId={anchorId}
       busy={busy}
       editor={panel.kind === 'edit'}
+      suspended={pickingReference}
     >
       {error && (
         <p role="alert" className="work-error">
@@ -332,15 +342,12 @@ export function CanvasPanelContent({
         <CreationEditor
           key={draft.id}
           inCanvas
+          imageExecution={execution}
           externalBusy={busy}
           canvasReference={
-            <CanvasReferencePicker
-              canvas={canvas}
-              draft={draft}
-              token={token}
-              busy={busy}
-              onSaved={onRefresh}
-            />
+            <button type="button" disabled={busy} data-canvas-reference-trigger onClick={onPickReference}>
+              <NodeIndexOutlined aria-hidden="true" /> 画布参考
+            </button>
           }
           draft={draft}
           mentionMaterials={mentionSources.map((source) => ({

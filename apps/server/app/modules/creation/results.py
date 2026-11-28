@@ -57,6 +57,21 @@ def file_ready(file: PrivateFile | None, version: int | None) -> bool:
     )
 
 
+def pending_canvas_image(
+    output: CreationOutput, owner: Creation, file: PrivateFile | None
+) -> bool:
+    return (
+        owner.entry == "canvas"
+        and owner.purpose != "video"
+        and output.status == "pending_review"
+        and file is not None
+        and file.tenant_id == owner.tenant_id
+        and file.content_type in IMAGE_TYPES
+        and file.size_bytes <= 10 * 1024 * 1024
+        and file_ready(file, output.file_version)
+    )
+
+
 def result_rows(
     db: Session, tenant: str, task_id: str, *, version_id: str | None = None
 ) -> Sequence[tuple[CreationOutput, Creation, PrivateFile | None]]:

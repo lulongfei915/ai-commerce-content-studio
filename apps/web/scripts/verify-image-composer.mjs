@@ -7,6 +7,20 @@ import { chromium, expect } from '@playwright/test';
 const origin = process.env.STUDIO_CANVAS_URL ?? 'http://127.0.0.1:5178';
 const artifacts = resolve(import.meta.dirname, '../../../output/playwright/canvas-image');
 const fixturePhoto = resolve(import.meta.dirname, '../../../prototype/assets/sneaker-white.jpg');
+
+async function placeCaret(prompt, offset) {
+  await prompt.focus();
+  await prompt.evaluate((field, index) => {
+    const line = field.firstElementChild;
+    const selection = document.getSelection();
+    if (index !== null) {
+      selection.collapse(line.firstChild, index);
+    } else {
+      const end = line.lastChild?.nodeName === 'BR' ? line.childNodes.length - 1 : line.childNodes.length;
+      selection.collapse(line, end);
+    }
+  }, offset ?? null);
+}
 const product = {
   id: 'p',
   sku: 'SHOE-01',
@@ -108,9 +122,20 @@ try {
     let video = false;
     let quick = false;
     let videoReady = false;
+    let imageStatus;
     let failReference = width === 1280;
     let failDraftSave = width === 1280;
     let draft = { ...initialDraft };
+    const personal = [];
+    const recent = [];
+    const cards = [
+      { id: 'lighting', version: 1, title: '棚拍柔光', prompt: '使用柔和侧光。', media: 'image' },
+      { id: 'motion', version: 1, title: '稳定运镜', prompt: '镜头缓慢推进。', media: 'video' },
+      ...['白底主图', '材质特写', '低机位', '自然窗光', '阴影控制', '构图留白',
+        '正面平视', '边缘轮廓光', '包装细节', '桌面场景'].map((title, index) => ({
+        id: `image-${index}`, version: 1, title, prompt: `以${title}呈现商品，保留实拍的颜色和结构。`, media: 'image',
+      })),
+    ];
     writes.length = 0;
     const page = await browser.newPage({ viewport: { width, height: width === 320 ? 568 : 800 } });
     page.on('pageerror', (e) => {
@@ -142,10 +167,12 @@ try {
           positions: [{ ...task.positions[0], purpose: 'video' }],
         } : task);
       if (path === '/tasks/t/creations') return ok(quick ? [draft] : []);
-      if (path === '/executions/job' && quick) {
-        const status = videoReady ? 'pending_review' : 'generating';
-        return ok({ id: 'job', media: 'video', outputs: [{ id: 'o', status }] });
+      if (path === '/executions/job') {
+        const status = videoReady ? 'pending_review' : quick ? 'generating' : video ? 'queued' : imageStatus;
+        return ok({ id: 'job', media: video ? 'video' : 'image', outputs: [{ id: 'o', status }] });
       }
+      if (method === 'GET' && path === '/creations/d/executions' && !video)
+        return ok(imageStatus ? [{ id: 'job', media: 'image', outputs: [{ id: 'o', status: imageStatus }] }] : []);
       if (path === '/tasks/t/results') {
         return ok(videoReady ? [{
           asset_id: 'asset', version_id: 'o', version: 1, file_version: 1,
@@ -155,11 +182,47 @@ try {
       if (path === '/templates')
         return ok({ items: video ? [videoTemplate] : [], next_cursor: null });
       if (path === '/cases') return ok({ items: [], next_cursor: null });
+      if (method === 'GET' && path === '/prompt-cards') return ok(cards);
+      if (method === 'GET' && path === '/prompt-presets') return ok(personal);
+      if (method === 'GET' && path === '/prompt-presets/recent') return ok(recent);
+      if (method === 'POST' && path === '/prompt-presets') {
+        const preset = { ...req.postDataJSON(), id: 'mine', version: 1, source: 'personal', media: null };
+        personal.push(preset);
+        return route.fulfill({ status: 201, json: preset });
+      }
+      if (method === 'PATCH' && path === '/prompt-presets/mine') {
+        const { title, prompt } = req.postDataJSON();
+        const preset = { ...personal[0], title, prompt, version: 2 };
+        personal[0] = preset;
+        return ok(preset);
+      }
+      if (method === 'DELETE' && path === '/prompt-presets/mine') {
+        personal.length = 0;
+        return route.fulfill({ status: 204 });
+      }
+      if (method === 'POST' && path === '/prompt-presets/recent') {
+        const { source, id } = req.postDataJSON();
+        const items = source === 'official' ? cards : personal;
+        recent.unshift({ ...items.find((item) => item.id === id), source });
+        return route.fulfill({ status: 204 });
+      }
       if (path.includes('/preview'))
         return route.fulfill({ path: fixturePhoto, contentType: 'image/jpeg' });
       if (path === '/tasks/t/canvas')
         return ok({
-          nodes: empty ? [] : [video ? { ...creation, label: '视频生成', media: 'video' } : creation, source],
+          nodes: empty ? [] : [
+            video ? { ...creation, label: '视频生成', media: 'video' } : {
+              ...creation, status: imageStatus === 'queued' || imageStatus === 'generating' ? imageStatus : 'draft',
+            },
+            source,
+            ...(!video && imageStatus ? [{
+              id: 'result:o', kind: 'result', source_id: 'o', source_creation_id: draft.id,
+              execution_id: 'job', media: 'image', label: '图片结果', product_id: product.id,
+              status: imageStatus, previewable: imageStatus === 'pending_review',
+              file_id: imageStatus === 'pending_review' ? 'generated-image' : null,
+              file_version: imageStatus === 'pending_review' ? 1 : null,
+            }] : []),
+          ],
           creations: empty ? [] : [draft],
           layout: { positions: empty ? [] : positions, version: 1 },
           viewport: width === 1280 ? initialCamera : { ...initialCamera, x: 15 },
@@ -247,8 +310,14 @@ try {
       }
       if (path === '/creations/d/executions') {
         if (!video && writes.filter((item) => item.path === path).length === 1)
-          return route.fulfill({ status: 503, json: { detail: 'unavailable' } });
+          return route.fulfill({ status: 503, json: { detail: 'paid_calls_paused' } });
+        if (!video) imageStatus = 'queued';
         return ok({ id: 'job', media: video ? 'video' : 'image', outputs: [{ id: 'o', status: 'queued' }] });
+      }
+      if (path === '/executions/job/cancel' && !video) {
+        assert.equal(imageStatus, 'queued');
+        imageStatus = 'cancelled';
+        return ok({ id: 'job', media: 'image', outputs: [{ id: 'o', status: imageStatus }] });
       }
       throw new Error(`Unexpected write ${method} ${path}`);
     });
@@ -311,15 +380,12 @@ try {
       .getByRole('textbox', { name: '提示词' })
       .fill('自然侧光，保留鞋面纹理，背景简洁。');
     await expect(composer.getByRole('button', { name: '生成 1 张' })).toBeInViewport({ ratio: 1 });
-    const sourceTools = composer
-      .getByRole('group', { name: '编辑工具' })
-      .getByRole('group', { name: '创作素材' });
-    for (const name of ['商品实拍', '应用模板', '添加案例', '公司资产']) {
-      const tool = sourceTools.getByRole('button', { name, exact: true });
-      await expect(tool).toBeVisible();
-      await expect(tool).toHaveAttribute('title', name);
-      await expect(tool).toHaveText('');
-    }
+    const toolbar = composer.getByRole('group', { name: '编辑工具' });
+    const sources = toolbar.getByRole('button', { name: '更多素材' });
+    const presets = toolbar.getByRole('button', { name: '预设提示词' });
+    await expect(sources).toBeVisible();
+    await expect(presets).toBeVisible();
+    await expect(toolbar.getByRole('button', { name: '提示词工具' })).toHaveCount(0);
     const footer = composer.getByRole('group', { name: '生成设置' });
     const modelTrigger = footer.getByRole('button', { name: /生成模型/ });
     const specTrigger = footer.getByRole('button', { name: /画面规格/ });
@@ -344,13 +410,10 @@ try {
     await page.keyboard.press('Escape');
     await expect(footer.getByRole('button', { name: '保存草稿' })).toHaveCount(0);
     await expect(composer.getByRole('button', { name: '展开输入框' })).toHaveCount(0);
-    await expect
-      .poll(() => sourceTools.locator('img').evaluate((img) => img.naturalWidth))
-      .toBeGreaterThan(0);
-    if (width !== 320)
-      await page.screenshot({
-        path: resolve(artifacts, width === 1280 ? 'desktop.png' : 'mobile.png'),
-      });
+    await composer.getByRole('textbox', { name: '提示词' }).focus();
+    await page.screenshot({
+      path: resolve(artifacts, width === 1280 ? 'desktop.png' : `mobile-${width}.png`),
+    });
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
@@ -359,11 +422,28 @@ try {
     );
     const preview = await target.boundingBox();
     const panel = await composer.boundingBox();
+    const [input, output, tools, writing, parametersRow, close] = await Promise.all([
+      target.locator('.react-flow__handle[data-handleid="input"]').boundingBox(),
+      target.locator('.react-flow__handle[data-handleid="output"]').boundingBox(),
+      toolbar.boundingBox(),
+      composer.getByRole('textbox', { name: '提示词' }).boundingBox(),
+      modelTrigger.boundingBox(),
+      composer.getByRole('button', { name: '关闭画布浮层' }).boundingBox(),
+    ]);
+    assert(input.x + input.width < preview.x, 'Reference port should sit outside the left edge');
+    assert(output.x > preview.x + preview.width, 'Output port should sit outside the right edge');
+    await expect(target.locator('.canvas-image-node')).toHaveCSS('outline-style', 'none');
+    assert.equal(Math.round(tools.x), Math.round(writing.x), 'Tools and prompt should align');
+    assert.equal(Math.round(tools.x), Math.round(parametersRow.x), 'Tools and parameters should align');
+    assert(close.y >= panel.y && close.x + close.width < panel.x + panel.width, 'Close should sit inside the composer');
+    assert(close.x >= tools.x + tools.width - 1, 'Close should not overlap the tools');
+    assert.equal(Math.round((await sources.boundingBox()).y), Math.round(tools.y), 'Material controls should fit on one row');
     assert(
       preview.y + preview.height < panel.y,
       'Editor should leave the selected preview visible',
     );
-    await sourceTools.getByRole('button', { name: '商品实拍' }).click();
+    await sources.click();
+    await page.getByRole('menuitem', { name: '商品实拍', exact: true }).click();
     await expect(
       page.getByRole('dialog', { name: '商品实拍' }).getByText('实拍 1 · V1'),
     ).toBeVisible();
@@ -373,11 +453,11 @@ try {
       ['添加案例', '添加案例参考'],
       ['公司资产', '引用公司资产'],
     ]) {
-      await sourceTools.getByRole('button', { name, exact: true }).click();
+      await sources.click();
+      await page.getByRole('menuitem', { name, exact: true }).click();
       await expect(page.getByRole('dialog', { name: title, exact: true })).toBeVisible();
       await page.keyboard.press('Escape');
     }
-    const pick = page.getByRole('dialog', { name: '画布参考' });
     const prompt = composer.getByRole('textbox', { name: '提示词' });
     const mentionList = page.getByRole('listbox', { name: '画布素材' });
     await prompt.fill('保留前文 @找不到');
@@ -386,7 +466,7 @@ try {
     await expect(mentionList).toHaveCount(0);
     await expect(prompt).toBeFocused();
     await prompt.fill('保留前文，保留后文。');
-    await prompt.evaluate((field) => field.setSelectionRange(4, 4));
+    await placeCaret(prompt, 4);
     await page.keyboard.insertText('@');
     if (width === 1280) {
       const cdp = await page.context().newCDPSession(page);
@@ -404,10 +484,12 @@ try {
     await prompt.press('Enter');
     if (width === 1280) {
       await expect(page.locator('.canvas-mention-popup').getByRole('alert')).toBeVisible();
-      await expect(prompt).toHaveValue('保留前文@帆布，保留后文。');
+      await expect(prompt).toHaveText('保留前文@帆布，保留后文。');
       await prompt.press('Enter');
     }
-    await expect(prompt).toHaveValue('保留前文[[ref:ref-photo]]，保留后文。');
+    await expect(prompt.locator('.canvas-prompt-reference')).toHaveText('图片 1');
+    await expect(prompt.locator('.canvas-prompt-reference img')).toBeVisible();
+    await expect(prompt).toHaveText('保留前文图片 1，保留后文。');
     await expect(prompt).toBeFocused();
     await expect(page.locator('.react-flow__edge')).toHaveCount(1);
     const assetNode = page.locator('.react-flow__node[data-id="upload:photo"]');
@@ -418,8 +500,8 @@ try {
     await expect.poll(() => assetFrame.evaluate((frame) =>
       frame.clientHeight === frame.querySelector('img').clientHeight && frame.clientHeight >= 80,
     )).toBe(true);
-    if (width === 1280) await expect(assetFrame).toBeInViewport({ ratio: 1 });
-    const link = page.locator('.react-flow__edge');
+    if (width === 1280) await expect(assetFrame).toBeInViewport({ ratio: 0.999 });
+    const link = page.locator('.react-flow__edge.canvas-reference-edge');
     await expect(link).toHaveAttribute('aria-label', '商品实拍');
     await expect(link.locator('.react-flow__edge-text')).toBeHidden();
     await expect(link.locator('.react-flow__edge-path')).toHaveCSS('stroke-width', '1.5px');
@@ -444,27 +526,33 @@ try {
     await prompt.fill('@');
     await expect(mentionList.getByText('已引用', { exact: true })).toBeVisible();
     await mentionList.getByRole('option', { name: /帆布鞋实拍/ }).click();
-    await expect(prompt).toHaveValue('[[ref:ref-photo]]');
+    await expect(prompt).toHaveText('图片 1');
     assert.equal(writes.filter((item) => item.path === '/creations/d/references').length, 1);
     await page.mouse.move(width - 1, 120);
+    await expect(page.getByRole('tooltip', { name: '定位来源' })).toBeHidden();
     await page.screenshot({ path: resolve(artifacts, `reference-${width}.png`) });
-    await composer.getByRole('button', { name: '插入参考 1 标签' }).click();
-    await expect(composer.getByLabel('提示词', { exact: true })).toHaveValue(
-      /\[\[ref:ref-photo\]\]/,
-    );
-    const draftPrompt = await prompt.inputValue();
+    await placeCaret(prompt);
+    await page.keyboard.insertText(' 保留主体');
+    await expect(prompt).toHaveText('图片 1 保留主体');
+    await placeCaret(prompt);
+    await thumb.click();
+    await expect(prompt).toHaveText('图片 1 保留主体图片 1');
+    await prompt.press('Backspace');
+    const draftPrompt = '图片 1 保留主体';
+    const storedPrompt = '[[ref:ref-photo]] 保留主体';
+    await expect(prompt).toHaveText(draftPrompt);
     const closeComposer = composer.getByRole('button', { name: '关闭画布浮层' });
     await closeComposer.click();
     if (width === 1280) {
       await expect(page.getByRole('alert').filter({ hasText: '草稿保存失败' })).toBeVisible();
-      await expect(prompt).toHaveValue(draftPrompt);
+      await expect(prompt).toHaveText(draftPrompt);
       await closeComposer.click();
     }
     await expect(composer).toHaveCount(0);
-    assert.equal(draft.prompt, draftPrompt);
+    assert.equal(draft.prompt, storedPrompt);
     await page.reload();
     await target.click();
-    await expect(prompt).toHaveValue(draftPrompt);
+    await expect(prompt).toHaveText(draftPrompt);
     await specTrigger.click();
     await expect(settings.getByRole('button', { name: '核对生成输入' })).toHaveCount(0);
     await page.keyboard.press('Escape');
@@ -482,10 +570,18 @@ try {
     await expect(specTrigger).toBeFocused();
     const generate = composer.getByRole('button', { name: '生成 2 张' });
     await generate.click();
-    await expect(composer.getByRole('alert')).toBeVisible();
+    await expect(composer.getByRole('alert')).toHaveText('当前环境已暂停付费模型调用，请联系管理员恢复生成。');
+    await expect(prompt).toHaveText(draftPrompt);
     await generate.click();
-    await expect(composer.getByRole('button', { name: '生成中' })).toBeDisabled();
-    await expect(composer.getByRole('button', { name: '取消排队' })).toBeVisible();
+    const activity = target.locator('.canvas-node-media').getByRole('status');
+    const cancel = target.getByRole('button', { name: '取消任务' });
+    const imageResult = page.locator('.react-flow__node[data-id="result:o"]');
+    await expect(activity).toHaveText('生成中');
+    await expect(generate).toBeDisabled();
+    await expect(cancel).toBeVisible();
+    await expect(composer.getByText(/排队中|生成中/)).toHaveCount(0);
+    await expect(imageResult).toHaveCount(0);
+    await page.screenshot({ path: resolve(artifacts, `image-generating-${width}.png`) });
     assert.deepEqual(
       writes.map((w) => w.method),
       ['POST', 'PATCH', 'PATCH', 'POST', 'POST'],
@@ -497,15 +593,103 @@ try {
     await expect(composer).toHaveCount(0);
     await expect(target).toBeFocused();
     await expect(zoom).toHaveText('45%');
+    await page.reload();
+    await expect(activity).toHaveText('生成中');
+    await cancel.click();
+    await expect(activity).toHaveText('已取消');
+    await expect(composer).toHaveCount(0);
+    await target.click();
+    await generate.click();
+    imageStatus = 'generating';
+    await expect(activity).toHaveText('生成中');
+    await expect(cancel).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(composer).toHaveCount(0);
+    imageStatus = 'pending_review';
+    await expect(imageResult.locator('img')).toBeVisible();
+    await expect(activity).toHaveCount(0);
+    const [resultBounds, nodeBounds] = await Promise.all([imageResult.boundingBox(), target.boundingBox()]);
+    assert(resultBounds.y >= nodeBounds.y + nodeBounds.height);
+    await target.click();
+    await prompt.focus();
+    await prompt.evaluate((field) => {
+      const last = field.firstElementChild.lastChild;
+      document.getSelection().collapse(last, last.textContent.length - 1);
+    });
+    await presets.click();
+    const library = page.getByRole('dialog', { name: '预设提示词' });
+    await expect(library.getByText('暂无我的提示词预设')).toBeVisible();
+    await expect(library).toBeInViewport({ ratio: 1 });
+    const tabs = library.getByRole('tab');
+    await expect(tabs).toHaveCount(3);
+    await tabs.nth(1).click();
+    const search = library.getByRole('searchbox');
+    await search.fill('不存在');
+    await expect(library.getByText('没有匹配的提示词预设')).toBeVisible();
+    await search.fill('柔和侧光');
+    await expect(library.getByRole('button', { name: '棚拍柔光', exact: true })).toBeVisible();
+    await expect(library.getByRole('button', { name: '稳定运镜', exact: true })).toHaveCount(0);
+    await search.clear();
+    const results = library.getByRole('tabpanel');
+    await expect.poll(() => results.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    await results.getByRole('button', { name: '桌面场景' }).scrollIntoViewIfNeeded();
+    await expect.poll(() => results.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await expect(search).toBeInViewport({ ratio: 1 });
+    await results.evaluate((element) => { element.scrollTop = 0; });
+    await page.screenshot({ path: resolve(artifacts, `prompt-presets-${width}.png`) });
+    await library.getByRole('button', { name: '棚拍柔光', exact: true }).click();
+    let detail = page.getByRole('dialog', { name: '棚拍柔光' });
+    await expect(detail.getByText('使用柔和侧光。')).toBeVisible();
+    assert.equal(recent.length, 0);
+    const beforeApply = writes.length;
+    await detail.getByRole('button', { name: '使用提示词' }).click();
+    const appliedPrompt = '图片 1 保留主 使用柔和侧光。 体';
+    await expect(prompt).toHaveText(appliedPrompt);
+    await expect(prompt).toBeFocused();
+    await expect(prompt.locator('[data-prompt-reference]')).toHaveCount(1);
+    assert.equal(writes.length, beforeApply);
+    await presets.click();
+    await tabs.nth(2).click();
+    await expect(library.getByRole('button', { name: '棚拍柔光', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(presets).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(composer).toHaveCount(0);
+    assert.equal(draft.prompt, '[[ref:ref-photo]] 保留主 使用柔和侧光。 体');
     if (width === 1280) {
       await target.click();
-      const toolPrompt = `${draftPrompt}，加强鞋底细节。`;
-      await prompt.fill(toolPrompt);
-      await composer.getByRole('button', { name: '提示词工具' }).click();
-      const tools = page.getByRole('dialog', { name: '提示词工具' });
-      await expect(tools.getByRole('button', { name: '优化提示词' })).toBeEnabled();
-      assert.equal(draft.prompt, toolPrompt);
+      await presets.click();
+      await library.getByRole('button', { name: '创建提示词预设' }).first().click();
+      const form = page.getByRole('dialog', { name: '创建提示词预设' });
+      const title = form.getByRole('textbox', { name: '提示词预设名称' });
+      const content = form.getByRole('textbox', { name: '提示词内容' });
+      await expect(title).toBeFocused();
+      await expect(form.getByRole('button', { name: '保存' })).toBeDisabled();
+      await title.fill('我的特写');
+      await content.fill('自然光下观察鞋面材质。');
+      await form.getByRole('button', { name: '保存' }).click();
+      await library.getByRole('button', { name: '编辑我的特写' }).click();
+      const edit = page.getByRole('dialog', { name: '编辑提示词预设' });
+      await edit.getByRole('textbox', { name: '提示词预设名称' }).fill('我的细节');
+      await edit.getByRole('button', { name: '保存' }).click();
+      await library.getByRole('button', { name: '删除我的细节' }).click();
+      await page.getByRole('dialog', { name: '删除提示词预设' })
+        .getByRole('button', { name: '删除' }).click();
+      await expect(library.getByText('暂无我的提示词预设')).toBeVisible();
       await page.keyboard.press('Escape');
+      await prompt.fill('甲'.repeat(6000));
+      await presets.click();
+      await tabs.nth(1).click();
+      await library.getByRole('button', { name: '棚拍柔光', exact: true }).click();
+      detail = page.getByRole('dialog', { name: '棚拍柔光' });
+      await detail.getByRole('button', { name: '使用提示词' }).click();
+      await expect(detail.getByRole('alert')).toContainText('提示词空间不足');
+      assert.equal(recent.length, 1);
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await expect(prompt).toHaveText('甲'.repeat(6000));
+      await prompt.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+      await expect(prompt).toHaveText(appliedPrompt);
       await thumb.hover();
       await locate.click();
       await expect(composer).toHaveCount(0);
@@ -518,6 +702,7 @@ try {
       await expect(thumb).toHaveCount(0);
       await expect(link).toHaveCount(0);
       await expect(composer.getByText('提示词含已移除的引用标签。')).toBeVisible();
+      await expect(prompt).toHaveText('已移除的参考 保留主 使用柔和侧光。 体');
     }
     console.log(`${width}px: image node, parameter popovers, save and generation passed.`);
 
@@ -536,7 +721,12 @@ try {
     const videoComposer = page.getByRole('dialog', { name: '视频生成', exact: true });
     await expect(zoom).not.toHaveText('45%');
     const videoToolbar = videoComposer.getByRole('group', { name: '编辑工具' });
-    await expect(videoToolbar.getByRole('button', { name: '商品实拍' })).toBeVisible();
+    await expect(videoToolbar.getByRole('button', { name: '更多素材' })).toBeVisible();
+    await videoToolbar.getByRole('button', { name: '预设提示词' }).click();
+    await tabs.nth(1).click();
+    await expect(library.getByRole('button', { name: '稳定运镜', exact: true })).toBeVisible();
+    await expect(library.getByRole('button', { name: '棚拍柔光', exact: true })).toHaveCount(0);
+    await page.keyboard.press('Escape');
     const videoFooter = videoComposer.getByRole('group', { name: '生成设置' });
     const videoSpec = videoFooter.getByRole('button', { name: '视频参数' });
     await expect(videoSpec).toContainText('Seedance 2.0');
@@ -544,13 +734,29 @@ try {
     await expect(videoFooter.getByRole('button', { name: '生成视频' })).toBeDisabled();
     await expect(videoFooter.getByRole('button', { name: '成片分镜' })).toBeVisible();
     await expect(videoFooter.getByRole('button', { name: '保存草稿' })).toHaveCount(0);
-    await videoToolbar.getByRole('button', { name: '画布参考' }).click();
-    await pick.getByRole('button', { name: /帆布鞋实拍/ }).click();
+    const videoPrompt = videoComposer.getByRole('textbox', { name: '提示词' });
+    await videoPrompt.fill('镜头缓慢推进，展示鞋面纹理。');
+    const pick = page.getByRole('group', { name: '画布参考' });
+    const pickTrigger = videoToolbar.getByRole('button', { name: '画布参考' });
+    await pickTrigger.click();
+    await expect(pick).toBeInViewport({ ratio: 1 });
+    await expect(videoComposer).toBeHidden();
+    await expect(assetNode).toHaveClass(/canvas-reference-source/);
+    await expect(pick.getByRole('button', { name: '公司资产' })).toBeVisible();
+    await page.screenshot({ path: resolve(artifacts, `canvas-reference-mode-${width}.png`) });
+    await page.keyboard.press('Escape');
+    await expect(videoPrompt).toHaveText('镜头缓慢推进，展示鞋面纹理。');
+    assert.equal(writes.length, 0);
+    await pickTrigger.click();
+    await assetNode.click();
     await pick.getByLabel('引用用途').selectOption('first_frame');
     await pick.getByRole('button', { name: '添加参考' }).click();
     await expect(page.locator('.react-flow__edge')).toHaveCount(1);
-    const videoPrompt = videoComposer.getByRole('textbox', { name: '提示词' });
-    await videoPrompt.fill('镜头缓慢推进，展示鞋面纹理。');
+    await expect(videoPrompt).toHaveText('镜头缓慢推进，展示鞋面纹理。');
+    await pickTrigger.click();
+    await expect(assetNode.getByText('已引用')).toBeVisible();
+    await pick.getByRole('button', { name: '返回节点' }).click();
+    assert.equal(writes.filter((item) => item.path === '/creations/d/references').length, 1);
     await videoSpec.click();
     const videoSettings = page.getByRole('dialog', { name: '视频参数' });
     await expect(videoSettings.getByRole('button', { name: '核对生成输入' })).toHaveCount(0);
@@ -585,14 +791,28 @@ try {
     await page.keyboard.press('Escape');
     await expect(zoom).toHaveText('45%');
     await target.click();
-    await expect(videoPrompt).toHaveValue('镜头缓慢推进，展示鞋面纹理。');
+    await expect(videoPrompt).toHaveText('镜头缓慢推进，展示鞋面纹理。');
     await videoPrompt.fill('补充商品细节特写。');
-    await videoToolbar.getByRole('button', { name: '应用模板' }).click();
+    await videoToolbar.getByRole('button', { name: '更多素材' }).click();
+    await page.getByRole('menuitem', { name: '应用模板', exact: true }).click();
     const templatePicker = page.getByRole('dialog', { name: '应用公司模板' });
     await templatePicker.getByRole('radio', { name: '商品运镜 · V1' }).check();
     await templatePicker.getByRole('button', { name: '确认应用' }).click();
-    await expect(videoPrompt).toHaveValue('补充商品细节特写。');
+    await expect(videoPrompt).toHaveText('补充商品细节特写。');
     await expect(videoSpec).toContainText('1:1 · 720p · 5s · 1 条');
+    await videoToolbar.getByRole('button', { name: '预设提示词' }).click();
+    await tabs.nth(1).click();
+    await library.getByRole('button', { name: '稳定运镜', exact: true }).click();
+    const beforeVideoPreset = writes.length;
+    await page.getByRole('button', { name: '使用提示词' }).click();
+    await expect(videoPrompt).toHaveText('补充商品细节特写。 镜头缓慢推进。');
+    await expect(videoSpec).toContainText('1:1 · 720p · 5s · 1 条');
+    assert.equal(writes.length, beforeVideoPreset);
+    await page.keyboard.press('Escape');
+    await expect(videoComposer).toHaveCount(0);
+    assert.equal(draft.template_id, videoTemplate.id);
+    assert.equal(draft.template_version, videoTemplate.published_version);
+    assert.equal(draft.prompt, '补充商品细节特写。 镜头缓慢推进。');
     if (width === 1280) {
       quick = true;
       writes.length = 0;

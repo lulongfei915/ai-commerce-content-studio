@@ -1,9 +1,13 @@
+from collections.abc import Mapping
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.modules.assets.models import PrivateFile
 from app.shared.studio_errors import reject
 
 from .models import Creation, CreationOutput
+from .results import pending_canvas_image
 
 
 def output_files(db: Session, tenant: str, file_ids: set[str]) -> set[str]:
@@ -20,7 +24,20 @@ def output_files(db: Session, tenant: str, file_ids: set[str]) -> set[str]:
     }
 
 
-def output_source(db: Session, draft: Creation, identifier: str, field: str) -> CreationOutput:
+def result_reference_status_allowed(
+    output: CreationOutput, source: Creation, file: PrivateFile | None, target: Mapping[str, object]
+) -> bool:
+    return output.status == "approved" or (
+        target.get("entry") == "canvas"
+        and target.get("task_id") == source.task_id
+        and target.get("product_id") == source.product_id
+        and pending_canvas_image(output, source, file)
+    )
+
+
+def output_source(
+    db: Session, draft: Creation, identifier: str, field: str, *, allow_pending_canvas: bool
+) -> CreationOutput:
     output = db.scalar(
         select(CreationOutput)
         .join(Creation, Creation.id == CreationOutput.creation_id)
@@ -60,12 +77,20 @@ def output_source(db: Session, draft: Creation, identifier: str, field: str) -> 
                     .with_for_update()
                 )
             )
-    if output.status != "approved" or output.file_id is None:
+    if output.file_id is None:
+        reject(field, "reference_not_ready")
+    target = (
+        {"entry": draft.entry, "task_id": draft.task_id, "product_id": draft.product_id}
+        if allow_pending_canvas
+        else {}
+    )
+    file = db.get(PrivateFile, output.file_id)
+    if not result_reference_status_allowed(output, source, file, target):
         reject(field, "reference_not_ready")
     from app.modules.execution.models import Execution
     from app.modules.execution.sources import verify_sources
 
     job = db.get(Execution, output.execution_id)
     if job:
-        verify_sources(db, draft.tenant_id, job.snapshot)
+        verify_sources(db, draft.tenant_id, job.snapshot, allow_pending_canvas=allow_pending_canvas)
     return output

@@ -470,7 +470,7 @@ try {
   await page.getByRole('button', { name: '适应全部', exact: true }).click();
   await expect(page.getByText('视口已保存', { exact: true })).toBeVisible();
   await node(`creation:${firstDraft.id}`).click();
-  await expect(panel().getByLabel('提示词')).toHaveValue(prompt);
+  await expect(panel().getByLabel('提示词')).toHaveText(prompt);
   await page.keyboard.press('Escape');
   await node(`upload:${redPhoto.id}`).click();
   const nodeBox = await node(`upload:${redPhoto.id}`).boundingBox();

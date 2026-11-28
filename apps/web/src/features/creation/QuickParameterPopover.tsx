@@ -4,15 +4,16 @@ import { DownOutlined } from '@ant-design/icons';
 import { isSelectPickerOpen } from '../../shared/ui/selectPicker';
 
 export function QuickParameterPopover({
-  label, value, open, disabled, width, onOpen, children, anchored = false, icon,
+  label, value, open, disabled, width, onOpen, children, anchored = false, icon, triggerContent,
 }: {
   label: string;
-  value: string;
+  value?: string;
   open: boolean;
   disabled: boolean;
   width?: 'wide';
   anchored?: boolean;
   icon?: ReactNode;
+  triggerContent?: ReactNode;
   onOpen: (open: boolean) => void;
   children: (selectAndClose: () => void) => ReactNode;
 }) {
@@ -80,9 +81,9 @@ export function QuickParameterPopover({
       closeAndFocus();
     }}>
       <button type="button" className="quick-parameter-trigger" ref={trigger}
-        aria-label={`${label}，${value}`} aria-expanded={open}
+        aria-label={value === undefined ? label : `${label}，${value}`} aria-expanded={open}
         aria-controls={open ? id : undefined} disabled={disabled} onClick={() => onOpen(!open)}>
-        {icon}{value} <DownOutlined aria-hidden="true" />
+        {triggerContent ?? <>{icon}{value} <DownOutlined aria-hidden="true" /></>}
       </button>
       {open && (
         <div id={id} ref={panel} className="quick-parameter-popover" data-width={width}

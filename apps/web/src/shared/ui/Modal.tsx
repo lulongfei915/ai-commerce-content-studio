@@ -11,9 +11,13 @@ type Props = {
   busy?: boolean;
   className?: string;
   dismissOnBackdrop?: boolean;
+  viewport?: boolean;
+  header?: ReactNode;
 };
 
-export function Modal({ title, children, onClose, busy = false, className = '', dismissOnBackdrop }: Props) {
+export function Modal({
+  title, children, onClose, busy = false, className = '', dismissOnBackdrop, viewport = false, header,
+}: Props) {
   const container = useContext(ModalContainer);
   const ref = useRef<HTMLDialogElement>(null);
   const label = useId();
@@ -35,7 +39,7 @@ export function Modal({ title, children, onClose, busy = false, className = '', 
       ref={ref}
       className={`studio-dialog ${className}${container ? ' studio-dialog-in-canvas' : ''}`}
       style={
-        bounds
+        bounds && !viewport
           ? {
               top: bounds.top,
               left: bounds.left,
@@ -60,7 +64,8 @@ export function Modal({ title, children, onClose, busy = false, className = '', 
       }}
     >
       <header className="work-row">
-        <h2 id={label}>{title}</h2>
+        <h2 id={label} hidden={header !== undefined}>{title}</h2>
+        {header}
         <button type="button" disabled={busy} onClick={onClose} aria-label="关闭">
           ×
         </button>

@@ -177,7 +177,7 @@ def process(db: Session, identifier: str, storage: ObjectStorage, settings: Sett
                 db.rollback()
                 return
             sources = frozen_media(db, job.tenant_id, snap)
-            verify_sources(db, job.tenant_id, snap)
+            verify_sources(db, job.tenant_id, snap, allow_pending_canvas=True)
             output.status = "generating"
         timeout = settings.itaiapi_timeout_seconds if gpt else settings.ark_timeout_seconds
         lease = (now + timedelta(seconds=max(300, timeout * 3))).replace(microsecond=0)

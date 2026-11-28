@@ -329,7 +329,7 @@ def submit(
             "size": f"{size['width']}x{size['height']}",
             "quality": (params.quality or "low") if params.provider == "gpt-image" else None,
         }
-    verify_sources(db, tenant, snapshot)
+    verify_sources(db, tenant, snapshot, allow_pending_canvas=True)
     position = None
     if is_video:
         require_video_provider(settings)

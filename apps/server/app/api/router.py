@@ -14,6 +14,7 @@ from app.modules.identity.routes import router as identity_router
 from app.modules.identity.team import router as team_router
 from app.modules.products.preview import router as product_preview_router
 from app.modules.products.routes import router as products_router
+from app.modules.prompt_assist.presets import router as presets_router
 from app.modules.prompt_assist.routes import router as assist_router
 from app.modules.reviews.routes import router as reviews_router
 from app.modules.tasks.routes import router as tasks_router
@@ -39,5 +40,6 @@ api_router.include_router(delivery_router)
 api_router.include_router(library_router)
 api_router.include_router(plan_router)
 api_router.include_router(assist_router)
+api_router.include_router(presets_router)
 api_router.include_router(results_router)
 api_router.include_router(templates_router)

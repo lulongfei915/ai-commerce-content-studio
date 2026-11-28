@@ -1,3 +1,36 @@
+.canvas-prompt-editor {
+  position: relative;
+}
+.canvas-prompt-reference {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 23px;
+  margin-inline: 2px;
+  padding: 0 5px 0 3px;
+  vertical-align: middle;
+  border: 1px solid #47474b;
+  border-radius: 6px;
+  background: #303033;
+  color: #eee;
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.canvas-prompt-reference img {
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+.canvas-prompt-reference[data-missing] {
+  background: #3a2c2b;
+  border-color: #75524e;
+  color: #ffc2bd;
+}
+.canvas-prompt-reference.ProseMirror-selectednode {
+  outline: 1px solid #d0d0d2;
+}
 .canvas-mention-popup {
   position: fixed;
   z-index: 18;

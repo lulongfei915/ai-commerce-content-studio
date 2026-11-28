@@ -17,6 +17,7 @@ export function CanvasHeader({
   reload,
   onSku,
   onError,
+  skuLocked,
 }: {
   products: Task['products'];
   sku: string;
@@ -26,6 +27,7 @@ export function CanvasHeader({
   reload: () => Promise<Canvas>;
   onSku: (sku: string) => void;
   onError: (message: string) => void;
+  skuLocked?: boolean;
 }) {
   const flow = useReactFlow<FlowNode>();
   return (
@@ -35,7 +37,7 @@ export function CanvasHeader({
       </strong>
       <label>
         商品{' '}
-        <select aria-label="画布 SKU" value={sku} onChange={(event) => onSku(event.target.value)}>
+        <select aria-label="画布 SKU" value={sku} disabled={skuLocked} onChange={(event) => onSku(event.target.value)}>
           {products.map((product) => (
             <option key={product.id} value={product.id}>
               {product.sku}
