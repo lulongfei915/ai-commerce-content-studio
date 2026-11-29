@@ -13,13 +13,14 @@ import { AssetDetailDrawer } from './AssetDetailDrawer';
 import { VersionActions } from './VersionActions';
 import { StudioImagePlaceholder, type ImageSlot } from './StudioImagePlaceholder';
 import type { Session } from '../auth/session';
-import type { Task } from './api';
+import { purposeLabel, type Task } from './api';
 import white from './sneaker-white.jpg';
 import studio from './sneaker-studio.jpg';
 
 type Artwork = {
   id: string;
   name: string;
+  shortName?: string;
   type: string;
   media: string;
   status: string;
@@ -115,11 +116,22 @@ export function StudioResults({
       setMedia((current) => (current === 'all' ? current : submittingMedia));
   }, [submittingCount, submittingMedia]);
   const gallery: Artwork[] = taskId
-    ? results.map((result) => ({
+    ? results.map((result) => {
+      const { purpose } = result;
+      const type = result.media === 'video' ? '视频' : '图片';
+      const content = purpose === 'main' || purpose === 'detail' || purpose === 'video'
+        ? purposeLabel[purpose] : type;
+      return {
         id: result.version_id,
         assetId: result.asset_id,
         name: result.label,
-        type: result.media === 'video' ? '视频' : '图片',
+        shortName: /\.(?:png|jpe?g|webp|avif|gif|mp4|mov|webm)$/i.test(result.label)
+          ? [
+              task?.products.find(({ id }) => id === result.product_id)?.name || result.sku,
+              content,
+            ].filter(Boolean).join(' · ')
+          : undefined,
+        type,
         media: result.media,
         status: result.status,
         version: result.version,
@@ -127,7 +139,8 @@ export function StudioResults({
           result.previewable && result.file_version
             ? resultPreview(taskId, result.version_id, result.file_version, result.version)
             : undefined,
-      }))
+      };
+    })
     : examples;
   const visible = gallery.filter(
     (item) => (media === 'all' || media === item.media) && (!status || status === item.status),
@@ -245,7 +258,7 @@ export function StudioResults({
                   {selected.includes(item.id) && <CheckOutlined />}
                 </button>
                 <footer>
-                  <b title={item.name}>{item.name}</b>
+                  <b title={item.name}>{item.shortName ?? item.name}</b>
                   <div>
                     <span>
                       {item.status === 'example'
@@ -279,6 +292,7 @@ export function StudioResults({
           refresh={refresh}
           onClose={() => setPreview([])}
           showVersionTools
+          showOriginalName={Boolean(singleImage?.shortName)}
         />
       ) : !!preview.length && (
         <Modal

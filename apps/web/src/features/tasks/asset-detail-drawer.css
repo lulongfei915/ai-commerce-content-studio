@@ -98,3 +98,6 @@
 @media (max-width: 480px) {
   .studio-dialog.asset-detail-drawer { --asset-detail-gutter: 14px; }
 }
+.asset-detail-filename {
+  overflow-wrap: anywhere;
+}

@@ -116,10 +116,11 @@ export function QuickCreation({
   const prompts = phrases.map(
     (phrase) => `以${product.name}${hasPhotos ? '实拍' : ''}为主体，${phrase}`,
   );
-  const disabled = busy || loading;
+  const disabled = busy || loading || execution.inProgress;
   const editorFeedback = feedback?.id === editorId ? feedback : undefined;
 
   function change(next: DraftEdits) {
+    if (disabled || working.current) return;
     onEdit(editorId, next);
     setFeedback(undefined);
   }
@@ -338,7 +339,7 @@ export function QuickCreation({
           <button
             type="button"
             className="work-primary studio-save"
-            disabled={disabled || execution.inProgress || !value.prompt.trim()}
+            disabled={disabled || !value.prompt.trim()}
             onClick={() =>
               void withDraft(
                 async (draft) => {

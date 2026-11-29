@@ -1,5 +1,5 @@
 import { useState, type ComponentProps } from 'react';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { ImageProduction } from '../src/features/creation/ImageProduction';
 import { QuickCreation } from '../src/features/creation/QuickCreation';
@@ -51,8 +51,12 @@ test('quick generation reserves result slots before submission and replaces them
     id: 'draft',
     task_id: 'task',
     version: 1,
-    prompt: '自然光',
-    references: [],
+    prompt: '参考[[ref:reference]]，使用自然光',
+    references: [{
+      id: 'reference', kind: 'case', origin: 'independent', usage: 'expression',
+      source_id: 'case', source_version: 1, file_id: 'reference-file', file_version: 1,
+      label: '爆款参考图', media: 'image',
+    }],
     product_id: product.id,
     purpose: 'main',
     entry: 'quick',
@@ -88,6 +92,7 @@ test('quick generation reserves result slots before submission and replaces them
     label: 'new.png',
     status: 'pending_review',
   };
+  const history = deferredResponse();
   const submission = deferredResponse();
   const refreshed = deferredResponse();
   let resultReads = 0;
@@ -96,7 +101,7 @@ test('quick generation reserves result slots before submission and replaces them
     if (path.endsWith('/results')) return Response.json([previous]);
     if (path.includes('/creations?')) return Response.json([draft]);
     if (path.endsWith('/creations/draft/executions'))
-      return init?.method === 'POST' ? submission.promise : Response.json([]);
+      return init?.method === 'POST' ? submission.promise : history.promise;
     if (path.endsWith('/executions/job'))
       return Response.json({
         id: 'job',
@@ -135,12 +140,23 @@ test('quick generation reserves result slots before submission and replaces them
     />,
   );
   const gallery = await screen.findByRole('region', { name: '创作结果' });
+  const editor = within(screen.getByRole('region', { name: '快捷创作' }));
   const cards = () => within(gallery).getAllByRole('article');
-  fireEvent.click(await screen.findByRole('button', { name: '生成图片' }));
+  const generate = await editor.findByRole('button', { name: '生成图片' });
+  const prompt = editor.getByRole('textbox', { name: '提示词' });
+  const remove = editor.getByRole('button', { name: '移除图片 1' });
+  const attach = editor.getByRole('button', { name: '参考素材' });
+  const preset = editor.getByRole('button', { name: /简洁棚拍/ });
+  const inspiration = editor.getByRole('button', { name: /更多灵感/ });
+  expect(prompt).toHaveAttribute('contenteditable', 'false');
+  history.resolve(Response.json([]));
+  await waitFor(() => expect(prompt).toHaveAttribute('contenteditable', 'true'));
+  fireEvent.click(generate);
+  expect(prompt).toHaveAttribute('contenteditable', 'false');
   expect(cards()).toHaveLength(3);
   expect(cards()[0]).toHaveTextContent('提交中');
   expect(cards()[1]).toHaveTextContent('提交中');
-  expect(cards()[2]).toHaveTextContent('older.png');
+  expect(within(cards()[2]).getByTitle('older.png')).toHaveTextContent('帆布鞋 · 主图');
   submission.resolve(
     Response.json({
       id: 'job',
@@ -151,16 +167,25 @@ test('quick generation reserves result slots before submission and replaces them
     }),
   );
   await within(gallery).findByText('生成中');
-  expect(within(cards()[1]).getByRole('button', { name: '取消排队' })).toBeVisible();
+  expect(prompt).toHaveAttribute('contenteditable', 'false');
+  expect(prompt).toHaveAttribute('aria-readonly', 'true');
+  expect(prompt).toHaveTextContent('使用自然光');
+  for (const control of [remove, attach, preset, inspiration]) expect(control).toBeDisabled();
+  expect(within(cards()[1]).getByRole('button', { name: '取消排队' })).toBeEnabled();
   const firstCard = cards()[0];
   await within(gallery).findByText('载入图片中', {}, { timeout: 3500 });
+  expect(prompt).toHaveAttribute('contenteditable', 'true');
+  for (const control of [remove, attach, preset, inspiration]) expect(control).toBeEnabled();
   expect(cards()[0]).toBe(firstCard);
   expect(within(cards()[1]).getByRole('button', { name: '重试该步骤' })).toBeEnabled();
   refreshed.resolve(Response.json([previous, result]));
   expect(await within(cards()[0]).findByRole('img', { name: 'new.png' })).toBeVisible();
   expect(cards()).toHaveLength(3);
   expect(cards()[0]).toBe(firstCard);
-  expect(cards()[2]).toHaveTextContent('older.png');
+  expect(within(cards()[2]).getByTitle('older.png')).toHaveTextContent('帆布鞋 · 主图');
+  fireEvent.click(within(cards()[0]).getByRole('button', { name: '查看 new.png' }));
+  const detail = screen.getByRole('dialog', { name: '素材详情' });
+  expect(within(detail).getByText('原文件名：new.png')).toBeVisible();
 }, 6000);
 
 test('selecting a prompt card previews it without starting a model call', async () => {

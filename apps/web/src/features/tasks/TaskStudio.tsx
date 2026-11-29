@@ -21,7 +21,7 @@ import type { Task } from './api';
 import { purposeLabel } from './api';
 import { photoPreviewUrl } from '../products/preview';
 import { StudioResults } from './StudioResults';
-import { TaskSwitcher } from './TaskSwitcher';
+import { quickTaskName, TaskSwitcher } from './TaskSwitcher';
 import { CanvasTaskMode } from './CanvasTaskMode';
 import { TaskActions } from './TaskActions';
 import type { CreationEntry } from './entryPreference';
@@ -64,6 +64,7 @@ export function TaskStudio({
 }) {
   const quick = entry === 'quick';
   const canvas = entry === 'canvas';
+  const multiProduct = task.products.length > 1;
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [active, setActive] = useState(initialDraft ?? (initialPosition ? `new:${initialPosition}` : ''));
   const [targetPosition, setTargetPosition] = useState(initialPosition);
@@ -178,11 +179,21 @@ export function TaskStudio({
     }
   }
 
+  const taskActions = canCreate && (
+    <TaskActions task={task} token={token} onAdd={onAddProducts} onChange={onTaskChange} />
+  );
+
+  function optionLabel(productId: string, purpose: Draft['purpose']) {
+    const name = multiProduct && task.products.find((item) => item.id === productId)?.name;
+    return name ? `${name} · ${purposeLabel[purpose]}` : purposeLabel[purpose];
+  }
+
   return (
     <section className={`task-studio task-studio-${entry}`}>
       <header className="task-studio-bar">
         <div className="studio-context">
           <div className="task-studio-title">
+            {quick && <span className="studio-context-label" aria-hidden="true">任务</span>}
             {canvas && (
               <button type="button" className="canvas-task-back" onClick={onBack} aria-label="返回全部任务">
                 <ArrowLeftOutlined aria-hidden="true" /> 全部任务
@@ -193,20 +204,19 @@ export function TaskStudio({
                 <TaskSwitcher
                   task={task}
                   session={session}
+                  conciseName={quick}
                   onSelect={onSelectTask}
                 />
-              ) : task.name}
+              ) : quick ? quickTaskName(task.name) : task.name}
             </h2>
-            {canCreate && (
-              <TaskActions task={task} token={token} onAdd={onAddProducts}
-                onChange={onTaskChange} />
-            )}
+            {!quick && taskActions}
             {canvas && onEntryChange && (
               <CanvasTaskMode canCreate={canCreate} onEntryChange={onEntryChange} />
             )}
           </div>
           {quick && product && (
             <div className="studio-product">
+              <span className="studio-context-label" aria-hidden="true">{multiProduct ? '商品与用途' : '用途'}</span>
               <button
                 type="button"
                 className="studio-product-preview"
@@ -242,20 +252,19 @@ export function TaskStudio({
                   )
                   .map((p) => (
                     <option key={p.id} value={`new:${p.id}`}>
-                      {task.products.find((item) => item.id === p.product_id)?.name} ·{' '}
-                      {purposeLabel[p.purpose]}
+                      {optionLabel(p.product_id, p.purpose)}
                     </option>
                   ))}
                 {drafts.map((d, i) => (
                   <option key={d.id} value={d.id}>
-                    {task.products.find((item) => item.id === d.product_id)?.name} ·{' '}
-                    {purposeLabel[d.purpose]}
+                    {optionLabel(d.product_id, d.purpose)}
                     {d.slot !== 'primary' && ` · ${i + 1}`}
                   </option>
                 ))}
               </select>
             </div>
           )}
+          {quick && taskActions}
         </div>
         {!canvas && results && onReview && (
           <div className="studio-top-actions">
@@ -301,7 +310,7 @@ export function TaskStudio({
                 ? { ratio: target.ratio, resolution: target.resolution } : undefined}
               edits={edits[editorId]}
               busy={busy}
-              loading={loading || Boolean(error)}
+              loading={loading || imageExecution.loadingHistory || Boolean(error)}
               onCreate={create}
               onSaved={save}
               onEdit={edit}

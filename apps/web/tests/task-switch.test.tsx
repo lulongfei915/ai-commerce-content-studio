@@ -54,11 +54,12 @@ afterEach(() => {
 
 test('switching tasks from the workbench keeps the entry and loads only the target task context', async () => {
   const red = fixture('red', '春季上新', '红色帆布鞋');
-  const blue = fixture('blue', '秋季上新', '蓝色帆布鞋');
+  const blue = fixture('blue', '秋季上新 · 主图、详情素材 · 2026-11-29', '蓝色帆布鞋');
   const fetchMock = vi.fn<typeof fetch>(async (url) => {
     const path = String(url).split('?')[0];
     if (path === '/api/v1/tasks') {
-      const items = [red, blue].map(({ task }) => ({
+      const query = new URL(String(url), window.location.origin).searchParams.get('q');
+      const items = [red, blue].filter(({ task }) => !query || task.id === query).map(({ task }) => ({
         ...task,
         contents: ['main'],
         progress: { in_progress: 0, pending_review: 1, approved: 0, adopted: 0, positions: 1 },
@@ -90,12 +91,25 @@ test('switching tasks from the workbench keeps the entry and loads only the targ
   const allTasks = within(nav).getByRole('button', { name: '全部任务' });
   fireEvent.click(allTasks);
   expect(allTasks).toHaveAttribute('aria-current', 'page');
-  const blueRow = (await screen.findByRole('heading', { name: blue.task.name })).closest('article')!;
+  await screen.findByRole('row', { name: /春季上新/ });
+  const search = screen.getByRole('searchbox', { name: '搜索任务、商品或 SKU' });
+  fireEvent.change(search, { target: { value: 'blue' } });
+  await waitFor(() => expect(screen.queryByRole('row', { name: /春季上新/ })).not.toBeInTheDocument());
+  const table = await screen.findByRole('table', { name: '任务进度' });
+  expect(within(table).getByRole('columnheader', { name: '待审核' })).toBeVisible();
+  const blueRow = within(table).getByRole('row', { name: /秋季上新/ });
   expect(within(blueRow).getByText(/蓝色帆布鞋.*blue/)).toBeVisible();
   expect(within(blueRow).getByText('主图')).toBeVisible();
-  expect(within(blueRow).getByText('待审核 1')).toBeVisible();
+  expect(within(blueRow).getByRole('cell', { name: '1' })).toBeVisible();
   fireEvent.click(within(blueRow).getByRole('button', { name: `用快捷生成继续：${blue.task.name}` }));
   expect(await screen.findByText(blue.result.label)).toBeVisible();
+  const blueTrigger = await menuTrigger(blue.task.name);
+  expect(blueTrigger.textContent).toBe('秋季上新');
+  expect(blueTrigger).toHaveAttribute('title', blue.task.name);
+  fireEvent.click(blueTrigger);
+  const blueMenu = await screen.findByRole('menu');
+  await waitFor(() => expect(within(blueMenu).getByText('秋季上新', { exact: true })).toBeVisible());
+  fireEvent.click(blueTrigger);
   const prompt = await waitFor(() => {
     const field = screen.getByRole('textbox', { name: '提示词' });
     expect(field).toHaveTextContent(blue.draft.prompt);
@@ -117,7 +131,7 @@ test('switching tasks from the workbench keeps the entry and loads only the targ
   expect(await screen.findByText(red.result.label)).toBeVisible();
   expect(screen.queryByText(blue.result.label)).not.toBeInTheDocument();
   expect(screen.getByRole('combobox', { name: '创作商品与用途' })).toHaveDisplayValue(
-    '红色帆布鞋 · 主图',
+    '主图',
   );
   await waitFor(() => expect(screen.getByRole('textbox', { name: '提示词' })).toHaveTextContent(red.draft.prompt));
   expect(screen.getByRole('button', { name: '快捷生成' })).toHaveAttribute('aria-current', 'page');
@@ -153,6 +167,8 @@ test('task actions open the specific form and save a rename without leaving the 
   await editPrompt(prompt, '未保存的提示词');
 
   const more = screen.getByRole('button', { name: '更多任务操作' });
+  expect(screen.getByText('任务', { exact: true })).toBeVisible();
+  expect(screen.getByText('用途', { exact: true })).toBeVisible();
   expect(screen.queryByRole('button', { name: '任务设置' })).not.toBeInTheDocument();
   fireEvent.click(more);
   fireEvent.click(await screen.findByRole('menuitem', { name: '修改任务名称' }));

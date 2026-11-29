@@ -3,16 +3,27 @@ import { Dropdown } from 'antd';
 import { DownOutlined } from '@ant-design/icons';
 
 import type { Session } from '../auth/session';
-import type { Task } from './api';
+import { purposeLabel, type Task } from './api';
 import { readRecentTasks } from './entryPreference';
 
-export function TaskSwitcher({ task, session, onSelect }: {
+export function quickTaskName(name: string) {
+  const generated = /^(.+) · ([^·]+) · \d{4}-\d{2}-\d{2}$/.exec(name);
+  const labels = Object.values(purposeLabel);
+  return generated && generated[2].split('、').every((purpose) => labels.includes(purpose))
+    ? generated[1]
+    : name;
+}
+
+export function TaskSwitcher({ task, session, conciseName = false, onSelect }: {
   task: Task;
   session: Session;
+  conciseName?: boolean;
   onSelect: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const recent = [task, ...readRecentTasks(session).filter(({ id }) => id !== task.id)].slice(0, 6);
+  const displayName = conciseName ? quickTaskName : (name: string) => name;
+  const names = recent.map(({ name }) => displayName(name));
 
   return (
     <Dropdown
@@ -28,9 +39,13 @@ export function TaskSwitcher({ task, session, onSelect }: {
           {
             type: 'group',
             label: '最近任务',
-            children: recent.map(({ id, name }) => ({
+            children: recent.map(({ id, name }, index) => ({
               key: `task:${id}`,
-              label: <span className="studio-task-menu-name" title={name}>{name}</span>,
+              label: (
+                <span className="studio-task-menu-name" title={name}>
+                  {names.filter((label) => label === names[index]).length > 1 ? name : names[index]}
+                </span>
+              ),
             })),
           },
         ],
@@ -48,7 +63,7 @@ export function TaskSwitcher({ task, session, onSelect }: {
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <span>{task.name}</span>
+        <span>{names[0]}</span>
         <DownOutlined aria-hidden="true" />
       </button>
     </Dropdown>

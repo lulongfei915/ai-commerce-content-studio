@@ -374,7 +374,7 @@ export function Workspace({
             {view === 'quick' && <StudioResults results={[]} />}
           </>
         )}
-        {view === 'tasks' && <TaskList action={resumeAction} onOpen={openTask} />}
+        {view === 'tasks' && <TaskList action={resumeAction} onOpen={openTask} showProgressTable />}
         {((view === 'reviews' && canReview) || view === 'assets') && (
           <CompanyResults
             key={view}

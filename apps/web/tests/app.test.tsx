@@ -29,7 +29,7 @@ test('signs in to the company and sends the session token for logout', async () 
   vi.stubGlobal('fetch', fetchMock);
   render(<App />);
 
-  expect(await screen.findByRole('heading', { name: '登录工作台' })).toBeInTheDocument();
+  expect(await screen.findByRole('dialog', { name: '造物 Studio' })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('账号'), { target: { value: session.email } });
   fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'test-password' } });
   fireEvent.click(screen.getByRole('button', { name: '登录' }));
@@ -45,7 +45,7 @@ test('signs in to the company and sends the session token for logout', async () 
   await waitFor(() => expect(screen.getByText('造物电商')).toBeVisible());
   fireEvent.click(await screen.findByRole('menuitem', { name: /退出登录/ }));
   await waitFor(() =>
-    expect(screen.getByRole('heading', { name: '登录工作台' })).toBeInTheDocument(),
+    expect(screen.getByRole('dialog', { name: '造物 Studio' })).toBeInTheDocument(),
   );
   const logout = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/sessions/current'));
   expect(new Headers(logout?.[1]?.headers).get('X-CSRF-Token')).toBe('csrf-test');

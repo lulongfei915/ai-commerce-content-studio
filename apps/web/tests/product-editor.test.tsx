@@ -69,9 +69,40 @@ test('keeps legacy fact values and sources when the displayed specification is u
   );
 
   expect(screen.getByLabelText('颜色 / 规格等已知信息')).toHaveValue('颜色：米白色');
+  expect(screen.queryByText('已选 0 / 8')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('颜色的确认依据')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('checkbox', { name: /我已核对/ }));
   fireEvent.click(screen.getByRole('button', { name: '保存商品' }));
   await vi.waitFor(() => expect(onSave).toHaveBeenCalled());
   expect(JSON.parse(String(request.mock.calls[0][1]?.body)).facts).toEqual(product.facts);
+});
+
+test('counts and removes selected photos before saving and selecting a new product', async () => {
+  const request = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ id: 'photo', upload_path: '/upload/photo' }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({ id: 'photo' }))
+    .mockResolvedValueOnce(Response.json({ id: 'shoe' }));
+  vi.stubGlobal('fetch', request);
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: () => 'blob:photo',
+    revokeObjectURL: vi.fn(),
+  }));
+  const onSave = vi.fn();
+  render(<ProductEditor categories={categories} token="test" inSetup onClose={vi.fn()} onSave={onSave} />);
+
+  const files = ['front.png', 'side.png'].map((name) => new File(['photo'], name, { type: 'image/png' }));
+  fireEvent.change(screen.getByLabelText('上传商品实拍'), { target: { files } });
+  expect(screen.getByText('已选 2 / 8')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '移除 side.png' }));
+  expect(screen.getByText('已选 1 / 8')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('商品名称'), { target: { value: '运动鞋' } });
+  fireEvent.change(screen.getByLabelText('SKU 编码'), { target: { value: 'SHOE-01' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: /我已核对/ }));
+  fireEvent.click(screen.getByRole('button', { name: '保存并选中' }));
+
+  await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith({ id: 'shoe' }, false));
+  expect(request).toHaveBeenCalledTimes(4);
+  expect(request.mock.calls[1][1]?.body).toBe(files[0]);
+  expect(JSON.parse(String(request.mock.calls[3][1]?.body)).photo_ids).toEqual(['photo']);
 });

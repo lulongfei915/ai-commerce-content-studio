@@ -21,6 +21,10 @@ test('submits only an account and password without demo defaults', () => {
   expect(screen.queryByLabelText('动态验证码')).not.toBeInTheDocument();
   fireEvent.change(account, { target: { value: ' creator ' } });
   fireEvent.change(password, { target: { value: ' test-password ' } });
+  fireEvent.click(screen.getByRole('button', { name: '显示密码' }));
+  expect(password).toHaveAttribute('type', 'text');
+  fireEvent.click(screen.getByRole('button', { name: '隐藏密码' }));
+  expect(password).toHaveAttribute('type', 'password');
   fireEvent.click(screen.getByRole('button', { name: '登录' }));
   expect(submit).toHaveBeenCalledWith({ account: 'creator', password: ' test-password ' });
 });

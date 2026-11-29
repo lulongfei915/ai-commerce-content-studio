@@ -51,10 +51,12 @@ export function useImageExecution(
   canvasJobs?: ReadonlyMap<string, string>,
 ) {
   const [jobs, setJobs] = useState<Record<string, Job>>({});
+  const [checkedDraftId, setCheckedDraftId] = useState<string>();
   const latestJobs = useRef(jobs);
   const request = useRef<{ id: string; version: number; key: string; position?: string }>();
   const draftId = draft?.id;
   const job = draftId ? jobs[draftId] : undefined;
+  const loadingHistory = Boolean(draftId && !job && checkedDraftId !== draftId);
   const canvasJobId = draftId ? canvasJobs?.get(draftId) : undefined;
   const inProgress = Boolean(
     (canvasJobId && canvasJobId !== job?.id) ||
@@ -76,7 +78,10 @@ export function useImageExecution(
         if (!ctl.signal.aborted && latest)
           setJobs((current) => (current[draftId] ? current : { ...current, [draftId]: latest }));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!ctl.signal.aborted) setCheckedDraftId(draftId);
+      });
     return () => ctl.abort();
   }, [draftId]);
 
@@ -167,7 +172,7 @@ export function useImageExecution(
       window.dispatchEvent(new CustomEvent('studio-results', { detail: taskId }));
   }
 
-  return { job, jobs, inProgress, submit, update };
+  return { job, jobs, inProgress, loadingHistory, submit, update };
 }
 
 export type ImageExecution = ReturnType<typeof useImageExecution>;

@@ -254,9 +254,8 @@ try {
     const tile = await attachment.boundingBox();
     const results = page.getByRole('region', { name: '创作结果' });
     const resultsBox = await results.boundingBox();
-    const inset = width >= 1100 ? 32 : 0;
-    expect(frame.x - resultsBox.x).toBeCloseTo(inset);
-    expect(resultsBox.x + resultsBox.width - frame.x - frame.width).toBeCloseTo(inset);
+    expect(frame.x - resultsBox.x).toBeCloseTo(0);
+    expect(resultsBox.x + resultsBox.width - frame.x - frame.width).toBeCloseTo(0);
     expect(resultsBox.width).toBeLessThanOrEqual(1000);
     const shortcuts = await editor.locator('.studio-shortcuts').boundingBox();
     expect(shortcuts.x).toBeCloseTo(frame.x);

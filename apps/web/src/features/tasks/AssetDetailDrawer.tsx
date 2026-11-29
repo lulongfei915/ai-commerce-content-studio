@@ -11,13 +11,14 @@ import { VersionActions } from './VersionActions';
 import './review-dialog.css';
 import './asset-detail-drawer.css';
 
-export function AssetDetailDrawer({ item, task, session, refresh, onClose, showVersionTools }: {
+export function AssetDetailDrawer({ item, task, session, refresh, onClose, showVersionTools, showOriginalName }: {
   item: TaskResult;
   task: Task;
   session: Session;
   refresh: () => void;
   onClose: () => void;
   showVersionTools?: boolean;
+  showOriginalName?: boolean;
 }) {
   const [asset, setAsset] = useState(item);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
@@ -49,6 +50,7 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
           </span>
         </div>
         <p className="work-muted">{[product?.sku || asset.sku, purpose, `版本 V${asset.version}`].filter(Boolean).join(' · ')}</p>
+        {showOriginalName && <p className="work-muted asset-detail-filename">原文件名：{asset.label}</p>}
         <h3>商品实拍对照</h3>
         {product?.photos.length ? (
           <div className="asset-detail-photos">
