@@ -12,9 +12,10 @@ from app.modules.identity.security import (
 )
 from app.modules.products.models import Product
 
+from .list_summary import list_summaries
 from .models import Task, TaskProduct
 from .schemas import TaskCreate, TaskList, TaskProductAdd, TaskResponse, TaskUpdate
-from .service import add_products, create_task, get_task, rename_task, summary, task_view
+from .service import add_products, create_task, get_task, rename_task, task_view
 
 router = APIRouter(prefix="/tasks", tags=["任务"])
 
@@ -49,7 +50,7 @@ def list_tasks(
         query = query.where(Task.id > cursor)
     page = list(db.scalars(query.order_by(Task.id).limit(limit + 1)))
     return TaskList(
-        items=[summary(item) for item in page[:limit]],
+        items=list_summaries(db, tenant, page[:limit]),
         next_cursor=page[limit - 1].id if len(page) > limit else None,
     )
 

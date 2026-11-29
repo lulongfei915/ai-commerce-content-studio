@@ -37,10 +37,6 @@
   font-size: 12px;
   line-height: 1.6;
 }
-.studio-dialog .task-setup-intro {
-  margin: 0 0 16px;
-  color: var(--work-muted);
-}
 .task-setup-section {
   min-width: 0;
   margin: 0;
@@ -197,6 +193,15 @@
 .task-setup-purposes input:focus-visible + span {
   outline: 2px solid var(--work-focus);
   outline-offset: 2px;
+}
+.task-setup-modes label > span {
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 5px;
+}
+.task-setup-modes small {
+  color: var(--work-muted);
+  font-size: 11px;
 }
 .task-setup-name {
   margin-top: 12px;

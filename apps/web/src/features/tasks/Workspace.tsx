@@ -2,12 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Tooltip } from 'antd';
 import { ApiError } from '../../shared/api/client';
 import {
-  ApartmentOutlined,
-  AppstoreOutlined,
   CloseOutlined,
+  FileTextOutlined,
   MenuOutlined,
   PlusOutlined,
-  ThunderboltOutlined,
 } from '@ant-design/icons';
 
 import type { Session } from '../auth/session';
@@ -19,7 +17,6 @@ import { productCategories } from '../products/api';
 import type { Category, Product } from '../products/api';
 import { getTask, listTasks } from './api';
 import type { Task } from './api';
-import { TaskDetail } from './TaskDetail';
 import { TaskList } from './TaskList';
 import { TaskSetup } from './TaskSetup';
 import { TaskStudio } from './TaskStudio';
@@ -36,7 +33,7 @@ import studioMark from './studio-mark.svg';
 import './workspace.css';
 import { StudioResults } from './StudioResults';
 import { CompanyResults } from './CompanyResults';
-import { navigation, isCreationEntry } from './navigation';
+import { creationEntries, creationModes, navigation, isCreationEntry } from './navigation';
 import { canPreviewVideo } from '../auth/session';
 import './home.css';
 import './resources.css';
@@ -79,6 +76,7 @@ export function Workspace({
   const canManage = session.permissions.includes('manage');
   const canCreate = session.permissions.includes('create');
   const canReview = session.permissions.includes('review');
+  const resumeAction = `用${creationModes[entry].label}${canCreate ? '继续' : '查看'}`;
 
   useEffect(() => {
     const request = new AbortController();
@@ -259,41 +257,32 @@ export function Workspace({
         </div>
         <nav className="work-sidebar-nav" aria-label="工作区">
           <div className="work-creation-nav" role="group" aria-label="创作工作台">
-            {(
-              [
-                { id: 'quick', label: '快捷生成', Icon: ThunderboltOutlined },
-                { id: 'canvas', label: '画布', Icon: ApartmentOutlined },
-              ] as const
-            )
-              .filter(({ id }) => id !== 'canvas' || session.permissions.includes('view'))
-              .map(({ id, label, Icon }) => (
-                <Tooltip key={id} title={collapsed ? label : null} placement="right">
-                  <button
-                    type="button"
-                    aria-label={label}
-                    aria-current={view === id ? 'page' : undefined}
-                    onClick={() => navigate(id)}
-                  >
+            <Tooltip title={collapsed ? '全部任务' : null} placement="right" trigger={['hover', 'focus']}>
+              <button
+                type="button"
+                aria-label="全部任务"
+                aria-current={view === 'tasks' ? 'page' : undefined}
+                onClick={() => navigate('tasks')}
+              >
+                <FileTextOutlined aria-hidden="true" />
+                <span className="work-nav-label">全部任务</span>
+              </button>
+            </Tooltip>
+            {creationEntries.map((id) => {
+              if (id === 'canvas' && !session.permissions.includes('view')) return null;
+              const { label, Icon } = creationModes[id];
+              const disabled = id === 'batch' && !canCreate;
+              return (
+                <Tooltip key={id} title={disabled ? '需要创作权限' : collapsed ? label : null}
+                  placement="right" trigger={['hover', 'focus']}>
+                  <button type="button" aria-label={label} disabled={disabled}
+                    aria-current={view === id ? 'page' : undefined} onClick={() => navigate(id)}>
                     <Icon aria-hidden="true" />
                     <span className="work-nav-label">{label}</span>
                   </button>
                 </Tooltip>
-              ))}
-            <Tooltip
-              title={!canCreate ? '需要创作权限' : collapsed ? '批量制作' : null}
-              placement="right"
-            >
-              <button
-                type="button"
-                aria-label="批量制作"
-                disabled={!canCreate}
-                aria-current={view === 'batch' ? 'page' : undefined}
-                onClick={() => navigate('batch')}
-              >
-                <AppstoreOutlined aria-hidden="true" />
-                <span className="work-nav-label">批量制作</span>
-              </button>
-            </Tooltip>
+              );
+            })}
           </div>
           {navigation
             .filter((item) => item.view !== 'templates' || canManage)
@@ -338,12 +327,7 @@ export function Workspace({
         {(view === 'tasks' || (workbench && !current)) && (
           <div className="work-row work-title">
             <h2>{{ quick: '创作工作台', canvas: '画布', batch: '批量制作', tasks: '全部任务' }[view]}</h2>
-            {workbench && (
-              <button type="button" onClick={() => navigate('tasks')}>
-                全部任务
-              </button>
-            )}
-            {canCreate && (workbench || view === 'tasks') && (
+            {canCreate && view === 'tasks' && (
               <button type="button" className="work-primary" onClick={() => setSetup({})}>
                 <PlusOutlined aria-hidden="true" /> 新建制作
               </button>
@@ -381,13 +365,16 @@ export function Workspace({
         )}
         {workbench && !current && !loadingTask && !taskError && (
           <>
-            <p className="work-muted">
-              {canCreate ? '新建制作，选择商品后开始第一份创作。' : '暂无可查看的任务。'}
-            </p>
+            <div>
+              <p className="work-muted">暂无可查看的任务。</p>
+              {canCreate && (
+                <button type="button" onClick={() => navigate('tasks')}>前往全部任务</button>
+              )}
+            </div>
             {view === 'quick' && <StudioResults results={[]} />}
           </>
         )}
-        {view === 'tasks' && <TaskList onOpen={openTask} />}
+        {view === 'tasks' && <TaskList action={resumeAction} onOpen={openTask} />}
         {((view === 'reviews' && canReview) || view === 'assets') && (
           <CompanyResults
             key={view}
@@ -438,23 +425,13 @@ export function Workspace({
               );
               setRevision((value) => value + 1);
             }}
-            onBack={() => navigate(view === 'canvas' ? 'quick' : 'tasks')}
-            onAllTasks={() => navigate('tasks')}
+            onBack={() => navigate('tasks')}
+            onEntryChange={navigate}
             onSelectTask={(id) => openTask(id, view)}
             onReview={canReview ? () => navigate('reviews') : undefined}
-            onNew={() => {
-              if (canLeave()) setSetup({});
-            }}
-          >
-            <TaskDetail
-              task={current}
-              categories={categories}
-              token={session.csrf_token}
-              canCreate={canCreate}
-              onChange={setCurrent}
-              onAdd={() => setSetup({ task: current })}
-            />
-          </TaskStudio>
+            onTaskChange={setCurrent}
+            onAddProducts={() => setSetup({ task: current })}
+          />
         )}
         {view === 'products' && (
           <ProductCatalog
@@ -485,12 +462,18 @@ export function Workspace({
             categories={categories}
             token={session.csrf_token}
             onClose={() => setSetup(undefined)}
-            onSave={(task) => {
+            onSave={(task, destination) => {
               taskRequest.current?.abort();
               setLoadingTask(false);
               setTaskError(undefined);
-              setView(entry);
               setCurrent(task);
+              if (!setup.task) {
+                setEntry(destination);
+                rememberEntry(session, destination);
+                setQuickPosition(undefined);
+                setReferenceDraft(undefined);
+                setView(destination);
+              }
               setSetup(undefined);
             }}
           />

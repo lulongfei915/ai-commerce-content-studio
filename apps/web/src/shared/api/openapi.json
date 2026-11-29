@@ -8282,7 +8282,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/TaskSummary"
+              "$ref": "#/components/schemas/TaskListItem"
             },
             "type": "array",
             "title": "Items"
@@ -8304,6 +8304,108 @@
           "items"
         ],
         "title": "TaskList"
+      },
+      "TaskListItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/TaskListProduct"
+            },
+            "type": "array",
+            "title": "Products"
+          },
+          "contents": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "main",
+                "detail",
+                "video"
+              ]
+            },
+            "type": "array",
+            "title": "Contents"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/TaskListProgress"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "version",
+          "products",
+          "contents",
+          "progress"
+        ],
+        "title": "TaskListItem"
+      },
+      "TaskListProduct": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "sku"
+        ],
+        "title": "TaskListProduct"
+      },
+      "TaskListProgress": {
+        "properties": {
+          "in_progress": {
+            "type": "integer",
+            "title": "In Progress",
+            "default": 0
+          },
+          "pending_review": {
+            "type": "integer",
+            "title": "Pending Review",
+            "default": 0
+          },
+          "approved": {
+            "type": "integer",
+            "title": "Approved",
+            "default": 0
+          },
+          "adopted": {
+            "type": "integer",
+            "title": "Adopted",
+            "default": 0
+          },
+          "positions": {
+            "type": "integer",
+            "title": "Positions",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "TaskListProgress"
       },
       "TaskProductAdd": {
         "properties": {
@@ -8572,34 +8674,6 @@
           "referenceable"
         ],
         "title": "TaskResult"
-      },
-      "TaskSummary": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "version": {
-            "type": "integer",
-            "title": "Version"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "status",
-          "version"
-        ],
-        "title": "TaskSummary"
       },
       "TaskUpdate": {
         "properties": {

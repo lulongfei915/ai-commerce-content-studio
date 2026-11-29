@@ -222,10 +222,19 @@
   border-color: transparent;
   background: transparent;
 }
-.workspace .task-studio-new {
-  justify-self: end;
-  min-height: 34px;
-  white-space: nowrap;
+.task-list-row > div {
+  min-width: 0;
+}
+.task-list-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.task-list-row > button {
+  flex-shrink: 0;
 }
 .work-row {
   display: flex;
@@ -406,22 +415,6 @@
   gap: 4px;
   max-width: 140px;
   overflow-wrap: anywhere;
-}
-.position-list {
-  list-style: none;
-  padding: 0;
-  margin-bottom: 0;
-}
-.position-list li {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  padding: 8px 0;
-  border-top: 1px solid var(--work-line);
-}
-.position-list small {
-  flex-basis: 100%;
 }
 @media (min-width: 701px) {
   .workspace[data-sidebar-collapsed='true'] {

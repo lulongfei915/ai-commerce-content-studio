@@ -1,12 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
 import {
   ArrowLeftOutlined,
-  ControlOutlined,
   PictureOutlined,
   SafetyOutlined,
   RightOutlined,
-  PlusOutlined,
 } from '@ant-design/icons';
 
 import type { Session } from '../auth/session';
@@ -22,10 +19,11 @@ import { ProductDetails } from '../products/ProductDetails';
 import { ProductEditor } from '../products/ProductEditor';
 import type { Task } from './api';
 import { purposeLabel } from './api';
-import { Modal } from '../../shared/ui/Modal';
 import { photoPreviewUrl } from '../products/preview';
 import { StudioResults } from './StudioResults';
 import { TaskSwitcher } from './TaskSwitcher';
+import { CanvasTaskMode } from './CanvasTaskMode';
+import { TaskActions } from './TaskActions';
 import type { CreationEntry } from './entryPreference';
 import '../canvas/canvas-workspace.css';
 
@@ -43,11 +41,11 @@ export function TaskStudio({
   onDirty,
   onBack,
   onSelectTask,
-  onAllTasks,
+  onEntryChange,
   onReview,
-  onNew,
+  onAddProducts,
+  onTaskChange,
   onProductSaved,
-  children,
 }: {
   session: Session;
   entry: CreationEntry;
@@ -58,11 +56,11 @@ export function TaskStudio({
   onDirty: (dirty: boolean) => void;
   onBack: () => void;
   onSelectTask?: (id: string) => void;
-  onAllTasks?: () => void;
+  onEntryChange?: (entry: CreationEntry) => void;
   onReview?: () => void;
-  onNew: () => void;
+  onAddProducts: () => void;
+  onTaskChange: (task: Task) => void;
   onProductSaved: (product: Product) => void;
-  children: ReactNode;
 }) {
   const quick = entry === 'quick';
   const canvas = entry === 'canvas';
@@ -78,7 +76,6 @@ export function TaskStudio({
   const [error, setError] = useState('');
   const canCreate = session.permissions.includes('create');
   const token = session.csrf_token;
-  const [details, setDetails] = useState(false);
   const [productPanel, setProductPanel] = useState<'details' | 'edit'>();
   const [results, setResults] = useState<TaskResult[]>();
   const [resultsError, setResultsError] = useState(false);
@@ -186,29 +183,26 @@ export function TaskStudio({
       <header className="task-studio-bar">
         <div className="studio-context">
           <div className="task-studio-title">
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label={canvas ? '返回工作台' : '返回全部任务'}
-            >
-              <ArrowLeftOutlined /> {canvas ? '返回工作台' : '全部任务'}
-            </button>
-            <span>/</span>
+            {canvas && (
+              <button type="button" className="canvas-task-back" onClick={onBack} aria-label="返回全部任务">
+                <ArrowLeftOutlined aria-hidden="true" /> 全部任务
+              </button>
+            )}
             <h2 aria-label={task.name}>
-              {onSelectTask && onAllTasks ? (
+              {onSelectTask ? (
                 <TaskSwitcher
                   task={task}
                   session={session}
                   onSelect={onSelectTask}
-                  onAll={onAllTasks}
-                  onSettings={quick && canCreate ? () => setDetails(true) : undefined}
                 />
               ) : task.name}
             </h2>
-            {!quick && (
-              <button type="button" onClick={() => setDetails(true)} aria-label="任务设置" title="任务设置">
-                <ControlOutlined aria-hidden="true" />
-              </button>
+            {canCreate && (
+              <TaskActions task={task} token={token} onAdd={onAddProducts}
+                onChange={onTaskChange} />
+            )}
+            {canvas && onEntryChange && (
+              <CanvasTaskMode canCreate={canCreate} onEntryChange={onEntryChange} />
             )}
           </div>
           {quick && product && (
@@ -263,13 +257,8 @@ export function TaskStudio({
             </div>
           )}
         </div>
-        <div className="studio-top-actions">
-          {!canvas && canCreate && (
-            <button type="button" className="task-studio-new" onClick={onNew}>
-              <PlusOutlined aria-hidden="true" /> 新建制作
-            </button>
-          )}
-          {!canvas && results && onReview && (
+        {!canvas && results && onReview && (
+          <div className="studio-top-actions">
             <button
               type="button"
               className="studio-review"
@@ -278,8 +267,8 @@ export function TaskStudio({
               <SafetyOutlined aria-hidden="true" /> 待审核{' '}
               {results.filter((n) => n.status === 'pending_review').length} 份 <RightOutlined aria-hidden="true" />
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </header>
       {error && (
         <p role="alert" className="work-error">
@@ -348,13 +337,7 @@ export function TaskStudio({
           ) : !resultsError && (
             <p role="status">正在读取创作结果…</p>
           )}
-          {!canCreate && children}
         </>
-      )}
-      {details && (
-        <Modal title="任务设置" onClose={() => setDetails(false)}>
-          {children}
-        </Modal>
       )}
       {product && productPanel === 'details' && (
         <ProductDetails

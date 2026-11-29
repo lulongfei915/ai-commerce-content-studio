@@ -20,6 +20,14 @@
   flex: 0 0 auto;
   font-size: 11px;
 }
+.workspace .task-studio-title .studio-task-more {
+  width: 28px;
+  padding-inline: 0;
+  font-size: 16px;
+}
+.studio-dialog.task-rename-dialog {
+  width: min(400px, calc(100% - 24px));
+}
 .task-studio-title h2 {
   min-width: 0;
   font-size: 12px;

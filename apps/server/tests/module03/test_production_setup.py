@@ -4,6 +4,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.assets.models import PrivateFile
+from app.modules.creation.models import Creation, CreationOutput
+from app.modules.delivery.models import Adoption
+from app.modules.tasks.models import DeliveryPosition
 
 from .conftest import login
 
@@ -157,6 +160,74 @@ def test_draft_scope_and_explicit_membership(client: TestClient) -> None:
         == 409
     )
     assert client.get(f"{API}/tasks?q=BLUE").json()["items"][0]["id"] == draft["id"]
+
+
+def test_task_list_summarizes_skus_scope_and_independent_progress(
+    client: TestClient, db: Session
+) -> None:
+    def make_task(csrf: str) -> dict:
+        product = create_product(client, csrf, "SHARED-SKU")
+        result = client.post(
+            f"{API}/tasks",
+            headers={"X-CSRF-Token": csrf},
+            json={"product_ids": [product["id"]], "contents": ["video", "main"]},
+        )
+        assert result.status_code == 201, result.text
+        return result.json()
+
+    make_task(login(client, "bob", "beta"))
+    task = make_task(login(client))
+    login(client, "vern")
+    creation = Creation(
+        tenant_id="alpha",
+        task_id=task["id"],
+        product_id=task["products"][0]["id"],
+        purpose="main",
+        slot="primary",
+        prompt="样品",
+        parameters={},
+    )
+    db.add(creation)
+    db.flush()
+    outputs = [
+        CreationOutput(
+            creation_id=creation.id,
+            execution_id="test",
+            output_index=index,
+            version=1,
+            status=status,
+        )
+        for index, status in enumerate(
+            ["queued", "generating", "saving", "pending_review", "approved", "rejected"]
+        )
+    ]
+    db.add_all(outputs)
+    photo(db, "ready-output", "alpha", "alice")
+    approved = outputs[4]
+    approved.file_id, approved.file_version = "ready-output", 2
+    position = db.get(DeliveryPosition, task["positions"][0]["id"])
+    assert position is not None
+    position.status = "adopted"
+    db.add(Adoption(position_id=position.id, output_id=approved.id, token="test-adoption"))
+    db.commit()
+
+    items = client.get(f"{API}/tasks?q=SHARED-SKU").json()["items"]
+    assert len(items) == 1
+    assert items[0]["id"] == task["id"]
+    assert items[0]["status"] == "draft"
+    assert items[0]["products"] == [{"name": "帆布鞋", "sku": "SHARED-SKU"}]
+    assert items[0]["contents"] == ["main", "video"]
+    assert items[0]["progress"] == {
+        "in_progress": 3,
+        "pending_review": 1,
+        "approved": 1,
+        "adopted": 1,
+        "positions": 2,
+    }
+    approved.status = "revoked"
+    db.commit()
+    progress = client.get(f"{API}/tasks?q=SHARED-SKU").json()["items"][0]["progress"]
+    assert progress["approved"] == progress["adopted"] == 0
 
 
 def test_permissions_and_atomic_create(client: TestClient, db: Session) -> None:

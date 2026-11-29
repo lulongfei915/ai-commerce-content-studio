@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import type { Session } from '../src/features/auth/session';
@@ -40,6 +40,7 @@ function fixture(id: string, name: string, productName: string) {
 }
 
 afterEach(() => {
+  cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -50,7 +51,14 @@ test('switching tasks from the workbench keeps the entry and loads only the targ
   const blue = fixture('blue', '秋季上新', '蓝色帆布鞋');
   const fetchMock = vi.fn<typeof fetch>(async (url) => {
     const path = String(url).split('?')[0];
-    if (path === '/api/v1/tasks') return Response.json({ items: [red.task, blue.task], next_cursor: null });
+    if (path === '/api/v1/tasks') {
+      const items = [red, blue].map(({ task }) => ({
+        ...task,
+        contents: ['main'],
+        progress: { in_progress: 0, pending_review: 1, approved: 0, adopted: 0, positions: 1 },
+      }));
+      return Response.json({ items, next_cursor: null });
+    }
     for (const { task, draft, result } of [red, blue]) {
       const base = `/api/v1/tasks/${task.id}`;
       if (path === base) return Response.json(task);
@@ -66,18 +74,21 @@ test('switching tasks from the workbench keeps the entry and loads only the targ
   const menuTrigger = (current: string) =>
     screen.findByRole('button', { name: `切换任务，当前：${current}` });
   const trigger = await menuTrigger(red.task.name);
-  expect(screen.queryByRole('button', { name: '任务设置' })).not.toBeInTheDocument();
-  fireEvent.click(trigger);
-  fireEvent.click(await screen.findByRole('menuitem', { name: '任务设置' }));
-  const settings = screen.getByRole('dialog', { name: '任务设置' });
-  expect(within(settings).getByRole('button', { name: '修改名称' })).toBeVisible();
-  expect(within(settings).getByRole('button', { name: '添加商品到本次制作' })).toBeVisible();
-  fireEvent.click(within(settings).getByRole('button', { name: '关闭' }));
+  expect(screen.queryByRole('button', { name: '新建制作' })).not.toBeInTheDocument();
   fireEvent.click(trigger);
   const menu = await screen.findByRole('menu');
   expect(within(menu).queryByText('新建制作')).not.toBeInTheDocument();
-  fireEvent.click(within(menu).getByText('查看全部'));
-  fireEvent.click(await screen.findByRole('button', { name: `继续创作：${blue.task.name}` }));
+  expect(within(menu).queryByText('任务设置')).not.toBeInTheDocument();
+  fireEvent.click(trigger);
+  const nav = screen.getByRole('navigation', { name: '工作区' });
+  const allTasks = within(nav).getByRole('button', { name: '全部任务' });
+  fireEvent.click(allTasks);
+  expect(allTasks).toHaveAttribute('aria-current', 'page');
+  const blueRow = (await screen.findByRole('heading', { name: blue.task.name })).closest('article')!;
+  expect(within(blueRow).getByText(/蓝色帆布鞋.*blue/)).toBeVisible();
+  expect(within(blueRow).getByText('主图')).toBeVisible();
+  expect(within(blueRow).getByText('待审核 1')).toBeVisible();
+  fireEvent.click(within(blueRow).getByRole('button', { name: `用快捷生成继续：${blue.task.name}` }));
   expect(await screen.findByText(blue.result.label)).toBeVisible();
   const prompt = await screen.findByRole('textbox', { name: '提示词' });
   await waitFor(() => expect(prompt).toHaveValue(blue.draft.prompt));
@@ -106,4 +117,101 @@ test('switching tasks from the workbench keeps the entry and loads only the targ
   expect(within(product).getByRole('heading', { name: '红色帆布鞋' })).toBeVisible();
   expect(within(product).queryByText('蓝色帆布鞋')).not.toBeInTheDocument();
   expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true);
+});
+
+test('task actions open the specific form and save a rename without leaving the current draft', async () => {
+  const { task, draft, result } = fixture('red', '春季上新', '红色帆布鞋');
+  const renamed = { ...task, name: '春季主图', version: 2 };
+  const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
+    const path = String(url).split('?')[0];
+    if (path === '/api/v1/tasks') return Response.json({ items: [task] });
+    if (path === `/api/v1/tasks/${task.id}`) {
+      return Response.json(init?.method === 'PATCH' ? renamed : task);
+    }
+    if (path === `/api/v1/tasks/${task.id}/creations`) return Response.json([draft]);
+    if (path === `/api/v1/tasks/${task.id}/results`) return Response.json([result]);
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  const confirm = vi.spyOn(window, 'confirm');
+  render(<Workspace session={session} busy={false} error={null} onLogout={vi.fn()} />);
+
+  const prompt = await screen.findByRole('textbox', { name: '提示词' });
+  await waitFor(() => expect(prompt).toHaveValue(draft.prompt));
+  fireEvent.change(prompt, { target: { value: '未保存的提示词' } });
+
+  const more = screen.getByRole('button', { name: '更多任务操作' });
+  expect(screen.queryByRole('button', { name: '任务设置' })).not.toBeInTheDocument();
+  fireEvent.click(more);
+  fireEvent.click(await screen.findByRole('menuitem', { name: '修改任务名称' }));
+  const rename = screen.getByRole('dialog', { name: '修改任务名称' });
+  fireEvent.change(within(rename).getByRole('textbox', { name: '任务名称' }), {
+    target: { value: renamed.name },
+  });
+  fireEvent.click(within(rename).getByRole('button', { name: '保存名称' }));
+  expect(await screen.findByRole('heading', { name: renamed.name })).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: '修改任务名称' })).not.toBeInTheDocument();
+  const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
+  expect(patch?.[0]).toBe(`/api/v1/tasks/${task.id}`);
+  expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ name: renamed.name, expected_version: task.version });
+
+  fireEvent.click(more);
+  fireEvent.click(await screen.findByRole('menuitem', { name: '添加商品到本次制作' }));
+  const add = screen.getByRole('dialog', { name: '添加商品到本次制作' });
+  expect(screen.getAllByRole('dialog')).toEqual([add]);
+  fireEvent.click(within(add).getByRole('button', { name: '取消' }));
+  expect(prompt).toHaveValue('未保存的提示词');
+  expect(confirm).not.toHaveBeenCalled();
+  expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([]);
+});
+
+test('read-only members can view the task without mutation actions', async () => {
+  const { task, result } = fixture('red', '春季上新', '红色帆布鞋');
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url) => {
+    const path = String(url).split('?')[0];
+    if (path === '/api/v1/tasks') return Response.json({ items: [task] });
+    if (path === `/api/v1/tasks/${task.id}`) return Response.json(task);
+    if (path === `/api/v1/tasks/${task.id}/results`) return Response.json([result]);
+    return Response.json([]);
+  }));
+  render(<Workspace session={{ ...session, permissions: ['view'] }} busy={false} error={null} onLogout={vi.fn()} />);
+  expect(await screen.findByText(result.label)).toBeVisible();
+  expect(screen.queryByRole('button', { name: '更多任务操作' })).not.toBeInTheDocument();
+});
+
+test('canvas can return directly to all tasks and change the creation method without changing task', async () => {
+  const red = fixture('red', '春季上新', '红色帆布鞋');
+  const blue = fixture('blue', '秋季上新', '蓝色帆布鞋');
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url) => {
+    const path = String(url).split('?')[0];
+    if (path === '/api/v1/tasks') return Response.json({ items: [red.task, blue.task] });
+    for (const { task, draft } of [red, blue]) {
+      if (path === `/api/v1/tasks/${task.id}`) return Response.json(task);
+      if (path === `/api/v1/tasks/${task.id}/creations`) return Response.json([draft]);
+      if (path === `/api/v1/tasks/${task.id}/canvas`) return Response.json({ nodes: [], edges: [], version: 0 });
+    }
+    return Response.json([]);
+  }));
+  render(<Workspace session={session} busy={false} error={null} onLogout={vi.fn()} />);
+  await screen.findByRole('heading', { name: red.task.name });
+  const nav = screen.getByRole('navigation', { name: '工作区' });
+  fireEvent.click(within(nav).getByRole('button', { name: '画布' }));
+  fireEvent.click(screen.getByRole('button', { name: '返回全部任务' }));
+  expect(screen.getByRole('heading', { name: '全部任务' })).toBeVisible();
+  fireEvent.click(await screen.findByRole('button', { name: `用画布继续：${blue.task.name}` }));
+  expect(await screen.findByRole('heading', { name: blue.task.name, level: 2 })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }));
+  const actions = await screen.findByRole('menu');
+  await waitFor(() => {
+    expect(within(actions).getByRole('menuitem', { name: '修改任务名称' })).toBeVisible();
+    expect(within(actions).getByRole('menuitem', { name: '添加商品到本次制作' })).toBeVisible();
+  });
+  expect(within(actions).queryByRole('menuitem', { name: '新建制作' })).not.toBeInTheDocument();
+  fireEvent.click(within(actions).getByRole('menuitem', { name: '添加商品到本次制作' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: '添加商品到本次制作' }))
+    .getByRole('button', { name: '取消' }));
+  fireEvent.click(screen.getByRole('button', { name: '切换制作方式，当前：画布' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '快捷生成' }));
+  expect(screen.getByRole('heading', { name: blue.task.name })).toBeVisible();
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '提示词' })).toHaveValue(blue.draft.prompt));
 });

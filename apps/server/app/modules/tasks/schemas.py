@@ -46,6 +46,25 @@ class TaskResponse(TaskSummary):
     positions: list[PositionResponse]
 
 
+class TaskListProduct(BaseModel):
+    name: str
+    sku: str
+
+
+class TaskListProgress(BaseModel):
+    in_progress: int = 0
+    pending_review: int = 0
+    approved: int = 0
+    adopted: int = 0
+    positions: int = 0
+
+
+class TaskListItem(TaskSummary):
+    products: list[TaskListProduct]
+    contents: list[Purpose]
+    progress: TaskListProgress
+
+
 class TaskList(BaseModel):
-    items: list[TaskSummary]
+    items: list[TaskListItem]
     next_cursor: str | None = None

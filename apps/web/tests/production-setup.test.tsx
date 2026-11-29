@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { App } from '../src/app/App';
@@ -23,7 +23,37 @@ const session = {
   csrf_token: 'csrf-test',
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+test('an empty workbench sends members to all tasks to create their first task', async () => {
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url) => {
+    switch (String(url).split('?')[0]) {
+      case '/api/v1/me':
+        return Response.json(session);
+      case '/api/v1/tasks':
+      case '/api/v1/products':
+        return Response.json({ items: [], next_cursor: null });
+      default:
+        return Response.json([]);
+    }
+  }));
+  render(<App />);
+
+  const toTasks = await screen.findByRole('button', { name: '前往全部任务' });
+  expect(screen.queryByRole('button', { name: '新建制作' })).not.toBeInTheDocument();
+  fireEvent.click(toTasks);
+  expect(screen.getByRole('heading', { name: '全部任务' })).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: '新建制作' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '新建制作' }));
+  const setup = screen.getByRole('dialog', { name: '新建制作' });
+  expect(within(setup).getByRole('radio', { name: '快捷生成' })).toBeChecked();
+  fireEvent.click(within(setup).getByRole('radio', { name: '画布' }));
+  expect(within(setup).getByRole('button', { name: '创建并进入画布' })).toBeDisabled();
+});
 
 test('starting from a catalog product preselects it and keeps the chosen scope when returning from the editor', async () => {
   let payload: unknown;
@@ -65,21 +95,31 @@ test('starting from a catalog product preselects it and keeps the chosen scope w
   fireEvent.click(within(nav).getByRole('button', { name: '商品资料' }));
   fireEvent.click(await screen.findByRole('button', { name: '用此商品制作' }));
   const setup = screen.getByRole('dialog', { name: '新建制作' });
-  expect(within(setup).getByRole('checkbox', { name: /红色帆布鞋/ })).toBeChecked();
+  expect(await within(setup).findByRole('checkbox', { name: /红色帆布鞋/ })).toBeChecked();
   expect(within(setup).getByRole('checkbox', { name: '商品主图' })).toBeChecked();
   expect(within(setup).getByText('已选 1 件：红色帆布鞋')).toBeVisible();
   fireEvent.click(within(setup).getByRole('checkbox', { name: '商品主图' }));
-  expect(within(setup).getByRole('button', { name: '进入制作' })).toBeDisabled();
+  expect(within(setup).getByRole('radio', { name: '快捷生成' })).toBeChecked();
+  expect(within(setup).getByRole('button', { name: '创建并进入快捷生成' })).toBeDisabled();
   fireEvent.click(within(setup).getByRole('checkbox', { name: '商品主图' }));
+  fireEvent.click(within(setup).getByRole('radio', { name: '批量制作' }));
   fireEvent.click(within(setup).getByText('制作名称', { exact: true }));
   fireEvent.change(within(setup).getByLabelText('任务名称'), { target: { value: '上新一组' } });
-  fireEvent.click(within(setup).getByRole('button', { name: '添加新商品' }));
+  fireEvent.click(await within(setup).findByRole('button', { name: '添加新商品' }));
   const editor = await screen.findByRole('dialog', { name: '添加新商品' });
   fireEvent.click(within(editor).getByRole('button', { name: '关闭' }));
   expect(within(setup).getByRole('checkbox', { name: /红色帆布鞋/ })).toBeChecked();
   expect(within(setup).getByRole('checkbox', { name: '商品主图' })).toBeChecked();
   expect(within(setup).getByLabelText('任务名称')).toHaveValue('上新一组');
-  fireEvent.click(within(setup).getByRole('button', { name: '进入制作' }));
+  expect(within(setup).getByRole('radio', { name: '批量制作' })).toBeChecked();
+  fireEvent.click(within(setup).getByRole('button', { name: '创建并进入批量制作' }));
   expect(await screen.findByRole('heading', { name: '上新一组' })).toBeInTheDocument();
+  expect(within(nav).getByRole('button', { name: '批量制作' })).toHaveAttribute('aria-current', 'page');
   expect(payload).toEqual({ product_ids: ['red'], contents: ['main'], name: '上新一组' });
+  expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+
+  expect(screen.queryByRole('button', { name: '新建制作' })).not.toBeInTheDocument();
+  fireEvent.click(within(nav).getByRole('button', { name: '全部任务' }));
+  fireEvent.click(screen.getByRole('button', { name: '新建制作' }));
+  expect(screen.getByRole('radio', { name: '快捷生成' })).toBeChecked();
 });

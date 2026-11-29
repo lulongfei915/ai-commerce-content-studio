@@ -25,18 +25,17 @@ test('keeps the task navigation usable when the canvas module fails to load', as
         }}
         categories={[]}
         onBack={onBack}
-        onNew={vi.fn()}
+        onAddProducts={vi.fn()}
+        onTaskChange={vi.fn()}
         onDirty={vi.fn()}
         onProductSaved={vi.fn()}
-      >
-        <div />
-      </TaskStudio>,
+      />,
     );
 
     expect(await screen.findByRole('alert')).toHaveTextContent('画布加载失败');
     expect(screen.getByRole('button', { name: '刷新页面' })).toBeVisible();
     expect(screen.getByRole('heading', { name: '画布测试任务' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: '返回工作台' }));
+    fireEvent.click(screen.getByRole('button', { name: '返回全部任务' }));
     expect(onBack).toHaveBeenCalledOnce();
   } finally {
     consoleError.mockRestore();

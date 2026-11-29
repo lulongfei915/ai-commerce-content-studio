@@ -129,11 +129,10 @@ test('quick generation reserves result slots before submission and replaces them
       categories={[]}
       onDirty={vi.fn()}
       onBack={vi.fn()}
-      onNew={vi.fn()}
+      onAddProducts={vi.fn()}
+      onTaskChange={vi.fn()}
       onProductSaved={vi.fn()}
-    >
-      <div />
-    </TaskStudio>,
+    />,
   );
   const gallery = await screen.findByRole('region', { name: '创作结果' });
   const cards = () => within(gallery).getAllByRole('article');

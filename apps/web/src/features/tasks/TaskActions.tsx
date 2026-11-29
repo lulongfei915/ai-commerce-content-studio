@@ -1,0 +1,105 @@
+import { EllipsisOutlined } from '@ant-design/icons';
+import { Dropdown } from 'antd';
+import { useRef, useState } from 'react';
+
+import { Modal } from '../../shared/ui/Modal';
+import { updateTask } from './api';
+import type { Task } from './api';
+
+type Props = {
+  task: Task;
+  token: string;
+  onAdd: () => void;
+  onChange: (task: Task) => void;
+};
+
+export function TaskActions({ task, token, onAdd, onChange }: Props) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [rename, setRename] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  return (
+    <>
+      <Dropdown
+        trigger={['click']}
+        placement="bottomLeft"
+        autoFocus
+        open={open}
+        onOpenChange={setOpen}
+        menu={{
+          items: [
+            { key: 'rename', label: '修改任务名称' },
+            { key: 'add', label: '添加商品到本次制作', disabled: task.products.length >= 50 },
+          ],
+          onClick: ({ key }) => {
+            setOpen(false);
+            trigger.current?.focus();
+            if (key === 'rename') {
+              setError('');
+              setRename(true);
+            } else if (key === 'add') {
+              onAdd();
+            }
+          },
+        }}
+      >
+        <button
+          ref={trigger}
+          type="button"
+          className="studio-task-more"
+          title="更多任务操作"
+          aria-label="更多任务操作"
+          aria-haspopup="menu"
+          aria-expanded={open}
+        >
+          <EllipsisOutlined aria-hidden="true" />
+        </button>
+      </Dropdown>
+      {rename && (
+        <Modal title="修改任务名称" onClose={() => setRename(false)} busy={saving}
+          className="task-rename-dialog">
+          <form
+            className="work-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const name = String(new FormData(event.currentTarget).get('name') ?? '').trim();
+              if (!name || saving) return;
+              setSaving(true);
+              setError('');
+              void updateTask(task, name, token)
+                .then((updated) => {
+                  onChange(updated);
+                  setRename(false);
+                })
+                .catch(() => setError('名称未保存。请刷新任务后重试。'))
+                .finally(() => setSaving(false));
+            }}
+          >
+            <label>
+              任务名称
+              <input
+                name="name"
+                data-initial-focus
+                required
+                defaultValue={task.name}
+                maxLength={200}
+                disabled={saving}
+              />
+            </label>
+            {error && (
+              <p role="alert" className="work-error">
+                {error}
+              </p>
+            )}
+            <footer className="work-actions">
+              <button type="submit" className="work-primary" disabled={saving}>
+                保存名称
+              </button>
+            </footer>
+          </form>
+        </Modal>
+      )}
+    </>
+  );
+}

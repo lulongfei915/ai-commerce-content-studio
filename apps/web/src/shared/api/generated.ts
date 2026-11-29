@@ -2501,9 +2501,60 @@ export interface components {
         /** TaskList */
         TaskList: {
             /** Items */
-            items: components["schemas"]["TaskSummary"][];
+            items: components["schemas"]["TaskListItem"][];
             /** Next Cursor */
             next_cursor?: string | null;
+        };
+        /** TaskListItem */
+        TaskListItem: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Version */
+            version: number;
+            /** Products */
+            products: components["schemas"]["TaskListProduct"][];
+            /** Contents */
+            contents: ("main" | "detail" | "video")[];
+            progress: components["schemas"]["TaskListProgress"];
+        };
+        /** TaskListProduct */
+        TaskListProduct: {
+            /** Name */
+            name: string;
+            /** Sku */
+            sku: string;
+        };
+        /** TaskListProgress */
+        TaskListProgress: {
+            /**
+             * In Progress
+             * @default 0
+             */
+            in_progress: number;
+            /**
+             * Pending Review
+             * @default 0
+             */
+            pending_review: number;
+            /**
+             * Approved
+             * @default 0
+             */
+            approved: number;
+            /**
+             * Adopted
+             * @default 0
+             */
+            adopted: number;
+            /**
+             * Positions
+             * @default 0
+             */
+            positions: number;
         };
         /** TaskProductAdd */
         TaskProductAdd: {
@@ -2583,17 +2634,6 @@ export interface components {
             previewable: boolean;
             /** Referenceable */
             referenceable: boolean;
-        };
-        /** TaskSummary */
-        TaskSummary: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Status */
-            status: string;
-            /** Version */
-            version: number;
         };
         /** TaskUpdate */
         TaskUpdate: {

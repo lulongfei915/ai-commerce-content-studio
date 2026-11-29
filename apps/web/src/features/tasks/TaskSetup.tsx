@@ -13,6 +13,8 @@ import { ApiError } from '../../shared/api/client';
 import { Modal } from '../../shared/ui/Modal';
 import { addTaskProducts, createTask, purposeLabel, purposes } from './api';
 import type { Purpose, Task } from './api';
+import type { CreationEntry } from './entryPreference';
+import { creationEntries, creationModes } from './navigation';
 import './task-setup.css';
 
 type Props = {
@@ -21,19 +23,21 @@ type Props = {
   categories: Category[];
   token: string;
   onClose: () => void;
-  onSave: (task: Task) => void;
+  onSave: (task: Task, entry: CreationEntry) => void;
 };
 
 export function TaskSetup({ initial, task, categories, token, onClose, onSave }: Props) {
   const [selected, setSelected] = useState<Product[]>(initial ? [initial] : []);
   const [contents, setContents] = useState<Purpose[]>(task ? [] : ['main']);
   const [name, setName] = useState<string | null>(null);
+  const [entry, setEntry] = useState<CreationEntry>('quick');
   const [adding, setAdding] = useState(false);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const productHeading = useId();
   const contentsHeading = useId();
+  const entryHeading = useId();
   const title = task ? '添加商品到本次制作' : '新建制作';
   const date = new Intl.DateTimeFormat('sv-SE').format(new Date());
   const suggested =
@@ -53,7 +57,7 @@ export function TaskSetup({ initial, task, categories, token, onClose, onSave }:
             { product_ids, contents, name: name?.trim() || suggested || undefined },
             token,
           );
-      onSave(result);
+      onSave(result, entry);
     } catch (cause) {
       setError(
         cause instanceof ApiError && cause.status === 409
@@ -70,7 +74,6 @@ export function TaskSetup({ initial, task, categories, token, onClose, onSave }:
       <Modal title={title} onClose={onClose} busy={busy}>
         <div className="task-setup">
           <div className="task-setup-body">
-            {!task && <p className="task-setup-intro">选好商品和制作内容，即可进入编辑。</p>}
             <fieldset
               className="task-setup-section"
               aria-labelledby={productHeading}
@@ -152,6 +155,27 @@ export function TaskSetup({ initial, task, categories, token, onClose, onSave }:
                 </details>
               </fieldset>
             )}
+            {!task && (
+              <fieldset className="task-setup-section" aria-labelledby={entryHeading} disabled={busy}>
+                <h3 id={entryHeading}>3. 选择制作方式</h3>
+                <div className="task-setup-purposes task-setup-modes">
+                  {creationEntries.map((mode) => {
+                    const { label, detail, Icon } = creationModes[mode];
+                    return (
+                      <label key={mode}>
+                        <input type="radio" name={entryHeading} value={mode} checked={mode === entry}
+                          aria-label={label} aria-describedby={`${entryHeading}-${mode}`}
+                          onChange={() => setEntry(mode)} />
+                        <span>
+                          <strong><Icon aria-hidden="true" /> {label}</strong>
+                          <small id={`${entryHeading}-${mode}`}>{detail}</small>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
             {error && (
               <p role="alert" className="work-error">{error}</p>
             )}
@@ -169,7 +193,7 @@ export function TaskSetup({ initial, task, categories, token, onClose, onSave }:
               }}
             >
               <ArrowRightOutlined aria-hidden="true" />
-              {busy ? '保存中…' : task ? '确认添加' : '进入制作'}
+              {busy ? '保存中…' : task ? '确认添加' : `创建并进入${creationModes[entry].label}`}
             </button>
           </footer>
         </div>

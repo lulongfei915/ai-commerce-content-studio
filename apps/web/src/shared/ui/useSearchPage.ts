@@ -33,6 +33,7 @@ export function useSearchPage<T>(load: SearchLoader<T>, revision = 0) {
   }, [load, query, cursor, retry, revision]);
 
   return {
+    query,
     items,
     next,
     loading,

@@ -38,23 +38,34 @@
 .task-studio-canvas .canvas-top {
   right: 12px;
 }
-.task-studio-canvas .studio-top-actions,
 .task-studio-canvas .canvas-title {
   display: none;
 }
-.task-studio-canvas .studio-context,
+.task-studio-canvas .studio-context {
+  min-width: 0;
+}
 .task-studio-canvas .task-studio-title h2 {
   min-width: 0;
   max-width: 260px;
 }
-.task-studio-canvas .task-studio-title button {
+.workspace .task-studio-canvas .task-studio-title button {
   color: inherit;
+  min-height: 28px;
+}
+.workspace .task-studio-canvas .canvas-task-back,
+.workspace .task-studio-canvas .canvas-task-mode {
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+.workspace .task-studio-canvas .task-studio-title button:hover {
+  background: #3b3b40;
 }
 .task-studio-canvas .canvas-top label {
   display: flex;
   align-items: center;
   gap: 5px;
   min-width: 0;
+  white-space: nowrap;
 }
 .workspace .task-studio-canvas .canvas-top select {
   --select-height: 28px;
