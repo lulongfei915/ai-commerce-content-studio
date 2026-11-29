@@ -10,7 +10,7 @@ import {
 } from '@xyflow/react';
 import type { Connection, XYPosition } from '@xyflow/react';
 import { EyeOutlined, LinkOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import '@xyflow/react/dist/style.css';
 
@@ -22,7 +22,9 @@ import { CanvasPanelContent } from './CanvasPanelContent';
 import { CanvasReferenceMode } from './CanvasReferenceMode';
 import { AddChoices, CanvasTools, ToolButton } from './CanvasTools';
 import type { Canvas, CanvasNode, Positions, Viewport } from './api';
+import { canvasNodeRemoval } from './canvasNodeRemoval';
 import {
+  allowedUsages,
   defaultPositions,
   freePosition,
   movePositions,
@@ -32,6 +34,7 @@ import {
 } from './graph';
 import type { FlowNode } from './graph';
 import { MediaNode } from './MediaNode';
+import { attachCanvasReference } from './referenceCandidates';
 import { useCanvasCamera } from './useCanvasCamera';
 import { useComposerCamera } from './useComposerCamera';
 import { useCanvasDraftPanel } from './useCanvasDraftPanel';
@@ -58,17 +61,7 @@ export function CanvasBoard(props: BoardProps) {
 
 function Board(props: BoardProps) {
   const {
-    canvas,
-    task,
-    session,
-    layout,
-    viewport,
-    active,
-    busy,
-    reload,
-    onSelect,
-    onSaved,
-    onBusy,
+    canvas, task, session, layout, viewport, active, busy, reload, onSelect, onSaved, onBusy,
   } = props;
   const flow = useReactFlow<FlowNode>();
   const stage = useRef<HTMLDivElement>(null);
@@ -132,17 +125,26 @@ function Board(props: BoardProps) {
   const focusedNode = byId.get(focused);
   useComposerCamera(flow, stage, editing?.id);
 
-  const connect = useCallback(
-    (sourceId: string, targetId: string) => {
-      const source = byId.get(sourceId);
-      const target = props.drafts.find((draft) => `creation:${draft.id}` === targetId);
-      if (!editable || busy || !source || !target) return;
-      const message = referenceIssue(source, target, edges);
-      setError(message);
-      if (!message) void setPanel({ kind: 'connect', source: sourceId, target: targetId });
-    },
-    [byId, busy, editable, edges, props.drafts, setPanel],
-  );
+  function connect(sourceId: string, targetId: string) {
+    const source = byId.get(sourceId);
+    const target = props.drafts.find((draft) => `creation:${draft.id}` === targetId);
+    if (!editable || busy || !source || !target) return;
+    const message = referenceIssue(source, target, edges);
+    setError(message);
+    if (message) return;
+    void setPanel({ kind: 'edit', id: targetId }, () => {
+      setFocused(targetId);
+      setSelectedEdge('');
+      setLinking('');
+      setMenu(undefined);
+      onSelect(target.id);
+    }, {
+      run: async () => {
+        const updated = await attachCanvasReference(target, token, source, allowedUsages(source, target)[0]);
+        await refreshAfter(updated);
+      },
+    });
+  }
 
   const saveCamera = viewport.save;
 
@@ -217,12 +219,16 @@ function Board(props: BoardProps) {
   const canRemoveEdge = edgeDraft?.references.some(
     (ref) => ref.id === selectedEdge && ref.origin === 'independent',
   );
-  const canRemoveNode =
-    focusedNode &&
-    (['case', 'upload'].includes(focusedNode.kind) ||
-      (focusedNode.kind === 'result' && !focusedNode.source_creation_id)) &&
-    positions.has(focused) &&
-    !canvas.edges.some((edge) => edge.source === focused);
+  const removal = canvasNodeRemoval({
+    ...props, node: visibleIds.has(focused) ? focusedNode : undefined, taskId: task.id,
+    locked: pickingReference || moving || Boolean(panel && panel.kind !== 'edit'),
+    setPanel, refresh: refreshAfter, clearSelection: () => {
+      setFocused('');
+      setSelectedEdge('');
+      setLinking('');
+      setRelations(false);
+    },
+  });
   return (
     <section className="canvas-shell" aria-label="制作画布">
       <CanvasHeader
@@ -249,7 +255,10 @@ function Board(props: BoardProps) {
         data-editing-media={editing?.media}
         data-reference-mode={pickingReference || undefined}
         ref={stage}
-        onKeyDownCapture={reference.onKeyDown}
+        onKeyDownCapture={(event) => {
+          reference.onKeyDown(event);
+          removal.onKeyDown(event);
+        }}
         onDoubleClick={(event) => {
           if (
             !editable ||
@@ -348,21 +357,8 @@ function Board(props: BoardProps) {
                     <LinkOutlined />
                   </ToolButton>
                 )}
-                {editable && linking && focusedNode.kind === 'creation' && (
-                  <ToolButton label="输入引用" onClick={() => connect(linking, focused)}>
-                    <LinkOutlined />
-                  </ToolButton>
-                )}
-                {editable && canRemoveNode && (
-                  <ToolButton
-                    label="移除素材节点"
-                    onClick={() => {
-                      if (window.confirm('从画布移除此素材？')) {
-                        layout.save(layout.value.filter((point) => point.id !== focused));
-                        setFocused('');
-                      }
-                    }}
-                  >
+                {editable && removal.canRemoveAsset && (
+                  <ToolButton label="移除素材节点" onClick={removal.remove}>
                     <DeleteOutlined />
                   </ToolButton>
                 )}

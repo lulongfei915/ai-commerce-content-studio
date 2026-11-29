@@ -385,6 +385,11 @@ export function TaskStudio({
               onSelect={setActive}
               onCreate={create}
               onEdit={edit}
+              onDiscard={(id) => {
+                setDrafts((current) => current.filter((draft) => draft.id !== id));
+                setActive((current) => current === id ? '' : current);
+                edit(id, undefined);
+              }}
               onSaved={save}
               onMerge={merge}
               onBusy={setEditing}

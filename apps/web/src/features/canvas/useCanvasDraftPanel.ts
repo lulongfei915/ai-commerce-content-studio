@@ -6,8 +6,9 @@ import type { AddKind } from './CanvasTools';
 
 export type PanelState =
   | { kind: AddKind; position?: XYPosition }
-  | { kind: 'edit' | 'preview'; id: string }
-  | { kind: 'connect'; source: string; target: string };
+  | { kind: 'edit' | 'preview'; id: string };
+
+type PanelMutation = { run: () => Promise<void>; discardEdits?: boolean };
 
 export function useCanvasDraftPanel(
   { drafts, edits, busy, session, onBusy, onEdit, onSaved }: CanvasProps,
@@ -21,21 +22,39 @@ export function useCanvasDraftPanel(
   const changes = draft && edits[draft.id];
   const token = session.csrf_token;
 
-  const changePanel = useCallback(async (next?: PanelState, after?: () => void) => {
+  const changePanel = useCallback(async (
+    next?: PanelState,
+    after?: () => void,
+    mutation?: PanelMutation,
+  ) => {
     if (saving.current) return;
-    if (draft && next?.kind === 'edit' && next.id === `creation:${draft.id}`) return;
+    const sameDraft = draft && next?.kind === 'edit' && next.id === `creation:${draft.id}`;
+    if (sameDraft && !mutation) return;
     if (draft && busy) return;
-    if (draft && changes) {
+    const saveChanges = !sameDraft && !mutation?.discardEdits && draft && changes;
+    if (saveChanges || mutation) {
       saving.current = true;
       onBusy(true);
       onError('');
       try {
-        const saved = await saveDraftInputs(draft, token, changes);
-        onSaved(saved);
-        onEdit(draft.id, undefined);
-      } catch (cause) {
-        onError(`草稿保存失败。${actionError(cause)}`);
-        return;
+        if (draft && saveChanges) {
+          try {
+            const saved = await saveDraftInputs(draft, token, saveChanges);
+            onSaved(saved);
+            onEdit(draft.id, undefined);
+          } catch (cause) {
+            onError(`草稿保存失败。${actionError(cause)}`);
+            return;
+          }
+        }
+        if (mutation) {
+          try {
+            await mutation.run();
+          } catch (cause) {
+            onError(actionError(cause));
+            return;
+          }
+        }
       } finally {
         saving.current = false;
         onBusy(false);

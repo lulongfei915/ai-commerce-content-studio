@@ -28,6 +28,7 @@ export type CanvasProps = {
     primary: boolean,
   ) => Promise<Draft | undefined>;
   onEdit: (id: string, edits: DraftEdits | undefined) => void;
+  onDiscard: (id: string) => void;
   onSaved: (draft: Draft) => void;
   onMerge: (drafts: Draft[]) => void;
   onBusy: (busy: boolean) => void;
@@ -96,7 +97,21 @@ export function CanvasPage(props: CanvasProps) {
         </p>
       )}
       {!canvas && !error && <p role="status">正在加载画布…</p>}
-      {canvas && <CanvasState {...props} canvas={canvas} reload={load} />}
+      {canvas && <CanvasState
+        {...props}
+        canvas={canvas}
+        reload={load}
+        onDiscard={(id) => {
+          const nodeId = `creation:${id}`;
+          setCanvas((current) => current && ({
+            ...current,
+            nodes: current.nodes.filter((node) => node.id !== nodeId),
+            edges: current.edges.filter((edge) => edge.target !== nodeId),
+            creations: current.creations.filter((draft) => draft.id !== id),
+          }));
+          props.onDiscard(id);
+        }}
+      />}
     </div>
   );
 }

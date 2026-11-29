@@ -63,6 +63,46 @@ def add_product_photo_reference(
     return response.json()
 
 
+def test_delete_canvas_draft_checks_version_and_releases_its_primary_slot(
+    client: TestClient, db: Session
+) -> None:
+    headers, red, _, task = setup_task(client, db)
+    draft = create_draft(client, headers, task, red)
+    draft = add_product_photo_reference(client, headers, draft, red["photos"][0])
+    base = f"{API}/tasks/{task['id']}/canvas"
+    url = f"{base}/creations/{draft['id']}"
+    assert client.delete(f"{url}?expected_version=1", headers=headers).status_code == 409
+    assert client.delete(
+        f"{url}?expected_version={draft['version']}",
+        headers={"X-CSRF-Token": login(client, "vern")},
+    ).status_code == 403
+    headers = {"X-CSRF-Token": login(client)}
+    assert client.delete(
+        f"{url}?expected_version={draft['version']}", headers=headers
+    ).status_code == 204
+    canvas = client.get(base).json()
+    assert canvas["creations"] == canvas["edges"] == canvas["nodes"] == []
+    assert db.get(PrivateFile, "red-canvas") is not None
+    assert create_draft(client, headers, task, red)["id"] != draft["id"]
+
+
+def test_delete_canvas_draft_preserves_existing_outputs(client: TestClient, db: Session) -> None:
+    headers, red, _, task = setup_task(client, db)
+    draft = create_draft(client, headers, task, red)
+    db.add(CreationOutput(
+        id="finished-output", creation_id=draft["id"], execution_id="finished-execution",
+        output_index=0, version=1, status="approved", file_id=None, file_version=None,
+    ))
+    db.commit()
+    base = f"{API}/tasks/{task['id']}/canvas"
+    rejected = client.delete(
+        f"{base}/creations/{draft['id']}?expected_version={draft['version']}", headers=headers,
+    )
+    assert rejected.status_code == 409
+    assert rejected.json()["detail"] == "canvas_creation_has_executions"
+    assert client.get(base).json()["creations"] == [draft]
+
+
 def test_quick_and_canvas_keep_separate_drafts_and_read_same_results(
     client: TestClient, db: Session
 ) -> None:

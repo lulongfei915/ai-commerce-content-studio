@@ -1,0 +1,151 @@
+import { useState } from 'react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
+
+import type { Canvas, CanvasNode } from '../src/features/canvas/api';
+import { CanvasPage } from '../src/features/canvas/CanvasPage';
+import { defaults, type Draft, type Reference } from '../src/features/creation/api';
+import type { Product } from '../src/features/products/api';
+
+const product: Product = {
+  id: 'product', sku: 'CUP', name: '马克杯', category: 'home', version: 1,
+  fact_version: 1, facts: {}, photos: [], readiness: {},
+};
+const source: CanvasNode = {
+  id: 'upload:photo', source_id: 'photo', kind: 'upload', label: 'cup.png', media: 'image',
+  status: 'ready', file_id: 'photo', file_version: 2, previewable: true, referenceable: true,
+};
+const target: CanvasNode = {
+  id: 'creation:draft', source_id: 'draft', kind: 'creation', label: '图片生成', media: 'image',
+  status: 'draft', product_id: product.id, previewable: false, referenceable: false,
+};
+const original: Draft = {
+  id: 'draft', task_id: 'task', version: 1, prompt: '', references: [],
+  product_id: product.id, purpose: 'main', entry: 'canvas', slot: 'primary',
+  parameters: defaults, template_id: null, template_version: null, video_parameters: null,
+};
+const reference: Reference = {
+  id: 'reference', kind: 'upload', source_id: 'photo', usage: 'expression', origin: 'independent',
+  file_id: 'photo', file_version: 2, source_version: 2, label: 'cup.png', media: 'image',
+};
+const noop = () => {};
+
+function Fixture({ initial }: { initial: Draft }) {
+  const [draft, setDraft] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  return (
+    <CanvasPage
+      task={{ id: 'task', name: '参考测试', status: 'active', version: 1, products: [product], positions: [] }}
+      categories={[]}
+      session={{
+        user_id: 'person', email: 'studio@example.test', tenant: { id: 'company', slug: 'studio', name: 'Studio' },
+        role: 'designer', permissions: ['view', 'create'], csrf_token: 'csrf-test',
+      }}
+      active="" drafts={[draft]} edits={{}} busy={busy} onBusy={setBusy}
+      onSaved={setDraft} onSelect={noop} onMerge={noop} onEdit={noop} onDiscard={noop}
+      onSpatialDirty={noop} onCreate={async () => undefined}
+    />
+  );
+}
+
+function renderCanvas(initial = original, reject = false) {
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  vi.stubGlobal('DOMMatrixReadOnly', class {
+    m22 = 1;
+  });
+  let saved = initial;
+  let removed = false;
+  const discard = vi.fn(() => {
+    removed = true;
+    return new Response(null, { status: 204 });
+  });
+  const write = vi.fn<(init?: RequestInit) => Response>(() => {
+    if (reject) return Response.json({ detail: 'reference_duplicate' }, { status: 409 });
+    saved = { ...saved, version: saved.version + 1, references: [reference] };
+    return Response.json(saved, { status: 201 });
+  });
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/creations/draft/references')) return write(init);
+    if (url.includes('/canvas/creations/draft?') && init?.method === 'DELETE') return discard();
+    if (url.endsWith('/tasks/task/canvas')) {
+      const canvas: Canvas = {
+        nodes: removed ? [source] : [source, target], creations: removed ? [] : [saved],
+        edges: (removed ? [] : saved.references).map((ref) => ({
+          id: ref.id, source: source.id, target: target.id, usage: ref.usage,
+        })),
+        layout: { version: 1, positions: [] }, viewport: { version: 1, x: 300, y: 200, zoom: 1 },
+      };
+      return Response.json(canvas);
+    }
+    return Response.json([]);
+  });
+  render(<Fixture initial={initial} />);
+  return { write, discard };
+}
+
+async function connectFromNodeToolbar() {
+  fireEvent.click(await screen.findByLabelText(source.label));
+  fireEvent.click(await screen.findByRole('button', { name: '引用节点' }));
+  fireEvent.click(screen.getByLabelText(`${target.label} · ${product.sku}`));
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+test('connecting a canvas reference opens the generation editor with the saved thumbnail', async () => {
+  const { write } = renderCanvas();
+  await connectFromNodeToolbar();
+
+  const strip = await screen.findByRole('list', { name: '参考素材' });
+  const tile = within(strip).getByRole('button', { name: '插入参考 1 标签' });
+  expect(tile.querySelector('img')).toHaveAttribute('src', expect.stringContaining('file_version=2'));
+  expect(screen.queryByRole('dialog', { name: '连接参考' })).not.toBeInTheDocument();
+  expect(screen.queryByText('引用用途')).not.toBeInTheDocument();
+  expect(write).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(write.mock.calls[0][0]?.body))).toMatchObject({
+    expected_version: 1, kind: 'upload', source_id: 'photo', file_version: 2,
+  });
+});
+
+test('connecting an already linked file leaves the saved references alone', async () => {
+  const { write } = renderCanvas({ ...original, references: [reference] });
+  await connectFromNodeToolbar();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('该文件已被引用。');
+  expect(write).not.toHaveBeenCalled();
+});
+
+test('a rejected connection reports the error without showing a reference thumbnail', async () => {
+  const { write } = renderCanvas(original, true);
+  await connectFromNodeToolbar();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('该文件已被引用。');
+  expect(screen.queryByRole('list', { name: '参考素材' })).not.toBeInTheDocument();
+  expect(write).toHaveBeenCalledOnce();
+});
+
+test('Delete removes the selected generation draft but preserves normal prompt editing', async () => {
+  const { discard } = renderCanvas();
+  const node = await screen.findByLabelText(`${target.label} · ${product.sku}`);
+  fireEvent.click(node);
+  const prompt = await screen.findByRole('textbox', { name: '提示词' });
+  expect(node).toHaveFocus();
+
+  prompt.focus();
+  expect(fireEvent.keyDown(prompt, { key: 'Delete' })).toBe(true);
+  expect(discard).not.toHaveBeenCalled();
+
+  node.focus();
+  fireEvent.keyDown(node, { key: 'Delete' });
+  await screen.findByText('1 个节点');
+  expect(discard).toHaveBeenCalledOnce();
+  expect(screen.queryByLabelText(`${target.label} · ${product.sku}`)).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: '提示词' })).not.toBeInTheDocument();
+});

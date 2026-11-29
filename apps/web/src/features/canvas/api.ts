@@ -14,6 +14,15 @@ export function getCanvas(task: string, signal?: AbortSignal) {
   return apiFetch<Canvas>(path(task), { signal });
 }
 
+export function discardCanvasCreation(task: string, creation: string, version: number, token: string) {
+  return apiWrite<void>(
+    `${path(task)}/creations/${encodeURIComponent(creation)}?expected_version=${version}`,
+    token,
+    undefined,
+    'DELETE',
+  );
+}
+
 export function putLayout(
   task: string,
   token: string,

@@ -1,6 +1,5 @@
 import type { Edge, Node, XYPosition } from '@xyflow/react';
 
-import { usageLabel } from '../creation/api';
 import type { Draft, ReferenceUsage } from '../creation/api';
 import type { ImageExecution } from '../creation/useImageExecution';
 import { activeImageStatuses } from '../creation/useImageExecution';
@@ -100,8 +99,7 @@ export function projectEdges(canvas: Canvas): Edge[] {
   return [
     ...canvas.edges.map((edge) => ({
       ...edge,
-      label: usageLabel[edge.usage],
-      ariaLabel: usageLabel[edge.usage],
+      ariaLabel: '参考素材连线',
       className: 'canvas-reference-edge',
       sourceHandle: 'reference',
       targetHandle: 'input',

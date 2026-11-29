@@ -1,8 +1,12 @@
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from sqlalchemy import select
 
 from app.modules.assets.preview import image_preview
 from app.modules.assets.routes import Storage, stream_private_file
+from app.modules.creation.batch_domain import submitted
+from app.modules.creation.models import CreationOutput
 from app.modules.creation.results import file_ready, preview_task_result
+from app.modules.creation.service import get_creation
 from app.modules.identity.domain import Permission
 from app.modules.identity.security import (
     ActiveIdentity,
@@ -26,6 +30,29 @@ def get_canvas(task_id: str, identity: ActiveIdentity, db: Database) -> CanvasVi
     tenant = identity.tenant.id
     task = get_task(db, tenant, task_id)
     return project(db, task, identity.user.id, layout_view(db.get(CanvasLayout, (tenant, task_id))))
+
+
+@router.delete("/creations/{creation_id}", status_code=204)
+def discard_canvas_creation(
+    task_id: str, creation_id: str, identity: WriteIdentity, db: Database,
+    expected_version: int = Query(ge=1),
+) -> None:
+    require_permission(identity, Permission.CREATE)
+    tenant = identity.tenant.id
+    get_task(db, tenant, task_id, lock=True)
+    draft = get_creation(db, tenant, creation_id)
+    if draft.task_id != task_id or draft.entry != "canvas":
+        raise HTTPException(404, "creation_not_found")
+    draft = get_creation(db, tenant, creation_id, lock=True)
+    check_version(draft.version, expected_version)
+    if submitted(db, draft) or db.scalar(
+        select(CreationOutput.id).where(CreationOutput.creation_id == draft.id).limit(1)
+    ) is not None:
+        raise HTTPException(409, "canvas_creation_has_executions")
+    draft.discarded = True
+    draft.version += 1
+    draft.slot = f"discarded-{draft.id[:25]}"
+    db.commit()
 
 
 @router.put("/layout")

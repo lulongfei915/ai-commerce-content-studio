@@ -177,6 +177,7 @@ const messages: Record<string, string> = {
   reference_usage_duplicate: '首帧或尾帧只能使用一个参考。',
   reference_label_dangling: '提示词含已移除的引用标签，请删除或重新插入。',
   canvas_node_unknown: '画布中的某个素材已不可用。',
+  canvas_creation_has_executions: '此节点已有生成记录，无法删除。',
   reference_media_unsupported: '参考需为 10 MB 以内的 JPG、PNG 或 WebP。',
   model_unsupported: '当前模型不可用。',
   ratio_unsupported: '当前模型不支持该比例。',

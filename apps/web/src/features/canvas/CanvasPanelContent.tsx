@@ -4,13 +4,12 @@ import type { XYPosition } from '@xyflow/react';
 
 import { uploadMedia } from '../../shared/api/upload';
 import { CaseBrowser } from '../cases/CaseBrowser';
-import { actionError, draftWrite, usageLabel } from '../creation/api';
-import type { Draft, ReferenceUsage } from '../creation/api';
+import { actionError } from '../creation/api';
+import type { Draft } from '../creation/api';
 import { CreationEditor } from '../creation/CreationEditor';
 import type { ImageExecution } from '../creation/useImageExecution';
 import { TaskResultPicker } from '../creation/TaskResultPicker';
 import { photoPreviewUrl } from '../products/preview';
-import { purposeLabel } from '../tasks/api';
 import type { PanelState } from './useCanvasDraftPanel';
 import { CanvasPanel } from './CanvasPanel';
 import { attachCanvasReference, referenceCandidates } from './referenceCandidates';
@@ -59,16 +58,11 @@ export function CanvasPanelContent({
 }) {
   const [productId, setProductId] = useState(sku || task.products[0]?.id || '');
   const [purpose, setPurpose] = useState<'main' | 'detail'>('main');
-  const [usage, setUsage] = useState<ReferenceUsage>();
   const [error, setError] = useState('');
   const token = session.csrf_token;
   const node = 'id' in panel ? canvas.nodes.find((item) => item.id === panel.id) : undefined;
   const draft =
-    panel.kind === 'edit'
-      ? drafts.find((item) => `creation:${item.id}` === panel.id)
-      : panel.kind === 'connect'
-        ? drafts.find((item) => `creation:${item.id}` === panel.target)
-        : undefined;
+    panel.kind === 'edit' ? drafts.find((item) => `creation:${item.id}` === panel.id) : undefined;
   const mentionSources = useMemo(
     () => panel.kind === 'edit' && draft ? referenceCandidates(canvas, draft) : [],
     [canvas, draft, panel.kind],
@@ -81,19 +75,14 @@ export function CanvasPanelContent({
     results: '任务作品',
     image: '图片生成',
     video: '视频生成',
-    connect: '连接参考',
     edit: node?.label ?? '创作设置',
     preview: node?.label ?? '媒体预览',
   }[panel.kind];
-  const source =
-    panel.kind === 'connect' ? canvas.nodes.find((item) => item.id === panel.source) : undefined;
-  const choices = source && draft ? allowedUsages(source, draft) : [];
-  const selectedUsage = usage ?? choices[0];
   const preview =
     node?.previewable && node.file_version
       ? nodePreview(task.id, node.id, node.file_version, node.source_version ?? undefined)
       : undefined;
-  const anchorId = 'id' in panel ? panel.id : panel.kind === 'connect' ? panel.target : undefined;
+  const anchorId = 'id' in panel ? panel.id : undefined;
   const anchor = anchorId
     ? stage.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(anchorId)}"]`)
     : undefined;
@@ -294,49 +283,6 @@ export function CanvasPanelContent({
             </button>
           )}
         </div>
-      )}
-      {panel.kind === 'connect' && source && draft && (
-        <form
-          className="work-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!selectedUsage || busy) return;
-            void run(async () => {
-              const updated = await draftWrite(draft, token, '/references', {
-                kind: source.kind,
-                source_id: source.source_id,
-                usage: selectedUsage,
-                file_version: source.file_version,
-                source_version: source.source_version,
-              });
-              await onRefresh(updated);
-              onClose();
-            });
-          }}
-        >
-          <p>
-            {source.label} · 文件 V{source.file_version} → {product?.sku} ·{' '}
-            {purposeLabel[draft.purpose]}
-          </p>
-          <label>
-            引用用途{' '}
-            <select
-              value={selectedUsage}
-              onChange={(event) => setUsage(event.target.value as ReferenceUsage)}
-            >
-              {choices.map((item) => (
-                <option key={item} value={item}>
-                  {usageLabel[item]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <footer className="work-actions">
-            <button type="submit" className="work-primary" disabled={busy}>
-              连接参考
-            </button>
-          </footer>
-        </form>
       )}
       {panel.kind === 'edit' && draft && product && (
         <CreationEditor

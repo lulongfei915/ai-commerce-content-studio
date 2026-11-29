@@ -1131,6 +1131,60 @@
         }
       }
     },
+    "/api/v1/tasks/{task_id}/canvas/creations/{creation_id}": {
+      "delete": {
+        "tags": [
+          "画布"
+        ],
+        "summary": "Discard Canvas Creation",
+        "operationId": "discard_canvas_creation_api_v1_tasks__task_id__canvas_creations__creation_id__delete",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "creation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Creation Id"
+            }
+          },
+          {
+            "name": "expected_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Expected Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{task_id}/canvas/layout": {
       "put": {
         "tags": [

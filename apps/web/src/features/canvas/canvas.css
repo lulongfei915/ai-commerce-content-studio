@@ -90,38 +90,15 @@
   --xy-background-color: var(--canvas-ground);
 }
 .canvas-background .react-flow__edge-path {
-  stroke: #858589;
-  stroke-width: 1.9;
-}
-.canvas-background .react-flow__edge-text {
-  fill: #f4f7f7;
-  font-size: 10px;
-}
-.canvas-background .react-flow__edge-textbg {
-  fill: #363638;
-  fill-opacity: 1;
-}
-.canvas-background .canvas-edge-active .react-flow__edge-path {
-  stroke: var(--canvas-accent);
-  stroke-width: 3;
-}
-.canvas-background .canvas-result-edge .react-flow__edge-path {
-  stroke: #d6ad78;
-  stroke-dasharray: 5 4;
-}
-.canvas-background .canvas-reference-edge .react-flow__edge-path {
   stroke: #85878e;
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
-.canvas-background .canvas-reference-edge.canvas-edge-active .react-flow__edge-path {
-  stroke: #b1bdce;
+.canvas-background .canvas-edge-active .react-flow__edge-path {
+  stroke: #b0b2b8;
 }
 .canvas-background .canvas-reference-edge:is(:hover, :focus-visible) .react-flow__edge-path {
   stroke: #e1e7f0;
-}
-.canvas-reference-edge:not(:hover, :focus-visible) :is(.react-flow__edge-text, .react-flow__edge-textbg) {
-  visibility: hidden;
 }
 .canvas-dim {
   opacity: 0.42;

@@ -74,20 +74,18 @@ export function CanvasPanel({
   }, [anchor, editor, stage]);
   useLayoutEffect(() => {
     const origin = document.activeElement as HTMLElement | null;
-    const prompt =
-      stage.clientWidth > 700 && editor
-        ? panel.current?.querySelector<HTMLElement>('[role="textbox"][aria-label="提示词"]')
-        : null;
-    (prompt ?? close.current)?.focus({ preventScroll: true });
+    function findNode() {
+      return returnFocusId
+        ? stage.querySelector<HTMLElement>(
+            `.react-flow__node[data-id="${CSS.escape(returnFocusId)}"]`,
+          )
+        : undefined;
+    }
+    ((editor ? findNode() : undefined) ?? close.current)?.focus({ preventScroll: true });
     return () => {
       function restoreFocus(remaining: number) {
         if (!stage.isConnected || stage.querySelector('.canvas-panel')) return;
-        const node = returnFocusId
-          ? stage.querySelector<HTMLElement>(
-              `.react-flow__node[data-id="${CSS.escape(returnFocusId)}"]`,
-            )
-          : undefined;
-        const target = node ?? origin;
+        const target = findNode() ?? origin;
         if (target?.isConnected && !target.closest('[inert]')) {
           target.focus({ preventScroll: true });
           if (document.activeElement === target) return;

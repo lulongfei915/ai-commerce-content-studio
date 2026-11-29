@@ -44,6 +44,7 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
                 Creation.tenant_id == tenant,
                 Creation.task_id == task_id,
                 Creation.entry == "canvas",
+                Creation.discarded.is_(False),
             )
             .order_by(Creation.id)
         )
