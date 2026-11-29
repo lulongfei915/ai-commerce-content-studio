@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { chromium, expect } from '@playwright/test';
 
 const origin = process.env.STUDIO_QUICK_URL ?? 'http://127.0.0.1:5179';
+const modelsOnly = process.argv.includes('--models-only');
 const artifacts = resolve(import.meta.dirname, '../../../output/playwright/quick-composer');
 const fixtureAssets = resolve(import.meta.dirname, '../../../prototype/assets');
 const fixturePhoto = resolve(fixtureAssets, 'sneaker-white.jpg');
@@ -87,7 +88,7 @@ try {
     };
     const writes = [];
     const errors = [];
-    let draftCreated = width !== 1600;
+    let draftCreated = modelsOnly || width !== 1600;
     let job;
     let originalPrompt;
     const optimizedPrompt = '柔和自然光，突出帆布鞋的纹理与轮廓。';
@@ -232,6 +233,40 @@ try {
 
     await page.goto(origin);
     const editor = page.getByRole('region', { name: '快捷创作' });
+    const model = editor.getByRole('button', { name: /生成模型/ });
+    async function verifyModelMenu() {
+      await model.click();
+      const menu = editor.getByRole('group', { name: '生成模型' });
+      await expect(menu).toBeInViewport({ ratio: 1 });
+      await expect(menu).toHaveCSS('width', '160px');
+      await expect(menu).toHaveAttribute('data-above', 'false');
+      if (media === 'video') {
+        await menu.getByRole('button', { name: 'Seedance 2.5', exact: true }).click();
+        await expect(model).toHaveText('Seedance 2.5');
+      } else {
+        const selected = menu.getByRole('button', { name: 'Seedream 5.5', exact: true, pressed: true });
+        const gpt = menu.getByRole('button', { name: 'GPT Image 2', exact: true });
+        await expect(selected).toHaveCSS('height', '36px');
+        await expect(selected).toHaveCSS('border-top-width', '0px');
+        if (width === 1280) await page.screenshot({ path: resolve(artifacts, 'image-models.png') });
+        await selected.press('ArrowDown');
+        await expect(gpt).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(model).toHaveText('GPT Image 2');
+      }
+      await expect(menu).toHaveCount(0);
+      await expect(model).toBeFocused();
+      if (media === 'image') {
+        await model.click();
+        await menu.getByRole('button', { name: 'Seedream 5.5', exact: true }).click();
+      }
+    }
+    if (modelsOnly) {
+      await verifyModelMenu();
+      await page.close();
+      console.log(`${width}px ${media}: quick model menu passed`);
+      continue;
+    }
     const prompt = editor.getByRole('textbox', { name: '提示词' });
     await expect(prompt).toBeEnabled();
     const mentions = editor.getByRole('listbox', { name: '已添加图片' });
@@ -311,22 +346,11 @@ try {
     await expect(optimize).toBeDisabled();
     await expect(applyTemplate).toBeVisible();
     await page.screenshot({ path: resolve(artifacts, `${media}-${width}-composer.png`) });
-    const model = editor.getByRole('button', { name: /生成模型/ });
     const specs = editor.getByRole('button', { name: /画面规格/ });
     const count = editor.getByRole('button', { name: /生成张数|生成条数/ });
     await expect(editor.getByRole('button', { name: '创作设置', exact: true })).toHaveCount(0);
-    await model.click();
-    const modelOptions = editor.getByRole('group', { name: '生成模型' });
-    await expect(modelOptions.getByText('火山方舟').first()).toBeVisible();
-    if (media === 'image') {
-      await modelOptions.getByRole('button', { name: /GPT Image 2/ }).click();
-      await expect(model).toHaveText('GPT Image 2');
-      await model.click();
-      await modelOptions.getByRole('button', { name: /Seedream 5.5/ }).click();
-    } else {
-      await modelOptions.getByRole('button', { name: /Seedance 2.5/ }).click();
-      await expect(model).toHaveText('Seedance 2.5');
-      await expect(model).toBeFocused();
+    await verifyModelMenu();
+    if (media === 'video') {
       await editor.getByRole('button', { name: /视频时长/ }).click();
       await editor.getByRole('button', { name: '10 秒', exact: true }).click();
     }

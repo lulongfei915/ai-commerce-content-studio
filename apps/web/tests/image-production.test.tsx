@@ -460,7 +460,7 @@ test('quick image parameters use anchored selectors and are saved before generat
     models: [
       { provider: 'ark', model: defaults.model, label: 'Seedream 5.5',
         sizes: [square], qualities: [], default_quality: null },
-      { provider: 'gpt-image', model: 'gpt-image-2', label: 'GPT Image 2',
+      { provider: 'gpt-image', model: 'gpt-image-2', label: 'gpt-image-2',
         sizes: [square, portrait], qualities: ['low', 'high'], default_quality: 'low' },
     ],
   };
@@ -488,10 +488,15 @@ test('quick image parameters use anchored selectors and are saved before generat
   }
   render(<Editor />);
   expect(screen.queryByRole('button', { name: '创作设置' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /生成模型/ }));
+  const modelTrigger = screen.getByRole('button', { name: /生成模型/ });
+  fireEvent.click(modelTrigger);
   const models = screen.getByRole('group', { name: '生成模型' });
-  expect(await within(models).findByText('火山方舟')).toBeVisible();
-  fireEvent.click(await within(models).findByRole('button', { name: /GPT Image 2/ }));
+  const seedream = await within(models).findByRole('button', { name: 'Seedream 5.5', pressed: true });
+  const gptImage = within(models).getByRole('button', { name: 'GPT Image 2', pressed: false });
+  fireEvent.keyDown(seedream, { key: 'ArrowDown' });
+  expect(gptImage).toHaveFocus();
+  fireEvent.click(gptImage);
+  expect(models).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: /生成模型.*GPT Image 2/ })).toHaveFocus();
 
   fireEvent.click(screen.getByRole('button', { name: /画面规格/ }));

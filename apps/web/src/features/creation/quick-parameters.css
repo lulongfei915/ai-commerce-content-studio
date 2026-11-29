@@ -43,6 +43,17 @@
 .quick-parameter-popover[data-width='wide'] {
   width: min(306px, calc(100vw - 24px));
 }
+.quick-parameter-popover[data-width='compact'] {
+  grid-template-columns: minmax(0, 1fr);
+  width: max-content;
+  min-width: min(160px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  gap: 2px;
+  padding: 4px;
+}
+.quick-parameter-popover[data-width='compact'] > [role='status'] {
+  padding: 8px;
+}
 .quick-parameter-popover[data-above='true'] {
   top: auto;
   bottom: calc(100% + 6px);
@@ -92,22 +103,31 @@
 .quick-ratio-icon > span[data-adaptive='true'] {
   border-style: dashed;
 }
-.workspace .studio-toolbar .quick-model-option {
+.workspace :is(.studio-toolbar, .canvas-image-parameters) .quick-parameter-popover .quick-model-option {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
-  padding: 6px 9px;
+  min-width: 0;
+  min-height: 36px;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
   text-align: start;
-  overflow-wrap: anywhere;
 }
-.quick-model-option small {
-  display: block;
-  font-size: 11px;
+.quick-model-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-model-option .anticon {
+  flex: none;
 }
 @media (pointer: coarse) {
   .workspace .studio-toolbar .quick-parameter-trigger,
-  .workspace .studio-toolbar .quick-parameter-popover button {
+  .workspace .studio-toolbar .quick-parameter-popover button,
+  .workspace :is(.studio-toolbar, .canvas-image-parameters) .quick-parameter-popover .quick-model-option {
     min-height: 44px;
   }
 }

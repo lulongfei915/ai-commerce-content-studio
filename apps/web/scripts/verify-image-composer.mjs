@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { chromium, expect } from '@playwright/test';
 
 const origin = process.env.STUDIO_CANVAS_URL ?? 'http://127.0.0.1:5178';
+const modelsOnly = process.argv.includes('--models-only');
 const artifacts = resolve(import.meta.dirname, '../../../output/playwright/canvas-image');
 const fixturePhoto = resolve(import.meta.dirname, '../../../prototype/assets/sneaker-white.jpg');
 
@@ -392,15 +393,28 @@ try {
     await expect(modelTrigger).toContainText('Seedream 5.5');
     await modelTrigger.click();
     const models = composer.getByRole('group', { name: '生成模型' });
-    await expect(models.getByRole('button', { name: /Seedream 5.5/, pressed: true })).toBeVisible();
+    const selectedModel = models.getByRole('button', { name: 'Seedream 5.5', exact: true, pressed: true });
+    await expect(selectedModel).toHaveCSS('height', '36px');
+    await expect(selectedModel).toHaveCSS('border-top-width', '0px');
+    await expect(models).toHaveCSS('width', '160px');
     await expect(models).toBeInViewport({ ratio: 1 });
+    const [modelBounds, triggerBounds] = await Promise.all([models.boundingBox(), modelTrigger.boundingBox()]);
+    const fitsBelow = page.viewportSize().height - triggerBounds.y - triggerBounds.height - 16 >= modelBounds.height;
+    await expect(models).toHaveAttribute('data-above', String(!fitsBelow));
     if (width === 1280) await page.screenshot({ path: resolve(artifacts, 'image-models.png') });
     await page.keyboard.press('Escape');
     await expect(modelTrigger).toBeFocused();
     await expect(composer).toBeVisible();
     await modelTrigger.click();
-    await models.getByRole('button', { name: /gpt-image-2/i }).click();
-    await expect(modelTrigger).toContainText('gpt-image-2');
+    await models.getByRole('button', { name: 'GPT Image 2', exact: true }).click();
+    await expect(modelTrigger).toContainText('GPT Image 2');
+    await expect(models).toHaveCount(0);
+    await expect(modelTrigger).toBeFocused();
+    if (modelsOnly) {
+      await page.close();
+      console.log(`${width}px: canvas model menu passed`);
+      continue;
+    }
     await specTrigger.click();
     const settings = composer.getByRole('group', { name: '画面规格', exact: true });
     await expect(settings.getByRole('button', { name: '低', pressed: true })).toBeVisible();

@@ -215,7 +215,7 @@
   text-align: start;
   overflow-wrap: anywhere;
 }
-.canvas-image-parameters .quick-parameter-trigger .anticon:first-child {
+.canvas-image-parameters .quick-parameter-trigger .anticon:first-child:not(:last-child) {
   font-size: 13px;
 }
 .workspace .canvas-image-parameters > .quick-parameter-trigger:first-child {
@@ -226,13 +226,15 @@
 }
 .canvas-image-parameters .quick-parameter-popover {
   position: fixed;
-  width: min(326px, calc(100vw - 24px));
-  gap: 11px;
-  padding: 11px;
   border: 1px solid #414141;
   background: #242424;
   box-shadow: 0 10px 28px #0006;
   color: #e9e9e9;
+}
+.canvas-image-parameters .quick-parameter-popover:not([data-width='compact']) {
+  width: min(326px, calc(100vw - 24px));
+  gap: 11px;
+  padding: 11px;
 }
 .canvas-image-parameters .quick-parameter-label {
   color: #c4c4c4;
@@ -247,9 +249,11 @@
   padding: 4px 5px;
   border: 1px solid #414141;
   border-radius: 6px;
-  background: #262626;
   color: #e9e9e9;
   font-size: 12px;
+}
+.workspace .canvas-image-parameters .quick-parameter-popover button:not(.quick-model-option) {
+  background: #262626;
 }
 .workspace .canvas-image-parameters .quick-parameter-popover button[aria-pressed='true'] {
   border-color: #c6c6c6;
@@ -266,29 +270,6 @@
 }
 .canvas-image-parameters [aria-label='生成张数'] .quick-value-options {
   grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-.workspace .canvas-image-parameters .quick-model-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 5px 8px;
-  text-align: start;
-}
-.canvas-image-parameters .quick-model-name {
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-.canvas-image-parameters .quick-model-name small {
-  color: #b2b2b2;
-}
-.canvas-model-icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 27px;
-  height: 27px;
-  border-radius: 5px;
-  background: #414141;
 }
 .canvas-spec-actions {
   display: flex;

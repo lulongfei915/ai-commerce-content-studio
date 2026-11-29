@@ -10,7 +10,7 @@ export function QuickParameterPopover({
   value?: string;
   open: boolean;
   disabled: boolean;
-  width?: 'wide';
+  width?: 'wide' | 'compact';
   anchored?: boolean;
   icon?: ReactNode;
   triggerContent?: ReactNode;
@@ -34,7 +34,8 @@ export function QuickParameterPopover({
       const bounds = button.getBoundingClientRect();
       const below = window.innerHeight - bounds.bottom - 16;
       const above = bounds.top - 16;
-      const flip = (anchored || below < popover.scrollHeight) && above > below;
+      const prefersAbove = anchored && width !== 'compact';
+      const flip = (prefersAbove || below < popover.scrollHeight) && above > below;
       popover.dataset.above = String(flip);
       popover.style.maxHeight = `${Math.max(0, flip ? above : below)}px`;
       const left = Math.max(12, Math.min(bounds.left, document.documentElement.clientWidth - popover.offsetWidth - 12));
@@ -66,7 +67,7 @@ export function QuickParameterPopover({
       document.removeEventListener('pointerdown', dismissOutside);
       document.removeEventListener('focusin', dismissOutside);
     };
-  }, [anchored, open]);
+  }, [anchored, open, width]);
 
   function closeAndFocus() {
     onOpen(false);
@@ -88,7 +89,21 @@ export function QuickParameterPopover({
       {open && (
         <div id={id} ref={panel} className="quick-parameter-popover" data-width={width}
           data-anchored={anchored || undefined}
-          role="group" aria-label={label} tabIndex={-1}>
+          role="group" aria-label={label} tabIndex={-1}
+          onKeyDown={width === 'compact' ? (event) => {
+            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+            const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(
+              'button[aria-pressed]:enabled',
+            ));
+            if (!options.length) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const current = options.findIndex((option) => option === event.target);
+            const next = event.key === 'ArrowDown'
+              ? (current + 1) % options.length
+              : (current <= 0 ? options.length - 1 : current - 1);
+            options[next].focus();
+          } : undefined}>
           {children(closeAndFocus)}
         </div>
       )}

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { AppstoreOutlined, BorderOutlined, CheckOutlined } from '@ant-design/icons';
+import { BorderOutlined, CheckOutlined } from '@ant-design/icons';
 import { QuickParameterPopover } from './QuickParameterPopover';
 import {
   imageModelLabel, loadCapabilities, type Capabilities, type DraftEdits, type VideoParameters,
@@ -8,7 +8,6 @@ import './quick-parameters.css';
 
 type Field = 'model' | 'specs' | 'count' | 'duration';
 type TargetSpec = { ratio: string; resolution: string };
-const providerLabels = { ark: '火山方舟', 'gpt-image': 'GPT Image' };
 const qualityLabels: Record<string, string> = {
   auto: '自动', low: '低', medium: '中', high: '高', xhigh: '超高', max: '最高',
 };
@@ -19,6 +18,7 @@ const videoRatios = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'] as const;
 const videoResolutions = ['480p', '720p', '1080p', '4k'] as const;
 const ratioLabel = (ratio: string) => ratio === 'adaptive' ? '自适应' : ratio;
 const resolutionLabel = (resolution: string) => resolution === '4k' ? '4K' : resolution;
+const composerModelLabel = (label: string) => label === 'gpt-image-2' ? 'GPT Image 2' : label;
 
 function ratioShape(ratio: string) {
   const [width, height] = ratio.split(':').map(Number);
@@ -129,7 +129,7 @@ export function QuickParameters({
       const available = (capabilities?.video_models ?? ['seedance-2.0'])
         .filter((id): id is keyof typeof videoLabels => Object.hasOwn(videoLabels, id));
       return (available.length ? available : ['seedance-2.0'] as const).map((id) => (
-        <ModelChoice key={id} label={videoLabels[id]} provider={providerLabels.ark} selected={id === video.model}
+        <ModelChoice key={id} label={videoLabels[id]} selected={id === (video.model ?? 'seedance-2.0')}
           onClick={() => {
             if (id !== video.model) onChange({ ...value, video: {
               ...video,
@@ -142,7 +142,7 @@ export function QuickParameters({
       ));
     }
     if (!models.length) {
-      return <ModelChoice label={imageModelLabel(parameters.model)} provider={providerLabels[provider]} withIcon={Boolean(canvas)}
+      return <ModelChoice label={composerModelLabel(imageModelLabel(parameters.model))}
         selected onClick={close} />;
     }
     return models.map((item) => {
@@ -150,8 +150,8 @@ export function QuickParameters({
       const nextSize = item.sizes.find((option) => sizeMatches(option, targetSpec ?? parameters))
         ?? (!targetSpec ? item.sizes.find((option) => option.ratio === parameters.ratio) ?? item.sizes[0] : undefined);
       return (
-        <ModelChoice key={`${item.provider}:${item.model}`} label={item.label} withIcon={Boolean(canvas)}
-          provider={providerLabels[item.provider]} selected={selected} disabled={!nextSize}
+        <ModelChoice key={`${item.provider}:${item.model}`} label={composerModelLabel(item.label)}
+          selected={selected} disabled={!nextSize}
           onClick={() => {
             if (!selected && nextSize) onChange({ ...value, parameters: {
               ...parameters,
@@ -208,8 +208,7 @@ export function QuickParameters({
   return (
     <>
       <QuickParameterPopover label="生成模型" value={video ? videoLabels[video.model ?? 'seedance-2.0']
-        : model?.label ?? imageModelLabel(parameters.model)} width="wide"
-        icon={canvas && <AppstoreOutlined aria-hidden="true" />} {...popover('model')}>
+        : composerModelLabel(model?.label ?? imageModelLabel(parameters.model))} width="compact" {...popover('model')}>
         {modelOptions}
       </QuickParameterPopover>
       <QuickParameterPopover label="画面规格" value={canvas ? `${specText} · ${countLabel(count)}` : specText}
@@ -252,19 +251,16 @@ export function QuickParameters({
 }
 
 function ModelChoice({
-  label, provider, selected, disabled, withIcon, onClick,
+  label, selected, disabled, onClick,
 }: {
   label: string;
-  provider: string;
   selected: boolean;
   disabled?: boolean;
-  withIcon?: boolean;
   onClick: () => void;
 }) {
   return (
     <button type="button" className="quick-model-option" aria-pressed={selected} disabled={disabled} onClick={onClick}>
-      {withIcon && <span className="canvas-model-icon"><AppstoreOutlined aria-hidden="true" /></span>}
-      <span className="quick-model-name">{label}<small>{provider}</small></span>
+      <span className="quick-model-name">{label}</span>
       {selected && <CheckOutlined aria-hidden="true" />}
     </button>
   );
