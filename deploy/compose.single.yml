@@ -1,0 +1,201 @@
+# 单机全栈部署：一台服务器跑 MySQL、Redis、MinIO、API、Worker、调度器和 Nginx。
+# 适用：无域名、纯公网 IP 访问、并发 5 人左右的内部使用。
+# 用法见 docs/部署/阿里云单机部署.md；所有命令统一走 deploy/single.sh。
+name: studio
+
+x-app: &app
+  image: "${STUDIO_SERVER_IMAGE:-studio-server:single}"
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile.server
+    args:
+      PYTHON_IMAGE: "${STUDIO_PYTHON_IMAGE:-python:3.12-slim}"
+      DEBIAN_MIRROR: "${STUDIO_DEBIAN_MIRROR:-https://deb.debian.org/debian}"
+      PIP_INDEX_URL: "${STUDIO_PIP_INDEX_URL:-https://pypi.org/simple}"
+  env_file:
+    - .env.single
+  environment:
+    # 服务之间走 compose 内部网络，不经过公网，也不映射端口到宿主机。
+    DATABASE_URL: "mysql+pymysql://${STUDIO_DB_USER:-studio}:${STUDIO_DB_PASSWORD:?请在 .env.single 设置 STUDIO_DB_PASSWORD}@mysql:3306/studio"
+    REDIS_URL: "redis://redis:6379/0"
+    STORAGE_ENDPOINT: "http://minio:9000"
+    STORAGE_ACCESS_KEY: "${MINIO_ROOT_USER:?请在 .env.single 设置 MINIO_ROOT_USER}"
+    STORAGE_SECRET_KEY: "${MINIO_ROOT_PASSWORD:?请在 .env.single 设置 MINIO_ROOT_PASSWORD}"
+  init: true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  mysql:
+    image: "${STUDIO_MYSQL_IMAGE:-mysql:8.4}"
+    restart: unless-stopped
+    command:
+      - "--character-set-server=utf8mb4"
+      - "--collation-server=utf8mb4_0900_ai_ci"
+      - "--innodb-buffer-pool-size=${STUDIO_DB_BUFFER_POOL:-512M}"
+    environment:
+      MYSQL_DATABASE: studio
+      MYSQL_USER: "${STUDIO_DB_USER:-studio}"
+      MYSQL_PASSWORD: "${STUDIO_DB_PASSWORD:?}"
+      MYSQL_ROOT_PASSWORD: "${STUDIO_DB_ROOT_PASSWORD:?}"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: "${STUDIO_REDIS_IMAGE:-redis:7.4-alpine}"
+    restart: unless-stopped
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--maxmemory"
+      - "256mb"
+      - "--maxmemory-policy"
+      - "noeviction"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  minio:
+    # 官方不再向 Docker Hub 发布镜像，这里用固定版本的二进制自行构建，避免依赖仓库。
+    image: "${STUDIO_MINIO_IMAGE:-studio-minio:single}"
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.minio
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:?}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:?}"
+    volumes:
+      - minio-data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # 一次性任务：迁移数据库 + 创建私有桶。成功后退出，其余服务等它完成再启动。
+  migrate:
+    <<: *app
+    restart: "no"
+    command:
+      - "sh"
+      - "-c"
+      - "alembic upgrade head && python -m app.entrypoints.bootstrap_storage"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
+  api:
+    <<: *app
+    restart: unless-stopped
+    command:
+      - "uvicorn"
+      - "app.main:app"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8000"
+      - "--no-access-log"
+      - "--proxy-headers"
+      - "--forwarded-allow-ips"
+      - "*"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=3).close()"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  worker:
+    <<: *app
+    restart: unless-stopped
+    command:
+      - "celery"
+      - "-A"
+      - "app.entrypoints.worker:celery_app"
+      - "worker"
+      - "-l"
+      - "INFO"
+      - "--concurrency=${STUDIO_WORKER_CONCURRENCY:-2}"
+      - "--prefetch-multiplier=1"
+      - "--hostname=studio@%h"
+    stop_grace_period: 5m
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  scheduler:
+    <<: *app
+    restart: unless-stopped
+    command: ["python", "-m", "app.entrypoints.scheduler"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  edge:
+    image: "${STUDIO_EDGE_IMAGE:-studio-edge:single}"
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.edge
+      target: single
+      args:
+        NODE_IMAGE: "${STUDIO_NODE_IMAGE:-node:22-slim}"
+        NGINX_IMAGE: "${STUDIO_NGINX_IMAGE:-nginx:1.28-alpine}"
+        NPM_REGISTRY: "${STUDIO_NPM_REGISTRY:-https://registry.npmjs.org}"
+    restart: unless-stopped
+    ports:
+      - "${STUDIO_BIND_ADDRESS:-0.0.0.0}:${STUDIO_HTTP_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+volumes:
+  mysql-data:
+  redis-data:
+  minio-data:

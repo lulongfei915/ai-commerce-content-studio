@@ -1,5 +1,14 @@
 # 造物 Studio 部署与恢复
 
+## 两条部署路径
+
+| 场景 | 入口 | 说明 |
+| --- | --- | --- |
+| 单机、无域名、≤5 人内部使用 | [`compose.single.yml`](compose.single.yml) + [`single.sh`](single.sh) | 一台服务器跑全套，`http://公网IP:8080`，不备案。步骤见 [阿里云单机部署](../docs/部署/阿里云单机部署.md) |
+| SaaS / 私有化、有域名 + HTTPS | [`compose.release.yml`](compose.release.yml) | 下文所述正式发布流程：外部 MySQL/Redis/S3、TLS、许可证 |
+
+单机模式的差异：HTTP 入口（`nginx.single.conf`）、MySQL/Redis/MinIO 与应用同机、`DEPLOYMENT_MODE=saas` 跳过许可证、`COOKIE_SECURE=false` 支持纯 IP 登录、`migrate` 顺带创建对象桶。国内构建时用 `STUDIO_DEBIAN_MIRROR`、`STUDIO_PIP_INDEX_URL`、`STUDIO_NPM_REGISTRY` 指向镜像站。
+
 ## 安装与升级
 
 SaaS 和私有化使用同一对版本化镜像及同一 Alembic 链。SaaS 配置托管 MySQL、独立 Redis、私有 S3 兼容存储及至少两个 API 副本。私有化为每套安装配置独立的数据库、Redis、桶和主机名。开发用 `docker-compose.yml` 的默认凭据仅用于本地开发。

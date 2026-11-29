@@ -2,6 +2,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
+from app.shared.config import session_cookie_secure
+
 from .schemas import Credentials, CurrentSession, TenantCredentials
 from .security import (
     COOKIE,
@@ -46,7 +48,7 @@ def create_session(
         token,
         max_age=settings.session_ttl_seconds,
         httponly=True,
-        secure=settings.environment != "development",
+        secure=session_cookie_secure(settings),
         samesite="lax",
         path=settings.api_prefix,
     )
@@ -69,7 +71,7 @@ def delete_session(identity: WriteIdentity, db: Database, settings: AppSettings)
         COOKIE,
         path=settings.api_prefix,
         httponly=True,
-        secure=settings.environment != "development",
+        secure=session_cookie_secure(settings),
         samesite="lax",
     )
     return response

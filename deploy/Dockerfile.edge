@@ -1,9 +1,12 @@
 ARG NODE_IMAGE=node:22-slim
 ARG NGINX_IMAGE=nginx:1.28-alpine
 FROM ${NODE_IMAGE} AS web
+# 国内构建时换成 https://registry.npmmirror.com
+ARG NPM_REGISTRY=https://registry.npmjs.org
 WORKDIR /web
 COPY apps/web/package.json apps/web/pnpm-lock.yaml apps/web/pnpm-workspace.yaml ./
-RUN npm install --global pnpm@11.25.0
+RUN npm config set registry "${NPM_REGISTRY}" \
+    && npm install --global pnpm@11.25.0
 RUN --mount=type=cache,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store --network-concurrency=8
 COPY apps/web/index.html apps/web/tsconfig*.json apps/web/vite.config.ts ./
@@ -17,4 +20,9 @@ FROM edge AS prebuilt
 COPY --from=studio_dist / /usr/share/nginx/html/
 
 FROM edge AS release
+COPY --from=web /web/dist/ /usr/share/nginx/html/
+
+# 单机 / 纯 IP 部署：HTTP 入口，见 deploy/compose.single.yml。
+FROM ${NGINX_IMAGE} AS single
+COPY deploy/nginx.single.conf /etc/nginx/nginx.conf
 COPY --from=web /web/dist/ /usr/share/nginx/html/

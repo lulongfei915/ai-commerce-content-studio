@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     storage_access_key: SecretStr | None = None
     storage_secret_key: SecretStr | None = None
     auth_public_origin: str | None = None
+    # 未配置时按 ENVIRONMENT 推导：production 强制 Secure。纯 IP + HTTP 的内部部署
+    # 必须显式设为 false，否则浏览器不会保存登录 Cookie。
+    cookie_secure: bool | None = None
     auth_totp_key: SecretStr | None = None
     session_ttl_seconds: int = Field(default=28800, ge=60, le=86400)
     upload_ttl_seconds: int = Field(default=3600, ge=60, le=86400)
@@ -60,6 +63,12 @@ class Settings(BaseSettings):
         extra="ignore",
         case_sensitive=False,
     )
+
+
+def session_cookie_secure(settings: Settings) -> bool:
+    if settings.cookie_secure is not None:
+        return settings.cookie_secure
+    return settings.environment != "development"
 
 
 @lru_cache
