@@ -94,6 +94,8 @@ def require_budget(
         raise HTTPException(402, missing)
     if for_image and settings.image_budget_unlimited:
         return
+    if not (for_image or for_video) and settings.assistance_budget_unlimited:
+        return
     if budget <= 0:
         raise HTTPException(402, missing)
     media = func.coalesce(Execution.snapshot["media"].as_string(), "image")

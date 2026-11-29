@@ -282,3 +282,32 @@ def test_unlimited_images_still_reserve_and_can_retry(client, db, monkeypatch):
         json={"kind": "optimize", "expected_version": draft["version"]},
     )
     assert assistance.json() == {"detail": "budget_not_configured"}
+
+
+def test_unlimited_assistance_still_requires_a_cost_reservation(client, db, monkeypatch):
+    from app.modules.commerce.models import ModelCall
+    from app.shared.config import Settings
+
+    headers, product, _, task = setup_task(client, db)
+    draft = create_draft(client, headers, task, product, entry="quick")
+    monkeypatch.setenv("ASSISTANCE_BUDGET_UNLIMITED", "true")
+    settings = Settings(
+        _env_file=None,
+        image_budget_cents=0,
+        assistance_ceiling_cents=0,
+    )
+    monkeypatch.setitem(client.app.dependency_overrides, get_settings, lambda: settings)
+    path = f"{API}/creations/{draft['id']}/assistances"
+    body = {"kind": "optimize", "expected_version": draft["version"]}
+    rejected = client.post(path, headers=headers, json=body)
+    assert rejected.json() == {"detail": "budget_not_configured"}
+
+    monkeypatch.setattr(settings, "assistance_ceiling_cents", 20)
+    monkeypatch.setattr(
+        "app.modules.prompt_assist.routes.suggest",
+        lambda *args: ("优化后的提示词", "test-request", {}),
+    )
+    accepted = client.post(path, headers=headers, json=body)
+    assert accepted.status_code == 201, accepted.text
+    assert accepted.json()["status"] == "ready"
+    assert db.get(ModelCall, accepted.json()["id"]).reserved_cents == 20

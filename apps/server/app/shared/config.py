@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     image_tenant_slots: int = Field(default=4, gt=0)
     image_provider_slots: int = Field(default=8, gt=0)
     ark_vision_model: str = ""
+    assistance_budget_unlimited: bool = False
     assistance_ceiling_cents: int = Field(default=0, ge=0)
 
     model_config = SettingsConfigDict(
