@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { LoginForm } from '../src/features/auth/LoginForm';
@@ -8,24 +8,19 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-test.each([
-  { dev: true, configured: true },
-  { dev: true, configured: false },
-  { dev: false, configured: true },
-])('prefills login only in configured development (dev=$dev, configured=$configured)', ({ dev, configured }) => {
-  vi.stubEnv('DEV', dev);
-  const fields = [
-    ['公司标识', 'VITE_STUDIO_DEMO_COMPANY', 'demo-studio'],
-    ['邮箱', 'VITE_STUDIO_DEMO_EMAIL', 'demo@example.test'],
-    ['密码', 'VITE_STUDIO_DEMO_PASSWORD', 'demo-password'],
-  ] as const;
-  for (const [, variable, value] of fields) {
-    vi.stubEnv(variable, configured ? value : undefined);
-  }
-
-  render(<LoginForm busy={false} error={null} onSubmit={vi.fn()} />);
-
-  for (const [label, , value] of fields) {
-    expect(screen.getByLabelText(label)).toHaveValue(dev && configured ? value : '');
-  }
+test('submits only an account and password without demo defaults', () => {
+  vi.stubEnv('DEV', true);
+  vi.stubEnv('VITE_STUDIO_DEMO_PASSWORD', 'demo-password');
+  const submit = vi.fn();
+  render(<LoginForm busy={false} error={null} onSubmit={submit} />);
+  const account = screen.getByLabelText('账号');
+  const password = screen.getByLabelText('密码');
+  expect(account).toHaveValue('');
+  expect(password).toHaveValue('');
+  expect(screen.queryByLabelText('公司标识')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('动态验证码')).not.toBeInTheDocument();
+  fireEvent.change(account, { target: { value: ' creator ' } });
+  fireEvent.change(password, { target: { value: ' test-password ' } });
+  fireEvent.click(screen.getByRole('button', { name: '登录' }));
+  expect(submit).toHaveBeenCalledWith({ account: 'creator', password: ' test-password ' });
 });

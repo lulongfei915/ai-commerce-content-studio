@@ -8,7 +8,7 @@ from app.modules.products.models import Product
 from app.modules.tasks.models import Task
 from app.shared.studio_errors import check_version
 
-from .domain import Permission, Role
+from .domain import STUDIO_ROLES, Permission, Role
 from .models import CompanyRecord, LoginSession, Membership, Tenant, User
 from .security import ActiveIdentity, Database, WriteIdentity, require_permission
 from .service import Identity
@@ -81,7 +81,7 @@ def members(identity: ActiveIdentity, db: Database) -> list[MemberView]:
     rows = db.execute(
         select(Membership, User)
         .join(User, Membership.user_id == User.id)
-        .where(Membership.tenant_id == tenant)
+        .where(Membership.tenant_id == tenant, User.password_hash != "")
         .order_by(User.email)
     )
     return [
@@ -90,7 +90,7 @@ def members(identity: ActiveIdentity, db: Database) -> list[MemberView]:
             email=u.email,
             role=Role(m.role),
             active=m.active and u.active,
-            download_allowed=m.download_allowed,
+            download_allowed=m.role == Role.ADMIN if identity.shared_studio else m.download_allowed,
             version=m.version,
             tasks=counts.get(m.user_id, 0),
         )
@@ -135,9 +135,14 @@ def protect_admin(db: Database, m: Membership) -> None:
 @router.patch("/members/{user_id}")
 def edit(user_id: str, data: MemberEdit, identity: WriteIdentity, db: Database) -> bool:
     m = locked_member(db, identity, user_id, data.expected_version)
+    if identity.shared_studio and data.role not in STUDIO_ROLES.values():
+        raise HTTPException(422, "invalid_role")
     if data.role != Role.ADMIN:
         protect_admin(db, m)
-    m.role, m.download_allowed = data.role.value, data.download_allowed
+    m.role = data.role.value
+    m.download_allowed = (
+        data.role == Role.ADMIN if identity.shared_studio else data.download_allowed
+    )
     m.version += 1
     email = db.scalar(select(User.email).where(User.id == user_id))
     record(db, identity, "调整成员权限", f"{email} · {m.role}")

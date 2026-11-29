@@ -10,9 +10,9 @@ import {
 import { ApiError, apiFetch, apiPrefix } from '../../shared/api/client';
 import { DeliveryRequirements } from './DeliveryRequirements';
 import { Modal } from '../../shared/ui/Modal';
-import type { Session } from '../auth/session';
+import { canPreviewVideo, isSharedStudio, type Session } from '../auth/session';
 import { statusLabel } from '../canvas/status';
-import { resultPreview, type TaskResult } from '../creation/results';
+import { canReviewResult, resultPreview, type TaskResult } from '../creation/results';
 import { actionError, type Draft } from '../creation/api';
 import { LibraryReference, LibrarySource } from './LibraryDialogs';
 import './library.css';
@@ -208,7 +208,7 @@ export function CompanyResults({
               </button>
             ))}
           </div>
-          {library && <small className="library-team">跨任务浏览 · {session.tenant.name}</small>}
+          {library && !isSharedStudio(session) && <small className="library-team">跨任务浏览 · {session.tenant.name}</small>}
           {delivery && current && (
             <div className="delivery-toolbar-actions">
               <button onClick={() => setRequirements(true)}>
@@ -324,7 +324,7 @@ export function CompanyResults({
                 <span>{statusLabel[i.status] ?? i.status}</span>
                 <small>V{i.version}</small>
                 <button onClick={() => setSelected(i)}>
-                  {i.status === 'pending_review' && session.permissions.includes('review')
+                  {canReviewResult(i, session)
                     ? '开始审核'
                     : i.status === 'rejected'
                       ? '查看问题'
@@ -383,7 +383,7 @@ export function CompanyResults({
         />
       )}
       {library && selected && <LibrarySource key={selected.version_id} item={selected}
-        canUse={!!current && session.permissions.includes('create')} canPlay={session.permissions.includes('download')}
+        canUse={!!current && session.permissions.includes('create')} canPlay={canPreviewVideo(session)}
         close={() => setSelected(undefined)} reference={() => { setReference(selected); setSelected(undefined); }} />}
       {selected && delivery && selected.status !== 'pending_review' && (
         <Modal

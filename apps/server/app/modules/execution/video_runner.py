@@ -22,6 +22,7 @@ from app.modules.creation.models import CreationOutput
 from app.shared.config import Settings
 from app.shared.entitlements import PaidCallBlocked, check_provider_send
 
+from .archive import commit_leased_step
 from .models import Execution, ImageStep
 from .runner import download, read_object
 from .sources import verify_sources
@@ -200,12 +201,4 @@ def process_video(
                 "unknown", "unverified", "provider_status_unknown",
             )
 
-    with db.no_autoflush:
-        owned = db.execute(
-            select(ImageStep.lease).where(ImageStep.output_id == output.id).with_for_update()
-        ).scalar_one()
-    if owned != lease:
-        db.rollback()
-        return
-    step.lease = datetime.utcnow() + timedelta(seconds=cooldown) if cooldown else None
-    db.commit()
+    commit_leased_step(db, job, output, step, lease, cooldown)

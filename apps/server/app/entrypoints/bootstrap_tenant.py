@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.modules.identity.domain import Role
 from app.modules.identity.models import Membership, Tenant, User
-from app.modules.identity.schemas import Credentials
+from app.modules.identity.schemas import TenantCredentials
 from app.modules.identity.service import IdentityUnavailable, hash_password, totp_cipher
 from app.shared.config import get_settings
 from app.shared.db import SessionLocal
@@ -28,7 +28,9 @@ def main() -> int:
     if not 12 <= len(password) <= 256 or getpass("确认密码：") != password:
         parser.error("密码须为 12 至 256 个字符，两次输入须一致")
     try:
-        data = Credentials(tenant_slug=args.slug, email=args.email, password=SecretStr(password))
+        data = TenantCredentials(
+            tenant_slug=args.slug, email=args.email, password=SecretStr(password)
+        )
     except ValidationError:
         parser.error("公司标识或邮箱格式无效")
     encrypted = None

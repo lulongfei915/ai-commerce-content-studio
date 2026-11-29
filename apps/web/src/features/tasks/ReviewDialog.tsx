@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FullscreenExitOutlined, FullscreenOutlined } from '@ant-design/icons';
 import { Modal } from '../../shared/ui/Modal';
-import type { Session } from '../auth/session';
+import { canPreviewVideo, type Session } from '../auth/session';
 import { statusLabel } from '../canvas/status';
 import { resultPreview, type TaskResult } from '../creation/results';
 import { photoPreviewUrl } from '../products/preview';
@@ -80,7 +80,7 @@ export function ReviewDialog({
             <figcaption>生成结果 · V{asset.version}</figcaption>
             {result && asset.media === 'image' ? (
               zoomButton('result', '生成结果', `${result}&detailed=true`, asset.label)
-            ) : result && session.permissions.includes('download') ? (
+            ) : result && canPreviewVideo(session) ? (
               <video className="review-media" controls preload="metadata" src={result} />
             ) : (
               <div className="review-media review-empty">暂无预览</div>

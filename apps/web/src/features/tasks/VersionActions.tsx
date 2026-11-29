@@ -4,7 +4,7 @@ import { CheckOutlined, DownloadOutlined } from '@ant-design/icons';
 import { apiDelete, apiFetch, apiWrite } from '../../shared/api/client';
 import type { Session } from '../auth/session';
 import { actionError, type Draft } from '../creation/api';
-import { resultPreview, type TaskResult } from '../creation/results';
+import { canReviewResult, resultPreview, type TaskResult } from '../creation/results';
 import { photoPreviewUrl } from '../products/preview';
 import type { Task } from './api';
 import type { components } from '../../shared/api/generated';
@@ -107,7 +107,7 @@ export function VersionActions({
       setBusy(false);
     }
   }
-  const canReview = asset.status === 'pending_review' && session.permissions.includes('review');
+  const canReview = canReviewResult(asset, session);
   const isVideo = asset.media === 'video';
   const hasTime = isVideo && timeRange.some(Boolean);
   const start = Number(timeRange[0]);

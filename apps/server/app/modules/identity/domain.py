@@ -17,6 +17,10 @@ class Role(str, Enum):
     VIEWER = "viewer"
 
 
+STUDIO_SLUG = "studio"
+STUDIO_ROLES = {"supervisor": Role.ADMIN, "operator": Role.DESIGNER}
+
+
 _GRANTS = {
     Role.ADMIN: frozenset(Permission),
     Role.DESIGNER: frozenset(
@@ -27,5 +31,13 @@ _GRANTS = {
 }
 
 
-def permissions(role: Role, download_allowed: bool) -> frozenset[Permission]:
+def permissions(
+    role: Role, download_allowed: bool, *, shared_studio: bool = False
+) -> frozenset[Permission]:
+    if shared_studio:
+        if role == Role.ADMIN:
+            return _GRANTS[Role.ADMIN]
+        if role == Role.DESIGNER:
+            return frozenset({Permission.VIEW, Permission.CREATE})
+        return frozenset()
     return _GRANTS[role] if download_allowed else _GRANTS[role] - {Permission.DOWNLOAD}

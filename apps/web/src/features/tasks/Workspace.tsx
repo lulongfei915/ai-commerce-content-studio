@@ -37,6 +37,7 @@ import './workspace.css';
 import { StudioResults } from './StudioResults';
 import { CompanyResults } from './CompanyResults';
 import { navigation, isCreationEntry } from './navigation';
+import { canPreviewVideo } from '../auth/session';
 import './home.css';
 import './resources.css';
 
@@ -77,6 +78,7 @@ export function Workspace({
   const [homeRetry, setHomeRetry] = useState(0);
   const canManage = session.permissions.includes('manage');
   const canCreate = session.permissions.includes('create');
+  const canReview = session.permissions.includes('review');
 
   useEffect(() => {
     const request = new AbortController();
@@ -156,6 +158,7 @@ export function Workspace({
 
   const [referenceDraft, setReferenceDraft] = useState<string>();
   function navigate(next: View, position?: string, draftId?: string) {
+    if (next === 'reviews' && !canReview) return;
     if (view === next) {
       setNavigationOpen(false);
       return;
@@ -294,6 +297,7 @@ export function Workspace({
           </div>
           {navigation
             .filter((item) => item.view !== 'templates' || canManage)
+            .filter((item) => item.view !== 'reviews' || canReview)
             .map(({ view: destination, label, Icon }) => (
               <Tooltip
                 key={destination}
@@ -384,7 +388,7 @@ export function Workspace({
           </>
         )}
         {view === 'tasks' && <TaskList onOpen={openTask} />}
-        {(view === 'reviews' || view === 'assets') && (
+        {((view === 'reviews' && canReview) || view === 'assets') && (
           <CompanyResults
             key={view}
             review={view === 'reviews'}
@@ -405,7 +409,7 @@ export function Workspace({
             canManage={canManage}
             current={current}
             canCreate={canCreate}
-            canPlayVideo={session.permissions.includes('download')}
+            canPlayVideo={canPreviewVideo(session)}
           />
         )}
         {view === 'templates' && canManage && (
@@ -437,7 +441,7 @@ export function Workspace({
             onBack={() => navigate(view === 'canvas' ? 'quick' : 'tasks')}
             onAllTasks={() => navigate('tasks')}
             onSelectTask={(id) => openTask(id, view)}
-            onReview={() => navigate('reviews')}
+            onReview={canReview ? () => navigate('reviews') : undefined}
             onNew={() => {
               if (canLeave()) setSetup({});
             }}

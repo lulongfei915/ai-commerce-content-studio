@@ -37,6 +37,7 @@ class TaskResult(BaseModel):
     version: int
     creation_id: str
     execution_id: str
+    created_by: str | None = None
     product_id: str
     label: str
     media: Literal["image", "video"]
@@ -113,6 +114,7 @@ def result_view(output: CreationOutput, owner: Creation, file: PrivateFile | Non
         version=output.version,
         creation_id=owner.id,
         execution_id=output.execution_id,
+        created_by=file.created_by if file is not None else None,
         product_id=owner.product_id,
         label=file.filename if file is not None else f"结果 {output.output_index + 1}",
         media="video" if owner.purpose == "video" else "image",

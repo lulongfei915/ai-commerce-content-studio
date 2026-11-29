@@ -8,13 +8,14 @@ SaaS 和私有化使用同一对版本化镜像及同一 Alembic 链。SaaS 配�
 2. 在 `STUDIO_TLS_DIR` 放置 `fullchain.pem` 和 `privkey.pem`。Nginx 默认只绑定回环地址。对外发布时设置 `STUDIO_BIND_ADDRESS`，并在防火墙及负载均衡器上限制入口。MySQL、Redis、API 与 Worker 无宿主机发布端口。对象桶启用版本保护及私有访问。Seedance 私有视频参考需要供应商可达的 `STORAGE_SIGNED_ENDPOINT` HTTPS 地址，并保留签名所需的主机与路径。
 3. 创建 `STUDIO_LICENSE_DIR`。私有化设 `DEPLOYMENT_MODE=private`，填写 `INSTALLATION_ID`，在目录放入 `license.json` 与 `studio.pub`。签发方持有 Ed25519 私钥。收件方用可信渠道获取 32 字节公钥，配置文件挂载为只读。许可证载荷含 `product`、`installation_id`、带时区的 `expires_at`，签名覆盖载荷原始字节，文件将载荷和签名分别 Base64 编为 `payload` 和 `signature`。续期以原子替换方式更新文件。
 4. 用 `compose config --quiet` 检查配置。联网构建时附加 `-f deploy/compose.build.yml` 并构建 `migrate edge`。离线安装使用构建方提供的镜像归档及摘要，`docker load` 后使用 `up --pull never`。也可将已验证的 `apps/web/dist` 通过 `Dockerfile.edge --target prebuilt --build-context studio_dist=apps/web/dist` 打包。
-5. 保持 `PAID_CALLS_PAUSED=true`，运行一次迁移，再启动运行时服务。`migrate` 成功且 API 健康后入口启动。首次安装用 `docker compose ... exec api python -m app.entrypoints.bootstrap_tenant` 初始化首位管理员。验证 HTTPS、登录、媒体读写和恢复状态后再启用付费调用。
+5. 保持 `PAID_CALLS_PAUSED=true`，运行一次迁移，再启动运行时服务。`migrate` 成功且 API 健康后入口启动。共用工作台首次安装后，用下例创建首位运营主管。验证 HTTPS、登录、媒体读写和恢复状态后再启用付费调用。 [账号开通与权限](../docs/账号开通与权限.md)
 
 ```bash
 release() { docker compose -f deploy/compose.release.yml --env-file deploy/.env.release "$@"; }
 release config --quiet
 release up --pull never -d --scale api=2 --scale worker=2
 release ps -a
+release exec api python -m app.entrypoints.create_account --account studio-lead --role supervisor
 release exec -T worker celery -A app.entrypoints.worker:celery_app inspect ping
 ```
 

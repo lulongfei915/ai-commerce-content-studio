@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiDelete, apiFetch, apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
 import { Modal } from '../../shared/ui/Modal';
-import { roleLabel, type Session } from '../auth/session';
+import { isSharedStudio, roleLabel, studioRoleLabel, type Session } from '../auth/session';
 import { actionError } from '../creation/api';
 
 type Member = components['schemas']['MemberView'];
@@ -61,6 +61,9 @@ export function CompanyRecords() {
 
 export function CompanyTeam({ session }: { session: Session }) {
   const { items, loading, error, reload } = useTeamList<Member>('/company/members');
+  const sharedStudio = isSharedStudio(session);
+  const labels = sharedStudio ? { ...roleLabel, ...studioRoleLabel } : roleLabel;
+  const availableRoles = sharedStudio ? studioRoleLabel : roleLabel;
   const [member, setMember] = useState<Member>();
   const [role, setRole] = useState<Session['role']>('viewer');
   const [download, setDownload] = useState(false);
@@ -141,8 +144,8 @@ export function CompanyTeam({ session }: { session: Session }) {
               <strong>{m.email}</strong>
               {m.id === session.user_id && <small> · 当前成员</small>}
               <p>
-                {roleLabel[m.role]} · {m.active ? '有效' : '已停用'} ·{' '}
-                {m.role !== 'viewer' && m.download_allowed ? '允许下载' : '不可下载'}
+                {labels[m.role]} · {m.active ? '有效' : '已停用'}
+                {!sharedStudio && ` · ${m.role !== 'viewer' && m.download_allowed ? '允许下载' : '不可下载'}`}
               </p>
             </div>
             <small>{m.tasks} 个负责任务</small>
@@ -179,21 +182,21 @@ export function CompanyTeam({ session }: { session: Session }) {
                 <label>
                   角色
                   <select value={role} onChange={(e) => setRole(e.target.value as Session['role'])}>
-                    {Object.entries(roleLabel).map(([id, label]) => (
+                    {Object.entries(availableRoles).map(([id, label]) => (
                       <option key={id} value={id}>
                         {label}
                       </option>
                     ))}
                   </select>
                 </label>
-                <label className="work-check">
+                {!sharedStudio && <label className="work-check">
                   <input
                     type="checkbox"
                     checked={download}
                     onChange={(e) => setDownload(e.target.checked)}
                   />
                   允许下载（仍受角色限制）
-                </label>
+                </label>}
               </>
             )}
             {mode === 'disable' && (
@@ -204,7 +207,7 @@ export function CompanyTeam({ session }: { session: Session }) {
                     <option value="">请选择有效接手人</option>
                     {recipients.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.email} · {roleLabel[m.role]}
+                        {m.email} · {labels[m.role]}
                       </option>
                     ))}
                   </select>

@@ -80,10 +80,6 @@ body {
   line-height: 18px;
 }
 
-.auth-card details label {
-  margin-top: 4px;
-}
-
 .auth-card input {
   width: 100%;
   min-width: 0;
@@ -104,7 +100,7 @@ body {
   -webkit-text-fill-color: #262d29;
 }
 
-.auth-card :is(input, button, summary):focus-visible {
+.auth-card :is(input, button):focus-visible {
   outline: 2px solid var(--auth-focus);
   outline-offset: 2px;
 }
@@ -113,14 +109,6 @@ body {
   margin: 0;
   color: #a02424;
   font-size: 13px;
-}
-
-.auth-card summary {
-  width: fit-content;
-  cursor: pointer;
-  color: #426b31;
-  font-size: 13px;
-  line-height: 28px;
 }
 
 .auth-primary {
@@ -154,9 +142,4 @@ body {
   .auth-card { padding-block: 16px; }
   .auth-card h1 { margin-bottom: 12px; }
   .auth-card form { gap: 6px; }
-  .auth-card details label {
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 10px;
-  }
 }

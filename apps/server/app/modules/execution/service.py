@@ -24,6 +24,7 @@ from app.shared.config import Settings
 from app.shared.entitlements import require_paid_calls
 from app.shared.studio_errors import check_version
 
+from .archive import is_studio_supervisor
 from .models import Execution, ImageStep
 from .sources import verify_sources
 
@@ -329,7 +330,8 @@ def submit(
             "size": f"{size['width']}x{size['height']}",
             "quality": (params.quality or "low") if params.provider == "gpt-image" else None,
         }
-    verify_sources(db, tenant, snapshot, allow_pending_canvas=True)
+    snapshot["skip_review"] = is_studio_supervisor(db, tenant, user)
+    verify_sources(db, tenant, snapshot, allow_pending_canvas=not snapshot["skip_review"])
     position = None
     if is_video:
         require_video_provider(settings)

@@ -37,7 +37,7 @@ export function SessionGate() {
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 429) setError('尝试次数过多，请稍后重试。');
       else if (cause instanceof ApiError && (cause.status === 401 || cause.status === 422)) {
-        setError('请检查公司标识、邮箱、密码和动态验证码。');
+        setError('请检查账号和密码。');
       } else setError('登录暂未成功，请稍后重试。');
     } finally {
       setBusy(false);

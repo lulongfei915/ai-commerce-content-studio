@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from .schemas import Credentials, CurrentSession
+from .schemas import Credentials, CurrentSession, TenantCredentials
 from .security import (
     COOKIE,
     ActiveIdentity,
@@ -20,7 +20,7 @@ router = APIRouter(tags=["会话"])
 
 @router.post("/sessions", status_code=201, operation_id="createSession")
 def create_session(
-    credentials: Credentials,
+    credentials: Credentials | TenantCredentials,
     request: Request,
     response: Response,
     db: Database,
@@ -31,7 +31,7 @@ def create_session(
     if request.headers.get("x-studio-login") != "1":
         raise HTTPException(403, "csrf_failed")
     limit_login(
-        f"{credentials.tenant_slug}:{credentials.email}",
+        credentials.account if isinstance(credentials, Credentials) else credentials.email,
         request.client.host if request.client else "",
     )
     try:

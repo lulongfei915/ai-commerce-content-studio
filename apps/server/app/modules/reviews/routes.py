@@ -108,7 +108,7 @@ def reviews(
     status: str | None = "pending_review",
     task_id: str | None = None,
 ) -> list[TaskResult]:
-    require_permission(identity, Permission.VIEW)
+    require_permission(identity, Permission.REVIEW if identity.shared_studio else Permission.VIEW)
     return list_versions(db, identity.tenant.id, status, None, task_id)
 
 
@@ -135,6 +135,11 @@ def decide(
     identifier: str, data: Decision, identity: WriteIdentity, db: Database
 ) -> dict[str, str]:
     require_permission(identity, Permission.REVIEW)
+    if identity.shared_studio:
+        candidate, _ = version_for(db, identity.tenant.id, identifier)
+        author = db.scalar(select(Execution.user_id).where(Execution.id == candidate.execution_id))
+        if author == identity.user.id:
+            raise HTTPException(403, "self_review_unavailable")
     positions = []
     if data.decision == "approved":
         _, draft = version_for(db, identity.tenant.id, identifier)

@@ -190,7 +190,9 @@ def stream_private_file(
         media = metadata(item)
         if item.object_key is None:
             raise FileError(404, "file_not_found")
-        require_permission(identity, Permission.DOWNLOAD)
+        require_permission(
+            identity, Permission.VIEW if inline and identity.shared_studio else Permission.DOWNLOAD,
+        )
         tenant_id, user_id, key = identity.tenant.id, identity.user.id, item.object_key
         byte_range = parse_byte_range(request.headers.get("range"), media.size_bytes)
     except FileError as exc:

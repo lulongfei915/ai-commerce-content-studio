@@ -1759,17 +1759,13 @@ export interface components {
         };
         /** Credentials */
         Credentials: {
-            /** Tenant Slug */
-            tenant_slug: string;
-            /** Email */
-            email: string;
+            /** Account */
+            account: string;
             /**
              * Password
              * Format: password
              */
             password: string;
-            /** Otp */
-            otp?: string | null;
         };
         /** CurrentSession */
         CurrentSession: {
@@ -2566,6 +2562,8 @@ export interface components {
             creation_id: string;
             /** Execution Id */
             execution_id: string;
+            /** Created By */
+            created_by?: string | null;
             /** Product Id */
             product_id: string;
             /** Label */
@@ -2689,6 +2687,20 @@ export interface components {
              * @default false
              */
             has_unpublished_changes: boolean;
+        };
+        /** TenantCredentials */
+        TenantCredentials: {
+            /** Tenant Slug */
+            tenant_slug: string;
+            /** Email */
+            email: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+            /** Otp */
+            otp?: string | null;
         };
         /** TenantInfo */
         TenantInfo: {
@@ -2854,7 +2866,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Credentials"];
+                "application/json": components["schemas"]["Credentials"] | components["schemas"]["TenantCredentials"];
             };
         };
         responses: {

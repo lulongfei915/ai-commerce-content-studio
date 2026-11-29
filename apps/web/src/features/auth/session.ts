@@ -8,6 +8,16 @@ export const roleLabel: Record<Session['role'], string> = {
   admin: '管理员', designer: '设计师', reviewer: '审核员', viewer: '只读成员',
 };
 
+export const studioRoleLabel = { admin: '运营主管', designer: '普通运营' };
+
+export function isSharedStudio(session: Session) {
+  return session.tenant.slug === 'studio';
+}
+
+export function canPreviewVideo(session: Session) {
+  return session.permissions.includes(isSharedStudio(session) ? 'view' : 'download');
+}
+
 export function getSession(signal: AbortSignal): Promise<Session> {
   return apiFetch('/me', { signal });
 }

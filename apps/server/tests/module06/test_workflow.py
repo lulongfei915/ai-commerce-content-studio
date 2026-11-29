@@ -17,11 +17,68 @@ from app.modules.commerce.models import ModelCall
 from app.modules.creation.models import CreationOutput
 from app.modules.delivery.models import Adoption
 from app.modules.execution.models import ImageStep
-from app.modules.identity.models import Membership
+from app.modules.identity.models import Membership, Tenant
 from app.shared.config import get_settings
 
+from ..module02.conftest import login
 from ..module03.test_production_setup import API, photo
 from ..module05.test_canvas import add_product_photo_reference, create_draft, setup_task
+
+
+def test_shared_studio_operator_needs_supervisor_review(client, db, monkeypatch):
+    from app.modules.execution import runner
+
+    lead_headers, product, _, task = setup_task(client, db)
+    db.get(Tenant, "alpha").slug = "studio"
+    db.commit()
+    settings = get_settings()
+    monkeypatch.setattr(settings, "image_budget_cents", 50)
+    monkeypatch.setattr(settings, "image_ceiling_cents", 10)
+    png = BytesIO()
+    Image.new("RGB", (1024, 1024), "red").save(png, format="PNG")
+    monkeypatch.setattr(runner, "download", lambda *_: png.getvalue())
+
+    class Store:
+        def put(self, *_):
+            pass
+
+    def generate(headers, position, key):
+        draft = create_draft(client, headers, task, product)
+        response = client.post(f"{API}/creations/{draft['id']}/executions", headers=headers, json={
+            "expected_version": draft["version"], "idempotency_key": key, "position_id": position,
+        })
+        assert response.status_code == 202, response.text
+        output = db.get(CreationOutput, response.json()["outputs"][0]["id"])
+        step = db.get(ImageStep, output.id)
+        output.status, step.result_url = "saving", "https://example.test/result.png"
+        db.commit()
+        runner.process(db, output.id, Store(), settings)
+        return output
+
+    position = next(p["id"] for p in task["positions"] if
+                    p["product_id"] == product["id"] and p["purpose"] == "main")
+    operator = {"X-CSRF-Token": login(client, "dina", "studio")}
+    output = generate(operator, position, "operator")
+    assert output.status == "pending_review"
+    review = f"{API}/assets/{output.id}/review"
+    decision = {"version": 1, "decision": "approved"}
+    assert client.post(review, headers=operator, json=decision).status_code == 403
+    lead_headers["X-CSRF-Token"] = login(client, company="studio")
+    assert client.post(review, headers=lead_headers, json=decision).status_code == 200
+    adoption = f"{API}/delivery-positions/{position}/adoption"
+    assert client.get(adoption).json()["version_id"] == output.id
+    assert client.delete(adoption, headers=lead_headers).status_code == 204
+    assert client.post(
+        f"{API}/assets/{output.id}/revoke", headers=lead_headers,
+        json={"version": 1, "reason": "需要重新制作"},
+    ).status_code == 200
+    output = generate(lead_headers, position, "supervisor")
+    assert output.status == "approved"
+    assert db.get(ImageStep, output.id).decision["automatic"] is True
+    assert client.get(adoption).json()["version_id"] == output.id
+    assert client.post(
+        f"{API}/assets/{output.id}/review", headers=lead_headers, json=decision,
+    ).status_code == 403
 
 
 def test_worker_archives_once_and_delivery_checks_approval(

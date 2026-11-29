@@ -12,9 +12,9 @@ from sqlalchemy.orm import Session
 
 from app.shared.config import Settings
 
-from .domain import Permission, Role, permissions
+from .domain import STUDIO_ROLES, STUDIO_SLUG, Permission, Role, permissions
 from .models import LoginSession, Membership, Tenant, User
-from .schemas import Credentials, CurrentSession, TenantInfo
+from .schemas import Credentials, CurrentSession, TenantCredentials, TenantInfo
 
 _hasher = PasswordHasher()
 _dummy_hash = _hasher.hash(token_urlsafe(32))
@@ -32,8 +32,14 @@ class Identity:
     user: User
 
     @property
+    def shared_studio(self) -> bool:
+        return self.tenant.slug == STUDIO_SLUG
+
+    @property
     def grants(self) -> frozenset[Permission]:
-        return permissions(Role(self.member.role), self.member.download_allowed)
+        return permissions(
+            Role(self.member.role), self.member.download_allowed, shared_studio=self.shared_studio,
+        )
 
     def as_response(self) -> CurrentSession:
         return CurrentSession(
@@ -74,7 +80,7 @@ def totp_cipher(settings: Settings) -> Fernet:
         raise IdentityUnavailable from exc
 
 
-def _accept_otp(member: Membership, credentials: Credentials, settings: Settings) -> bool:
+def _accept_otp(member: Membership, credentials: TenantCredentials, settings: Settings) -> bool:
     if member.totp_secret_encrypted is None:
         return True
     if credentials.otp is None:
@@ -101,16 +107,22 @@ def _accept_otp(member: Membership, credentials: Credentials, settings: Settings
 
 def open_session(
     db: Session,
-    credentials: Credentials,
+    credentials: Credentials | TenantCredentials,
     settings: Settings,
     previous: str | None,
 ) -> tuple[str, Identity] | None:
-    row = db.execute(
+    query = (
         select(Tenant, User, Membership)
         .join(Membership, Membership.tenant_id == Tenant.id)
         .join(User, User.id == Membership.user_id)
-        .where(Tenant.slug == credentials.tenant_slug, User.email == credentials.email)
-    ).one_or_none()
+        .where(User.active.is_(True), Membership.active.is_(True))
+    )
+    account = credentials.account if isinstance(credentials, Credentials) else credentials.email
+    query = query.where(User.email == account)
+    if isinstance(credentials, TenantCredentials):
+        query = query.where(Tenant.slug == credentials.tenant_slug)
+    rows = db.execute(query.limit(2)).all()
+    row = rows[0] if len(rows) == 1 and rows[0][1].email == account else None
     if not _matches(
         credentials.password.get_secret_value(), row[1].password_hash if row else _dummy_hash
     ):
@@ -118,10 +130,12 @@ def open_session(
     if row is None:
         return None
     tenant, user, member = row
-    if not user.active or not member.active:
+    if tenant.slug == STUDIO_SLUG and member.role not in STUDIO_ROLES.values():
         return None
     # Serialize use of a one-time code and recheck authorization against current state.
     if member.totp_secret_encrypted is not None:
+        if not isinstance(credentials, TenantCredentials):
+            return None
         db.refresh(member, with_for_update=True)
         if not member.active or not _accept_otp(member, credentials, settings):
             return None

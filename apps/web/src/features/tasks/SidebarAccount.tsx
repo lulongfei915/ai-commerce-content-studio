@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Dropdown, Modal } from 'antd';
 import { LogoutOutlined, QuestionCircleOutlined } from '@ant-design/icons';
-import { roleLabel, type Session } from '../auth/session';
+import { isSharedStudio, roleLabel, studioRoleLabel, type Session } from '../auth/session';
 
 export function SidebarAccount({
   session, busy, onLogout,
@@ -13,7 +13,9 @@ export function SidebarAccount({
   const [guideOpen, setGuideOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const name = session.email.split('@')[0];
-  const role = roleLabel[session.role];
+  const role = isSharedStudio(session) && (session.role === 'admin' || session.role === 'designer')
+    ? studioRoleLabel[session.role]
+    : roleLabel[session.role];
 
   return (
     <footer className="work-account">
@@ -32,7 +34,7 @@ export function SidebarAccount({
           items: [
             { type: 'group', key: 'identity', label: (
               <div className="work-account-info">
-                <strong>{session.tenant.name}</strong>
+                {!isSharedStudio(session) && <strong>{session.tenant.name}</strong>}
                 <span>{session.email}</span>
                 <span>原件下载{session.permissions.includes('download') ? '已授权' : '未授权'}</span>
               </div>
@@ -52,7 +54,9 @@ export function SidebarAccount({
       <Modal open={guideOpen} title="使用指南" footer={null} onCancel={() => setGuideOpen(false)}>
         <p><strong>准备商品</strong> 在「商品资料」中核对 SKU 和商品实拍。</p>
         <p><strong>开始创作</strong> 在「全部任务」中选择任务，按需要使用快捷生成、画布或批量制作。</p>
-        <p><strong>审核与交付</strong> 在「审核中心」处理待审素材，在「资产与交付」查看可用成果。</p>
+        {session.permissions.includes('review') && (
+          <p><strong>审核与交付</strong> 在「审核中心」处理待审素材，在「资产与交付」查看可用成果。</p>
+        )}
       </Modal>
     </footer>
   );

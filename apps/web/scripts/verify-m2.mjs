@@ -6,6 +6,7 @@ import { URL } from 'node:url';
 
 const origin = process.env.STUDIO_M2_URL ?? 'http://127.0.0.1:5179';
 const password = process.env.STUDIO_M2_PASSWORD;
+if (!password) throw new Error('Set STUDIO_M2_PASSWORD for the test workspace.');
 const output = resolve(import.meta.dirname, '../../../output/playwright/module-m2');
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
@@ -14,18 +15,8 @@ try {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(origin);
-  const companyField = page.getByLabel('公司标识');
-  const emailField = page.getByLabel('邮箱', { exact: true });
-  const passwordField = page.getByLabel('密码', { exact: true });
-  if (password) {
-    await companyField.fill('m2-test');
-    await emailField.fill('admin@m2.example.test');
-    await passwordField.fill(password);
-  } else {
-    await expect(companyField).toHaveValue('m2-test');
-    await expect(emailField).toHaveValue('admin@m2.example.test');
-    await expect(passwordField).not.toHaveValue('');
-  }
+  await page.getByLabel('账号', { exact: true }).fill('admin@m2.example.test');
+  await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   const nav = async (label) => {
     const open = page.getByRole('button', { name: '打开工作区导航' });

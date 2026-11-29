@@ -1,7 +1,14 @@
 import { apiFetch, apiPrefix } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
+import { isSharedStudio, type Session } from '../auth/session';
 
 export type TaskResult = components['schemas']['TaskResult'];
+
+export function canReviewResult(asset: TaskResult, session: Session) {
+  return asset.status === 'pending_review'
+    && session.permissions.includes('review')
+    && (!isSharedStudio(session) || asset.created_by !== session.user_id);
+}
 
 const path = (task: string) => `/tasks/${encodeURIComponent(task)}/results`;
 

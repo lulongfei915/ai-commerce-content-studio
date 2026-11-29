@@ -2,10 +2,10 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ClockCircleOutlined, PictureOutlined } from '@ant-design/icons';
 
 import { Modal } from '../../shared/ui/Modal';
-import type { Session } from '../auth/session';
+import { canPreviewVideo, type Session } from '../auth/session';
 import { statusLabel } from '../canvas/status';
 import { photoPreviewUrl } from '../products/preview';
-import { resultPreview, type TaskResult } from '../creation/results';
+import { canReviewResult, resultPreview, type TaskResult } from '../creation/results';
 import { purposeLabel, type Task } from './api';
 import { VersionActions } from './VersionActions';
 import './review-dialog.css';
@@ -31,14 +31,14 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
     ? purposeLabel[asset.purpose] : '制作素材';
   const preview = asset.previewable && asset.file_version
     ? resultPreview(asset.task_id, asset.version_id, asset.file_version, asset.version) : undefined;
-  const canReview = asset.status === 'pending_review' && session.permissions.includes('review');
+  const canReview = canReviewResult(asset, session);
 
   return (
     <Modal title="素材详情" onClose={onClose} className="asset-detail-drawer" dismissOnBackdrop>
       <div className="asset-detail-body">
         <div className="asset-detail-preview">
           {preview && asset.media === 'image' ? <img src={`${preview}&detailed=true`} alt={asset.label} />
-            : preview && session.permissions.includes('download') ? <video controls preload="metadata" src={preview} />
+            : preview && canPreviewVideo(session) ? <video controls preload="metadata" src={preview} />
               : <span><PictureOutlined /> 暂无预览</span>}
         </div>
         <div className="asset-detail-heading">

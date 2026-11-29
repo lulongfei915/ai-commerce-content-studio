@@ -130,8 +130,10 @@ export function loadSnapshot(draft: Draft) {
 }
 
 const messages: Record<string, string> = {
-  last_admin: '公司须保留一名有效管理员。',
-  invalid_successor: '请选择本公司有效的管理员或设计师接手。',
+  last_admin: '至少保留一名有效的运营主管。',
+  invalid_successor: '请选择一名有效且有制作权限的账号接手。',
+  invalid_role: '请选择运营主管或普通运营。',
+  self_review_unavailable: '仅可审核其他人制作的素材。',
   invalid_delivery_requirement: '请核对商品、模块名称和规格。',
   position_unavailable: '该交付位置已变化，请刷新后重新选择。',
   position_already_reserved: '此位置已采用版本或存在制作预留。',

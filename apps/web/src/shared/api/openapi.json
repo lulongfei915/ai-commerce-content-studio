@@ -41,7 +41,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Credentials"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Credentials"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TenantCredentials"
+                  }
+                ],
+                "title": "Credentials"
               }
             }
           },
@@ -6152,19 +6160,12 @@
       },
       "Credentials": {
         "properties": {
-          "tenant_slug": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$|^[a-z0-9]$",
-            "title": "Tenant Slug"
-          },
-          "email": {
+          "account": {
             "type": "string",
             "maxLength": 254,
-            "minLength": 3,
-            "pattern": "^[^\\s@]+@[^\\s@]+$",
-            "title": "Email"
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Account"
           },
           "password": {
             "type": "string",
@@ -6173,28 +6174,12 @@
             "format": "password",
             "title": "Password",
             "writeOnly": true
-          },
-          "otp": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 6,
-                "minLength": 6,
-                "format": "password",
-                "writeOnly": true
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Otp"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "tenant_slug",
-          "email",
+          "account",
           "password"
         ],
         "title": "Credentials"
@@ -8506,6 +8491,17 @@
             "type": "string",
             "title": "Execution Id"
           },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
           "product_id": {
             "type": "string",
             "title": "Product Id"
@@ -8886,6 +8882,55 @@
           "content"
         ],
         "title": "TemplateView"
+      },
+      "TenantCredentials": {
+        "properties": {
+          "tenant_slug": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$|^[a-z0-9]$",
+            "title": "Tenant Slug"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "minLength": 3,
+            "pattern": "^[^\\s@]+@[^\\s@]+$",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "otp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 6,
+                "minLength": 6,
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Otp"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tenant_slug",
+          "email",
+          "password"
+        ],
+        "title": "TenantCredentials"
       },
       "TenantInfo": {
         "properties": {

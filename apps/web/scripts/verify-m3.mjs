@@ -15,8 +15,7 @@ try {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(origin);
-  await page.getByLabel('公司标识').fill('m3-test');
-  await page.getByLabel('邮箱', { exact: true }).fill('admin@m3.example.test');
+  await page.getByLabel('账号', { exact: true }).fill('admin@m3.example.test');
   await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.locator('.workspace')).toBeVisible();

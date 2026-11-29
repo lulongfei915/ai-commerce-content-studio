@@ -11,6 +11,7 @@ from app.adapters.ark_video import ArkVideoClient
 from app.main import app
 from app.modules.assets.routes import get_storage
 from app.modules.execution import runner
+from app.modules.identity.models import Tenant
 from app.shared.config import Settings, get_settings
 
 from ..module05.test_canvas import API, create_draft, setup_task
@@ -18,10 +19,14 @@ from ..module05.test_canvas import API, create_draft, setup_task
 
 @pytest.mark.parametrize("entry", ["quick", "canvas"])
 @pytest.mark.parametrize("unlimited", [False, True])
+@pytest.mark.parametrize("studio", [False, True])
 def test_video_submission_polls_existing_task_and_archives_result(
-    client, db, monkeypatch, entry, unlimited,
+    client, db, monkeypatch, entry, unlimited, studio,
 ):
     headers, _, product, task = setup_task(client, db)
+    if studio:
+        db.get(Tenant, "alpha").slug = "studio"
+        db.commit()
     draft = create_draft(
         client, headers, task, product, entry=entry, purpose="video", prompt="散步",
     )
@@ -89,7 +94,8 @@ def test_video_submission_polls_existing_task_and_archives_result(
 
     store = Store()
     app.dependency_overrides[get_storage] = lambda: store
-    for status in ("generating", "generating", "saving", "pending_review"):
+    final_status = "approved" if studio else "pending_review"
+    for status in ("generating", "generating", "saving", final_status):
         runner.process(db, output, store, settings)
         actual = client.get(f"{API}/executions/{job['id']}").json()["outputs"][0]
         assert actual["status"] == status
