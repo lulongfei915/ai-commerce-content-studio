@@ -18,6 +18,7 @@
 | 按模块实施、验收和推送 | [开发实施待办清单](docs/plans/2026-11-21-studio-implementation.md) |
 | 体验当前原型 | [原型入口](prototype/index.html) · [使用说明](prototype/README.md) |
 | 查看原型验证边界 | [原型说明](prototype/README.md) |
+| 在本地启动工作台 | [本地启动说明](docs/启动说明.md) |
 | 按工程命令开发和验收 | [开发指南](docs/开发指南.md) |
 
 ## 查看原型
