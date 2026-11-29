@@ -175,12 +175,6 @@
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
 }
-.canvas-prompt-editor[data-placeholder]:not([data-placeholder=''])::before {
-  content: attr(data-placeholder);
-  position: absolute;
-  color: #a0a0a0;
-  pointer-events: none;
-}
 .workspace .composer-spec-trigger {
   gap: 9px;
   padding-left: 0;

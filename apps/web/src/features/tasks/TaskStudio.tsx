@@ -304,7 +304,6 @@ export function TaskStudio({
               loading={loading || Boolean(error)}
               onCreate={create}
               onSaved={save}
-              onProductSaved={onProductSaved}
               onEdit={edit}
               onBusy={setEditing}
               execution={imageExecution}

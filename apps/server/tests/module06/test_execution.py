@@ -1,3 +1,5 @@
+from io import BytesIO
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -9,7 +11,8 @@ from app.modules.execution.models import Execution
 from app.shared.config import get_settings
 
 from ..module03.test_production_setup import API, create_product
-from ..module05.test_canvas import create_draft, setup_task
+from ..module03.test_production_setup import photo as seed_photo
+from ..module05.test_canvas import add_product_photo_reference, create_draft, setup_task
 
 
 @pytest.mark.parametrize("entry", ["quick", "canvas"])
@@ -106,6 +109,75 @@ def test_image_sends_only_explicitly_selected_product_photos(client, db, monkeyp
     ref = added.json()["references"][0]["id"]
     removed = client.delete(f"{path}/references/{ref}?expected_version=2", headers=headers)
     assert removed.status_code == 200, removed.text
+    assert client.get(path + "/readiness").json() == {"issues": []}
+
+
+def test_quick_image_resolves_mentions_in_provider_image_order(client, db, monkeypatch):
+    headers, _, product, task = setup_task(client, db)
+    seed_photo(db, "quick-style", "alpha", "alice")
+    draft = create_draft(client, headers, task, product, entry="quick")
+    path = f"{API}/creations/{draft['id']}"
+    added = client.post(
+        path + "/references",
+        headers=headers,
+        json={"expected_version": 1, "kind": "upload", "source_id": "quick-style"},
+    )
+    assert added.status_code == 200, added.text
+    draft = add_product_photo_reference(client, headers, added.json(), product["photos"][0])
+    style, product_ref = draft["references"]
+    text = f"用[[ref:{style['id']}]]的背景展示[[ref:{product_ref['id']}]]"
+    saved = client.patch(
+        path, headers=headers, json={"expected_version": draft["version"], "prompt": text}
+    )
+    assert saved.status_code == 200, saved.text
+    settings = get_settings()
+    monkeypatch.setattr(settings, "image_budget_cents", 2)
+    monkeypatch.setattr(settings, "image_ceiling_cents", 1)
+    submitted = client.post(
+        path + "/executions",
+        headers=headers,
+        json={"expected_version": saved.json()["version"], "idempotency_key": "mentions"},
+    )
+    assert submitted.status_code == 202, submitted.text
+    requests = []
+
+    def generate(_, request):
+        requests.append(request.to_payload())
+        return ImageGenerationResponse.model_validate({"data": [{"url": "https://example.test/image.png"}]})
+
+    class Storage:
+        def read(self, key, _):
+            return BytesIO(key.encode())
+
+    monkeypatch.setattr(ArkImageClient, "generate", generate)
+    runner.process(db, submitted.json()["outputs"][0]["id"], Storage(), settings)
+    assert len(requests) == 1
+    assert requests[0]["image"] == [
+        runner.data_url("image/png", b"sample-blue-canvas"),
+        runner.data_url("image/png", b"sample-quick-style"),
+    ]
+    assert requests[0]["prompt"] == "用图2的背景展示图1"
+    assert client.get(path).json()["prompt"] == text
+
+
+def test_quick_removing_an_image_removes_its_saved_mentions(client, db):
+    headers, _, product, task = setup_task(client, db)
+    draft = create_draft(client, headers, task, product, entry="quick")
+    draft = add_product_photo_reference(client, headers, draft, product["photos"][0])
+    ref = draft["references"][0]["id"]
+    path = f"{API}/creations/{draft['id']}"
+    saved = client.patch(
+        path,
+        headers=headers,
+        json={"expected_version": draft["version"], "prompt": f"展示[[ref:{ref}]]"},
+    )
+    assert saved.status_code == 200, saved.text
+    removed = client.delete(
+        f"{path}/references/{ref}", headers=headers,
+        params={"expected_version": saved.json()["version"]},
+    )
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["prompt"] == "展示"
     assert client.get(path + "/readiness").json() == {"issues": []}
 
 

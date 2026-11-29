@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import type { Session } from '../src/features/auth/session';
@@ -37,6 +37,12 @@ function fixture(id: string, name: string, productName: string) {
     file_id: null, file_version: null, previewable: false, referenceable: false,
   };
   return { task, draft, result };
+}
+
+async function editPrompt(prompt: HTMLElement, value: string) {
+  await act(async () => {
+    prompt.firstElementChild!.textContent = value;
+  });
 }
 
 afterEach(() => {
@@ -90,9 +96,12 @@ test('switching tasks from the workbench keeps the entry and loads only the targ
   expect(within(blueRow).getByText('待审核 1')).toBeVisible();
   fireEvent.click(within(blueRow).getByRole('button', { name: `用快捷生成继续：${blue.task.name}` }));
   expect(await screen.findByText(blue.result.label)).toBeVisible();
-  const prompt = await screen.findByRole('textbox', { name: '提示词' });
-  await waitFor(() => expect(prompt).toHaveValue(blue.draft.prompt));
-  fireEvent.change(prompt, { target: { value: '尚未保存的蓝鞋提示词' } });
+  const prompt = await waitFor(() => {
+    const field = screen.getByRole('textbox', { name: '提示词' });
+    expect(field).toHaveTextContent(blue.draft.prompt);
+    return field;
+  });
+  await editPrompt(prompt, '尚未保存的蓝鞋提示词');
 
   const chooseRed = async () => {
     fireEvent.click(await menuTrigger(blue.task.name));
@@ -100,7 +109,7 @@ test('switching tasks from the workbench keeps the entry and loads only the targ
   };
   await chooseRed();
   expect(confirm).toHaveBeenCalledOnce();
-  expect(prompt).toHaveValue('尚未保存的蓝鞋提示词');
+  expect(prompt).toHaveTextContent('尚未保存的蓝鞋提示词');
   expect(screen.getByText(blue.result.label)).toBeVisible();
 
   confirm.mockReturnValue(true);
@@ -110,7 +119,7 @@ test('switching tasks from the workbench keeps the entry and loads only the targ
   expect(screen.getByRole('combobox', { name: '创作商品与用途' })).toHaveDisplayValue(
     '红色帆布鞋 · 主图',
   );
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '提示词' })).toHaveValue(red.draft.prompt));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '提示词' })).toHaveTextContent(red.draft.prompt));
   expect(screen.getByRole('button', { name: '快捷生成' })).toHaveAttribute('aria-current', 'page');
   fireEvent.click(screen.getByRole('button', { name: '查看红色帆布鞋实拍与资料' }));
   const product = screen.getByRole('dialog', { name: '商品资料' });
@@ -136,9 +145,12 @@ test('task actions open the specific form and save a rename without leaving the 
   const confirm = vi.spyOn(window, 'confirm');
   render(<Workspace session={session} busy={false} error={null} onLogout={vi.fn()} />);
 
-  const prompt = await screen.findByRole('textbox', { name: '提示词' });
-  await waitFor(() => expect(prompt).toHaveValue(draft.prompt));
-  fireEvent.change(prompt, { target: { value: '未保存的提示词' } });
+  const prompt = await waitFor(() => {
+    const field = screen.getByRole('textbox', { name: '提示词' });
+    expect(field).toHaveTextContent(draft.prompt);
+    return field;
+  });
+  await editPrompt(prompt, '未保存的提示词');
 
   const more = screen.getByRole('button', { name: '更多任务操作' });
   expect(screen.queryByRole('button', { name: '任务设置' })).not.toBeInTheDocument();
@@ -160,7 +172,7 @@ test('task actions open the specific form and save a rename without leaving the 
   const add = screen.getByRole('dialog', { name: '添加商品到本次制作' });
   expect(screen.getAllByRole('dialog')).toEqual([add]);
   fireEvent.click(within(add).getByRole('button', { name: '取消' }));
-  expect(prompt).toHaveValue('未保存的提示词');
+  expect(prompt).toHaveTextContent('未保存的提示词');
   expect(confirm).not.toHaveBeenCalled();
   expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([]);
 });
@@ -213,5 +225,5 @@ test('canvas can return directly to all tasks and change the creation method wit
   fireEvent.click(screen.getByRole('button', { name: '切换制作方式，当前：画布' }));
   fireEvent.click(await screen.findByRole('menuitem', { name: '快捷生成' }));
   expect(screen.getByRole('heading', { name: blue.task.name })).toBeVisible();
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '提示词' })).toHaveValue(blue.draft.prompt));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '提示词' })).toHaveTextContent(blue.draft.prompt));
 });

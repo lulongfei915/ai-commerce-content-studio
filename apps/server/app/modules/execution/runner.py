@@ -16,6 +16,7 @@ from app.adapters.vision import data_url
 from app.modules.assets.models import PrivateFile
 from app.modules.creation.capabilities import ImageParameters, validate_parameters
 from app.modules.creation.models import CreationOutput
+from app.modules.creation.service import REFERENCE_TAG
 from app.modules.identity.models import Tenant
 from app.shared.config import Settings
 from app.shared.entitlements import PaidCallBlocked, check_provider_send, paid_call_block
@@ -38,11 +39,15 @@ def download(url: str, limit: int) -> bytes:
     return bytes(body)
 
 
-def frozen_media(db: Session, tenant: str, snap: dict[str, Any]) -> list[tuple[str, str]]:
+def frozen_file_versions(snap: dict[str, Any]) -> dict[str, int]:
     files = {p["file_id"]: p["version"] for p in snap["product_photos"]}
     files.update({r["file_id"]: r["file_version"] for r in snap["references"]})
+    return files
+
+
+def frozen_media(db: Session, tenant: str, snap: dict[str, Any]) -> list[tuple[str, str]]:
     sources = []
-    for identifier, version in files.items():
+    for identifier, version in frozen_file_versions(snap).items():
         file = db.get(PrivateFile, identifier)
         if (
             not file
@@ -207,6 +212,13 @@ def process(db: Session, identifier: str, storage: ObjectStorage, settings: Sett
             output.status, step.fee_state = "saving", "unverified"
         elif phase == "queued":
             prompt = snap["draft"]["prompt"]
+            if REFERENCE_TAG.search(prompt):
+                numbers = {
+                    file_id: number
+                    for number, file_id in enumerate(frozen_file_versions(snap), 1)
+                }
+                labels = {ref["id"]: f"图{numbers[ref['file_id']]}" for ref in snap["references"]}
+                prompt = REFERENCE_TAG.sub(lambda match: labels[match[1]], prompt)
             if snap["facts"]:
                 prompt += "\n已确认商品事实：" + json.dumps(snap["facts"], ensure_ascii=False)
             if snap.get("feedback"):

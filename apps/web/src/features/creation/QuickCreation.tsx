@@ -4,7 +4,6 @@ import {
   ExclamationCircleOutlined,
   FileTextOutlined,
   PictureOutlined,
-  PlusOutlined,
   ProfileOutlined,
   ThunderboltOutlined,
   VideoCameraOutlined,
@@ -12,10 +11,12 @@ import {
 import { apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
 import { Modal } from '../../shared/ui/Modal';
-import { updateFacts, uploadPhoto, type Category, type Product } from '../products/api';
+import { CaseBrowser } from '../cases/CaseBrowser';
+import type { Category, Product } from '../products/api';
 import { TemplatePicker } from '../templates/TemplatePicker';
 import type { Template } from '../templates/api';
-import { QuickMaterials, SelectedQuickMaterials } from './QuickMaterials';
+import { CanvasPromptField } from './CanvasPromptField';
+import { QuickMaterialMenu, QuickPhotoPicker, SelectedQuickMaterials } from './QuickMaterials';
 import { QuickParameters } from './QuickParameters';
 import { StoryboardDialog } from './StoryboardControl';
 import {
@@ -23,12 +24,15 @@ import {
   addProductPhotoReference,
   defaults,
   draftWrite,
+  referencePreview,
   removeReference,
   saveDraftInputs,
   uploadReference,
   type Draft,
   type DraftEdits,
+  type Reference,
 } from './api';
+import { referenceTag } from './canvasPromptReferences';
 import type { ImageExecution } from './useImageExecution';
 
 type Props = {
@@ -48,7 +52,6 @@ type Props = {
     primary: boolean,
   ) => Promise<Draft | undefined>;
   onSaved: (draft: Draft) => void;
-  onProductSaved: (product: Product) => void;
   onEdit: (id: string, edits: DraftEdits | undefined) => void;
   onBusy: (busy: boolean) => void;
   execution: ImageExecution;
@@ -68,17 +71,17 @@ export function QuickCreation({
   loading,
   onCreate,
   onSaved,
-  onProductSaved,
   onEdit,
   onBusy,
   execution,
   onSubmitting,
 }: Props) {
-  const [panel, setPanel] = useState<'storyboard' | 'product' | 'reference' | 'optimize' | 'template'>();
+  const [panel, setPanel] = useState<'storyboard' | 'photos' | 'inspiration' | 'optimize' | 'template'>();
   const [feedback, setFeedback] = useState<{ id: string; message: string; error?: boolean }>();
   const [suggestion, setSuggestion] = useState<components['schemas']['AssistanceView']>();
   const isVideo = purpose === 'video';
   const working = useRef(false);
+  const localFile = useRef<HTMLInputElement>(null);
   const preferred = selected?.parameters ?? defaults;
   const base: DraftEdits = edits ?? {
     prompt: selected?.prompt ?? '',
@@ -105,6 +108,10 @@ export function QuickCreation({
         '近距离拍摄商品结构，用柔和侧光表现层次。',
       ];
   const references = selected?.references ?? [];
+  const orderedReferences = isVideo ? references : [
+    ...references.filter((ref) => ref.usage === 'product'),
+    ...references.filter((ref) => ref.usage !== 'product'),
+  ];
   const hasPhotos = references.some((ref) => ref.usage === 'product');
   const prompts = phrases.map(
     (phrase) => `以${product.name}${hasPhotos ? '实拍' : ''}为主体，${phrase}`,
@@ -212,68 +219,94 @@ export function QuickCreation({
     });
   }
 
-  function uploadMaterial(file: File, asProductPhoto: boolean) {
-    const videoFile = isVideo && !asProductPhoto && file.type === 'video/mp4';
+  function addPhotos(photos: Product['photos']) {
+    void withDraft(async (draft) => {
+      let updated = draft;
+      for (const photo of photos) {
+        if (updated.references.some((ref) => ref.file_id === photo.file_id)) continue;
+        updated = await addProductPhotoReference(updated, token, photo);
+        onSaved(updated);
+      }
+      setPanel(undefined);
+    });
+  }
+
+  function referenceLabel(ref: Reference) {
+    const index = orderedReferences.filter((item) => item.media === ref.media)
+      .findIndex((item) => item.id === ref.id);
+    return `${ref.media === 'video' ? '视频' : '图片'} ${index + 1}`;
+  }
+
+  function removeMaterial(ref: Reference) {
+    void withDraft(async (draft) => {
+      const updated = await removeReference(draft, token, ref.id);
+      onSaved(updated);
+      if (edits) {
+        onEdit(draft.id, { ...edits, prompt: edits.prompt.replaceAll(referenceTag(ref.id), '') });
+      }
+    });
+  }
+
+  function openLocalUpload() {
+    setPanel(undefined);
+    setFeedback(undefined);
+    localFile.current?.click();
+  }
+
+  function uploadMaterial(file: File) {
+    const videoFile = isVideo && file.type === 'video/mp4';
     if (file.size > (videoFile ? 100 : 10) * 1024 * 1024) {
       setFeedback({ id: editorId, message: videoFile ? '视频不能超过 100 MB。' : '图片不能超过 10 MB。', error: true });
       return;
     }
-    addMaterial(async (draft) => {
-      if (!asProductPhoto) return uploadReference(draft, token, file);
-      const id = await uploadPhoto(file, token);
-      const updated = await updateFacts(
-        product.id,
-        {
-          expected_version: product.version,
-          photo_ids: [...product.photos.map((photo) => photo.file_id), id],
-        },
-        token,
-      );
-      onProductSaved(updated);
-      const photo = updated.photos.find((item) => item.file_id === id);
-      if (!photo) throw new Error('找不到刚上传的商品实拍。');
-      try {
-        return await addProductPhotoReference(draft, token, photo);
-      } catch (cause) {
-        throw new Error(
-          `实拍已保存到商品资料。加入本次生成失败，可重新选择该实拍。${actionError(cause)}`,
-        );
-      }
-    });
+    addMaterial((draft) => uploadReference(draft, token, file));
   }
   return (
     <section className="studio-quick" aria-label="快捷创作">
       <div className="studio-composer">
         <div className="studio-editor-row">
-          <button
-            type="button"
-            className="studio-reference"
-            aria-label="参考素材"
-            title="参考素材"
+          <QuickMaterialMenu
             disabled={disabled}
-            onClick={() => setPanel(isVideo ? 'reference' : 'product')}
-          >
-            <PlusOutlined aria-hidden="true" />
-          </button>
+            onPhotos={() => {
+              setFeedback(undefined);
+              setPanel('photos');
+            }}
+            onUpload={openLocalUpload}
+          />
+          <input
+            ref={localFile}
+            type="file"
+            hidden
+            aria-label="本地上传文件"
+            accept={`image/jpeg,image/png,image/webp${isVideo ? ',video/mp4' : ''}`}
+            disabled={disabled}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file) uploadMaterial(file);
+            }}
+          />
           <div className="studio-input">
-            <textarea
-              aria-label="提示词"
-              maxLength={6000}
-              rows={2}
-              disabled={disabled}
-              value={value.prompt}
-              placeholder={isVideo ? '描述你想生成的视频画面' : '描述你想生成的画面'}
-              onChange={(e) => change({ ...value, prompt: e.target.value })}
-            />
             {selected && (
               <SelectedQuickMaterials
                 draft={selected}
+                references={orderedReferences}
+                label={referenceLabel}
                 disabled={disabled}
-                remove={(ref) =>
-                  void withDraft(async (draft) => onSaved(await removeReference(draft, token, ref.id)))
-                }
+                remove={removeMaterial}
               />
             )}
+            <CanvasPromptField
+              key={editorId}
+              variant="quick"
+              prompt={value.prompt}
+              video={isVideo}
+              busy={disabled}
+              references={orderedReferences}
+              referenceLabel={referenceLabel}
+              preview={selected ? (ref) => referencePreview(selected, ref) : undefined}
+              onChange={(prompt) => change({ ...value, prompt })}
+            />
           </div>
         </div>
         <div className="studio-toolbar">
@@ -320,7 +353,7 @@ export function QuickCreation({
             {execution.inProgress ? '制作中' : isVideo ? '生成视频' : '生成图片'}
           </button>
         </div>
-        {editorFeedback && panel !== 'optimize' && panel !== 'template' && (
+        {editorFeedback && !panel && (
           <div
             className="studio-generation-feedback"
             data-error={editorFeedback.error || undefined}
@@ -342,32 +375,35 @@ export function QuickCreation({
             / &nbsp;{label}
           </button>
         ))}
-        <button disabled={disabled} onClick={() => setPanel('reference')}>
+        <button disabled={disabled} onClick={() => {
+          setFeedback(undefined);
+          setPanel('inspiration');
+        }}>
           更多灵感 ›
         </button>
       </div>
-      {(panel === 'product' || panel === 'reference') && (
-        <QuickMaterials
+      {panel === 'photos' && (
+        <QuickPhotoPicker
+          key={product.id}
           product={product}
-          purpose={purpose}
-          categories={categories}
           references={references}
-          startWith={panel}
           busy={disabled}
-          error={feedback?.error ? feedback.message : undefined}
-          onClose={() => {
-            setPanel(undefined);
-            setFeedback(undefined);
-          }}
-          onPhoto={(photo) => addMaterial((draft) => addProductPhotoReference(draft, token, photo))}
-          onUploadPhoto={(file) => uploadMaterial(file, true)}
-          onUpload={(file) => uploadMaterial(file, false)}
-          onCase={(id) =>
-            addMaterial((draft) =>
-              draftWrite(draft, token, '/references', { kind: 'case', source_id: id }),
-            )
-          }
+          error={editorFeedback?.message}
+          onClose={closePromptTool}
+          onAdd={addPhotos}
+          onUpload={openLocalUpload}
         />
+      )}
+      {panel === 'inspiration' && (
+        <Modal title="更多灵感" busy={disabled} onClose={closePromptTool}>
+          {editorFeedback?.error && <p role="alert" className="work-error">{editorFeedback.message}</p>}
+          <CaseBrowser categories={categories} category={product.category} purpose={purpose}
+            imageOnly={!isVideo} allowVideo={isVideo} disabled={disabled}
+            onPick={(item) => addMaterial((draft) =>
+              draftWrite(draft, token, '/references', { kind: 'case', source_id: item.id }),
+            )}
+          />
+        </Modal>
       )}
       {panel === 'template' && (
         <TemplatePicker

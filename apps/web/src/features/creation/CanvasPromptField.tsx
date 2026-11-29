@@ -20,11 +20,12 @@ type Choice = Material & { reference?: Reference; attach?: CanvasMentionMaterial
 type Mention = { start: number; end: number; query: string };
 
 function mentionAt(view: EditorView): Mention | undefined {
-  if (!view.state.selection.empty) return;
-  const end = view.state.selection.from;
-  const before = view.state.doc.textBetween(1, end, '', '\n');
+  const { empty, $from } = view.state.selection;
+  const before = $from.nodeBefore?.text;
+  if (!empty || !before) return;
+  const end = $from.pos;
   const match = /[@＠]([^\s@＠[\]，。！？、；：,!?;:]*)$/.exec(before);
-  if (match) return { start: 1 + match.index, end, query: match[1] };
+  if (match) return { start: end - match[0].length, end, query: match[1] };
 }
 
 type PromptFieldProps = {
@@ -53,14 +54,17 @@ export function DraftPromptField({ text, prompt, busy, onChange }: PromptFieldPr
 }
 
 export function CanvasPromptField({
-  control, prompt, video, busy, references, materials, preview, onChange, onAttach,
+  control, prompt, video, busy, references, materials = [], preview, onChange, onAttach,
+  variant = 'canvas', referenceLabel,
 }: PromptFieldProps & {
-  control: RefObject<CanvasPromptHandle>;
+  control?: RefObject<CanvasPromptHandle>;
   video: boolean;
   references: Reference[];
-  materials: CanvasMentionMaterial[];
+  materials?: CanvasMentionMaterial[];
   preview?: (ref: Reference) => string | undefined;
-  onAttach: (attach: CanvasMentionMaterial['attach']) => ReturnType<CanvasMentionMaterial['attach']>;
+  onAttach?: (attach: CanvasMentionMaterial['attach']) => ReturnType<CanvasMentionMaterial['attach']>;
+  variant?: 'canvas' | 'quick';
+  referenceLabel?: (ref: Reference) => string;
 }) {
   const id = useId();
   const popup = useRef<HTMLDivElement>(null);
@@ -72,9 +76,14 @@ export function CanvasPromptField({
   const [error, setError] = useState('');
   const query = mention?.query.toLocaleLowerCase() ?? '';
   const matches = (label: string) => label.toLocaleLowerCase().includes(query);
-  const linked: Choice[] = mention ? references.filter((ref) => matches(ref.label)).map((ref) => ({
-    id: ref.id, media: ref.media, label: ref.label, preview: preview?.(ref), reference: ref,
-  })) : [];
+  const quick = variant === 'quick';
+  const linked: Choice[] = mention ? references
+    .filter((ref) => !quick || ref.media === 'image')
+    .map((ref) => ({
+      id: ref.id, media: ref.media, label: referenceLabel?.(ref) ?? ref.label,
+      preview: preview?.(ref), reference: ref,
+    }))
+    .filter(({ label }) => matches(label)) : [];
   const available: Choice[] = mention ? materials.filter((material) => matches(material.label)) : [];
   const choices = [...linked, ...available];
   const active = Math.min(index, choices.length - 1);
@@ -85,6 +94,7 @@ export function CanvasPromptField({
     readOnly: busy || pending,
     references,
     preview,
+    referenceLabel,
     attributes: {
       class: 'canvas-prompt-editor',
       role: 'textbox',
@@ -143,7 +153,8 @@ export function CanvasPromptField({
       const bottom = top + (viewport?.height ?? window.innerHeight);
       const above = bounds.top - top - 14;
       const below = bottom - bounds.bottom - 14;
-      const flip = above >= Math.min(menu.scrollHeight, 220) || above > below;
+      const preferredHeight = Math.min(menu.scrollHeight, 220);
+      const flip = (!quick || below < preferredHeight) && (above >= preferredHeight || above > below);
       menu.style.maxHeight = `${Math.max(0, Math.min(220, flip ? above : below))}px`;
       menu.style.top = `${flip ? bounds.top - menu.offsetHeight - 6 : bounds.bottom + 6}px`;
       menu.style.left = `${Math.max(8, Math.min(bounds.left, document.documentElement.clientWidth - menu.offsetWidth - 8))}px`;
@@ -159,7 +170,7 @@ export function CanvasPromptField({
       window.visualViewport?.removeEventListener('resize', place);
       window.visualViewport?.removeEventListener('scroll', place);
     };
-  }, [choices.length, editor.view, error, open]);
+  }, [choices.length, editor.view, error, open, quick]);
 
   useLayoutEffect(() => {
     const menu = popup.current;
@@ -190,7 +201,7 @@ export function CanvasPromptField({
     setPending(true);
     setError('');
     try {
-      const attached = choice.attach && await onAttach(choice.attach);
+      const attached = choice.attach && await onAttach?.(choice.attach);
       const ref = choice.reference ?? attached?.ref;
       if (!ref) return;
       if (!editor.insert(ref, mention)) return;
@@ -232,9 +243,10 @@ export function CanvasPromptField({
     <div className="work-form creative-prompt" data-reference-mention-open={open || undefined}>
       <div ref={mount} />
       {open && (
-        <div className="canvas-mention-popup" ref={popup}>
-          <div id={id} role="listbox" aria-label="画布素材" aria-busy={pending}>
-            {!!linked.length && (
+        <div className="canvas-mention-popup" data-variant={variant} ref={popup}>
+          <div id={id} role="listbox" aria-label={quick ? '已添加图片' : '画布素材'} aria-busy={pending}>
+            {quick && rows(linked, 0)}
+            {!quick && !!linked.length && (
               <div role="group" aria-label="已引用">
                 <div className="canvas-mention-caption" aria-hidden="true">已引用</div>
                 {rows(linked, 0)}
@@ -247,7 +259,7 @@ export function CanvasPromptField({
               </div>
             )}
           </div>
-          {!choices.length && <p role="status">没有匹配的画布素材</p>}
+          {!choices.length && <p role="status">{quick ? '没有匹配的图片' : '没有匹配的画布素材'}</p>}
           {error && <p role="alert">{error}</p>}
         </div>
       )}

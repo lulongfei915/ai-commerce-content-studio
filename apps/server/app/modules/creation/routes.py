@@ -422,6 +422,8 @@ def delete_creation_reference(
     if reference.origin == "template":
         reject("references", "template_reference_read_only")
     product = member_product(db, item.tenant_id, item.task_id, item.product_id)
+    if item.entry in (None, "quick"):
+        item.prompt = item.prompt.replace(f"[[ref:{reference_id}]]", "")
     return save(
         db,
         item,

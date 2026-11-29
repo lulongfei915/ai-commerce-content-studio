@@ -272,7 +272,7 @@ test('quick generation saves edits before submitting and retries with the same r
   expect(screen.getByRole('button', { name: '制作中' })).toBeDisabled();
 });
 
-test('quick image materials show selected product photos and allow removing them', async () => {
+test('quick material sources add SKU photos in one selection and upload only to the draft', async () => {
   const product = {
     id: 'sku-1',
     sku: 'SHOE',
@@ -320,9 +320,22 @@ test('quick image materials show selected product photos and allow removing them
       },
     ],
   };
-  const fetch = vi.fn(async (_url: string, req?: RequestInit) => {
-    if (req?.method === 'POST') return Response.json(selected);
-    if (req?.method === 'DELETE') return Response.json({ ...draft, version: 3 });
+  const both: Draft = {
+    ...selected, version: 3, references: [
+      selected.references[0],
+      { ...selected.references[0], id: 'ref-side', file_id: 'side', source_id: 'side', label: 'side.png' },
+    ],
+  };
+  const removed = { ...both, version: 4, references: both.references.slice(1) };
+  let sideAttempts = 0;
+  const fetch = vi.fn(async (url: string, req?: RequestInit) => {
+    if (req?.method === 'POST' && url.endsWith('/references')) {
+      const { source_id } = JSON.parse(String(req.body));
+      if (source_id === 'front') return Response.json(selected);
+      if (++sideAttempts === 1) return Response.json({ detail: 'reference_not_ready' }, { status: 422 });
+      return Response.json(both);
+    }
+    if (req?.method === 'DELETE') return Response.json(removed);
     return Response.json([]);
   });
   vi.stubGlobal('fetch', fetch);
@@ -338,37 +351,43 @@ test('quick image materials show selected product photos and allow removing them
     onEdit: vi.fn(),
     onBusy: vi.fn(),
     onSaved: vi.fn(),
-    onProductSaved: vi.fn(),
   };
   const page = render(<QuickEditorFixture {...props} selected={draft} />);
   expect(screen.queryByRole('list', { name: '本次生成素材' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '参考素材' }));
-  const dialog = screen.getByRole('dialog', { name: '添加素材' });
-  fireEvent.click(within(dialog).getByRole('button', { name: '参考图' }));
-  expect(within(dialog).getByLabelText('上传参考图')).toBeVisible();
-  fireEvent.click(within(dialog).getByRole('button', { name: '商品实拍' }));
-  fireEvent.click(within(dialog).getByRole('button', { name: '添加实拍 1' }));
-  await vi.waitFor(() => expect(props.onSaved).toHaveBeenCalledWith(selected));
-  const add = fetch.mock.calls.find(([, req]) => req?.method === 'POST');
-  expect(JSON.parse(String(add?.[1]?.body))).toEqual({
-    expected_version: 1,
-    kind: 'upload',
-    usage: 'product',
-    source_id: 'front',
-    file_version: 2,
-  });
+  const menu = await screen.findByRole('menu');
+  expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent))
+    .toEqual(['选择商品实拍', '本地上传']);
+  fireEvent.click(within(menu).getByRole('menuitem', { name: '选择商品实拍' }));
+  const dialog = screen.getByRole('dialog', { name: '选择商品实拍' });
+  fireEvent.click(within(dialog).getByRole('button', { name: '实拍 1' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: '实拍 2' }));
+  expect(within(dialog).getByRole('button', { name: '实拍 1', pressed: true })).toBeVisible();
+  expect(fetch.mock.calls.filter(([, req]) => req?.method === 'POST')).toHaveLength(0);
+  fireEvent.click(within(dialog).getByRole('button', { name: '添加 2 张' }));
+  await within(dialog).findByRole('alert');
   page.rerender(<QuickEditorFixture {...props} selected={selected} />);
+  expect(within(dialog).getByRole('button', { name: '实拍 1 · 已添加' })).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole('button', { name: '添加 1 张' }));
+  await vi.waitFor(() => expect(props.onSaved).toHaveBeenLastCalledWith(both));
+  expect(fetch.mock.calls.filter(([, req]) => req?.method === 'POST').map(([, req]) =>
+    JSON.parse(String(req?.body)))).toEqual([
+    { expected_version: 1, kind: 'upload', usage: 'product', source_id: 'front', file_version: 2 },
+    { expected_version: 2, kind: 'upload', usage: 'product', source_id: 'side', file_version: 1 },
+    { expected_version: 2, kind: 'upload', usage: 'product', source_id: 'side', file_version: 1 },
+  ]);
+  page.rerender(<QuickEditorFixture {...props} selected={both} />);
   const materials = screen.getByRole('list', { name: '本次生成素材' });
-  expect(within(materials).getByText('商品实拍')).toBeVisible();
-  expect(within(materials).getByRole('img', { name: 'front.png' })).toBeVisible();
-  fireEvent.click(within(materials).getByRole('button', { name: '移除 front.png' }));
-  await vi.waitFor(() => expect(props.onSaved).toHaveBeenLastCalledWith({ ...draft, version: 3 }));
+  expect(materials).toHaveTextContent(/^$/);
+  expect(within(materials).getAllByRole('img')).toHaveLength(2);
+  fireEvent.click(within(materials).getByRole('button', { name: '移除图片 1' }));
+  await vi.waitFor(() => expect(props.onSaved).toHaveBeenLastCalledWith(removed));
 
-  const updated = {
-    ...product,
-    version: 2,
-    fact_version: 2,
-    photos: [...product.photos, { file_id: 'new-photo', version: 1 }],
+  const uploaded = {
+    ...removed, version: 5, references: [...removed.references, {
+      ...selected.references[0], id: 'ref-local', usage: 'expression',
+      file_id: 'new-photo', source_id: 'new-photo', label: 'new.png',
+    }],
   };
   fetch.mockImplementation(async (url, req) => {
     if (url.endsWith('/files/uploads')) {
@@ -376,29 +395,27 @@ test('quick image materials show selected product photos and allow removing them
     }
     if (req?.method === 'PUT') return new Response(null, { status: 204 });
     if (url.endsWith('/complete')) return Response.json({ id: 'new-photo' });
-    if (url.endsWith('/facts')) return Response.json(updated);
-    if (url.endsWith('/references')) return Response.json(selected);
+    if (url.endsWith('/references')) return Response.json(uploaded);
     return Response.json([]);
   });
-  page.rerender(<QuickEditorFixture {...props} selected={{ ...draft, version: 3 }} />);
+  page.rerender(<QuickEditorFixture {...props} selected={removed} />);
   fireEvent.click(screen.getByRole('button', { name: '参考素材' }));
-  fireEvent.change(screen.getByLabelText('上传并绑定商品实拍'), {
+  const localUpload = screen.getByLabelText('本地上传文件');
+  const openPicker = vi.spyOn(localUpload, 'click');
+  fireEvent.click(await screen.findByRole('menuitem', { name: '本地上传' }));
+  expect(openPicker).toHaveBeenCalledOnce();
+  fireEvent.change(localUpload, {
     target: { files: [new File(['xyz'], 'new.png', { type: 'image/png' })] },
   });
-  await vi.waitFor(() => expect(props.onProductSaved).toHaveBeenCalledWith(updated));
-  await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  const facts = fetch.mock.calls.find(([url]) => url.endsWith('/facts'));
-  expect(JSON.parse(String(facts?.[1]?.body))).toEqual({
-    expected_version: 1,
-    photo_ids: ['front', 'side', 'new-photo'],
-  });
+  await vi.waitFor(() => expect(props.onSaved).toHaveBeenLastCalledWith(uploaded));
+  expect(fetch.mock.calls.some(([url]) => url.endsWith('/facts'))).toBe(false);
   const attach = fetch.mock.calls.filter(([url]) => url.endsWith('/references')).at(-1);
-  expect(JSON.parse(String(attach?.[1]?.body))).toMatchObject({
-    expected_version: 3,
-    source_id: 'new-photo',
-    usage: 'product',
-    file_version: 1,
+  expect(JSON.parse(String(attach?.[1]?.body))).toEqual({
+    expected_version: 4, source_id: 'new-photo', kind: 'upload',
   });
+  fireEvent.click(screen.getByRole('button', { name: /更多灵感/ }));
+  const inspiration = screen.getByRole('dialog', { name: '更多灵感' });
+  expect(within(inspiration).getByRole('region', { name: '案例列表' })).toBeVisible();
 });
 
 test('quick image parameters use anchored selectors and are saved before generation', async () => {
@@ -442,7 +459,7 @@ test('quick image parameters use anchored selectors and are saved before generat
     return <QuickEditorFixture product={product} purpose="main" editorId={draft.id}
       categories={[]} token="test" busy={false} loading={false} selected={draft} edits={edits}
       onCreate={onCreate} onEdit={(_id, next) => setEdits(next)}
-      onSaved={vi.fn()} onProductSaved={vi.fn()} onBusy={vi.fn()} />;
+      onSaved={vi.fn()} onBusy={vi.fn()} />;
   }
   render(<Editor />);
   expect(screen.queryByRole('button', { name: '创作设置' })).not.toBeInTheDocument();

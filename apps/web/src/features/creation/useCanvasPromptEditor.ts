@@ -44,6 +44,7 @@ type Options = {
   readOnly: boolean;
   references: Reference[];
   preview?: (ref: Reference) => string | undefined;
+  referenceLabel?: (ref: Reference) => string;
   attributes: Record<string, string>;
   onChange: (prompt: string) => void;
   onActivity: (view: EditorView, changed: boolean) => void;
@@ -52,12 +53,12 @@ type Options = {
   onBlur: (event: FocusEvent) => void;
 };
 
-function referenceNode(id: string, { references, preview }: Options) {
+function referenceNode(id: string, { references, preview, referenceLabel }: Options) {
   const index = references.findIndex((ref) => ref.id === id);
   const ref = references[index];
   return schema.nodes.reference.create({
     id,
-    label: ref ? `${ref.media === 'video' ? '视频' : '图片'} ${index + 1}` : '已移除的参考',
+    label: ref ? referenceLabel?.(ref) ?? `${ref.media === 'video' ? '视频' : '图片'} ${index + 1}` : '已移除的参考',
     preview: ref?.media === 'image' ? preview?.(ref) : undefined,
     missing: !ref,
   });

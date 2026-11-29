@@ -453,7 +453,7 @@ try {
   await expect(node(`creation:${firstDraft.id}`)).toBeFocused();
   await page.getByRole('button', { name: '返回工作台' }).click();
   const quickPrompt = '快捷草稿使用独立提示词';
-  await expect(page.getByRole('textbox', { name: '提示词', exact: true })).toHaveValue('');
+  await expect(page.getByRole('textbox', { name: '提示词', exact: true })).toHaveText('');
   const quickDraft = await api(`/tasks/${scenario.id}/creations`, 'POST', {
     product_id: firstDraft.product_id,
     purpose: firstDraft.purpose,
@@ -462,7 +462,7 @@ try {
     prompt: quickPrompt,
   }, 201);
   await page.reload();
-  await expect(page.getByRole('textbox', { name: '提示词', exact: true })).toHaveValue(quickPrompt);
+  await expect(page.getByRole('textbox', { name: '提示词', exact: true })).toHaveText(quickPrompt);
   assert.notEqual(quickDraft.id, firstDraft.id);
   assert.equal(firstDraft.prompt, prompt);
   await navigateEntry('画布');

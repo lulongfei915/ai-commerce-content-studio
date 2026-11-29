@@ -200,7 +200,7 @@ try {
     await target.getByRole('button', { name: /新建草稿.*引用/ }).click();
     await expect(target).toHaveCount(0);
     await expect(page.getByLabel('创作商品与用途')).toHaveValue('reference-flow-test');
-    await expect(page.getByRole('textbox', { name: '提示词', exact: true })).toHaveValue('引用验证');
+    await expect(page.getByRole('textbox', { name: '提示词', exact: true })).toHaveText('引用验证');
     for (const pattern of [targetsPath, createPath, draftsPath, '**/api/v1/creations/reference-flow-test/**']) {
       await page.unroute(pattern);
     }

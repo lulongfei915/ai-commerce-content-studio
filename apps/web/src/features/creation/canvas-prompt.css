@@ -1,6 +1,12 @@
 .canvas-prompt-editor {
   position: relative;
 }
+.canvas-prompt-editor[data-placeholder]:not([data-placeholder=''])::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  color: #a0a0a0;
+  pointer-events: none;
+}
 .canvas-prompt-reference {
   display: inline-flex;
   align-items: center;
