@@ -12,12 +12,14 @@ WEB_PORT="${STUDIO_WEB_PORT:-5173}"
 
 api_pid=""
 web_pid=""
+worker_pid=""
+scheduler_pid=""
 
 cleanup() {
   local pid
 
   # Each background job has its own process group, including its descendants.
-  for pid in "$web_pid" "$api_pid"; do
+  for pid in "$scheduler_pid" "$worker_pid" "$web_pid" "$api_pid"; do
     if [[ -n "$pid" ]]; then
       kill -TERM -- "-$pid" 2>/dev/null || true
     fi
@@ -28,6 +30,13 @@ cleanup() {
 port_in_use() {
   lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
 }
+
+run_backend() (
+  cd "$ROOT_DIR"
+  export UV_CACHE_DIR
+  export PYTHONPATH="$ROOT_DIR/apps/server${PYTHONPATH:+:$PYTHONPATH}"
+  uv run --project apps/server "$@"
+)
 
 if port_in_use "$API_PORT"; then
   printf 'API 端口 %s 已被占用，请停止已有服务后重试。\n' "$API_PORT" >&2
@@ -45,13 +54,16 @@ trap 'exit 143' TERM
 
 mkdir -p "$UV_CACHE_DIR"
 
-(
-  cd "$ROOT_DIR"
-  export UV_CACHE_DIR
-  uv run --project apps/server uvicorn app.main:app \
-      --app-dir apps/server --host "$API_HOST" --port "$API_PORT"
-) &
+run_backend uvicorn app.main:app \
+  --app-dir apps/server --host "$API_HOST" --port "$API_PORT" &
 api_pid=$!
+
+run_backend celery -A app.entrypoints.worker:celery_app worker \
+  --loglevel=INFO --pool=solo --concurrency=1 --prefetch-multiplier=1 &
+worker_pid=$!
+
+run_backend python -m app.entrypoints.scheduler &
+scheduler_pid=$!
 
 (
   cd "$ROOT_DIR/apps/web"
@@ -63,15 +75,15 @@ web_pid=$!
 printf '正在启动造物 Studio\n'
 printf '前端: http://%s:%s/\n' "$WEB_HOST" "$WEB_PORT"
 printf '后端: http://%s:%s/api/v1/health\n' "$API_HOST" "$API_PORT"
-printf '按 Ctrl-C 停止前后端服务\n'
+printf '按 Ctrl-C 停止前端、API、生成 Worker 和调度器\n'
 
 # macOS's system Bash has no wait -n.
-while kill -0 "$api_pid" 2>/dev/null && kill -0 "$web_pid" 2>/dev/null; do
+while true; do
+  for pid in "$api_pid" "$web_pid" "$worker_pid" "$scheduler_pid"; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      wait "$pid"
+      exit 0
+    fi
+  done
   sleep 1
 done
-
-if kill -0 "$api_pid" 2>/dev/null; then
-  wait "$web_pid"
-else
-  wait "$api_pid"
-fi
