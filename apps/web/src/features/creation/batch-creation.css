@@ -238,6 +238,9 @@
   line-height: 1.65;
 }
 .batch-composer-tools img { width: 25px; height: 25px; border-radius: 4px; object-fit: cover; }
+.batch-composer-tools { flex-wrap: wrap; }
+.batch-material-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.batch-material-actions .batch-plain[aria-expanded='true'] { background: #e7f1e1; }
 .batch-reference-view { gap: 14px; }
 .batch-reference-group {
   display: grid;
@@ -309,6 +312,33 @@
   font-size: 11px;
 }
 .batch-parameter-bar { border-top: 1px solid #e8ece8; padding-top: 3px; }
+:is(.workspace .batch-creation, .studio-dialog.batch-drawer) .batch-image-tools .quick-parameter-trigger {
+  min-height: 28px;
+  padding-block: 3px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #4c6046;
+  font-size: 11px;
+}
+.batch-image-tools .quick-parameter-popover[data-anchored] { position: fixed; }
+.batch-shortcuts.batch-image-tools .quick-parameter-popover button {
+  justify-content: flex-start;
+  padding-inline: 8px;
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.batch-shortcuts.batch-image-tools .quick-parameter-popover small { padding: 8px; }
+.batch-image-tools .template-options { gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.batch-image-tools .template-options p { margin: 0; }
+.batch-image-tools .template-options .work-card { padding: 8px; gap: 8px; }
+.batch-image-tools .template-options .work-primary { background: var(--work-accent); }
+@media (pointer: coarse) {
+  :is(.workspace .batch-creation, .studio-dialog.batch-drawer) .batch-image-tools .quick-parameter-trigger {
+    min-height: 44px;
+  }
+}
 :is(.workspace .batch-creation, .studio-dialog.batch-drawer) .batch-parameter-bar > select {
   --select-height: 28px;
   --select-padding: 8px;

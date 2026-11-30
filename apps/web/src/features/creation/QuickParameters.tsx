@@ -70,12 +70,13 @@ function ChoiceOptions<T extends string | number>({
 }
 
 export function QuickParameters({
-  value, onChange, disabled, targetSpec, canvas,
+  value, onChange, disabled, targetSpec, canvas, anchored = Boolean(canvas),
 }: {
   value: DraftEdits;
   onChange: (value: DraftEdits) => void;
   disabled: boolean;
   targetSpec?: TargetSpec;
+  anchored?: boolean;
   canvas?: {
     onReset: () => void;
   };
@@ -111,7 +112,7 @@ export function QuickParameters({
   function popover(field: Field) {
     return {
       disabled,
-      anchored: Boolean(canvas),
+      anchored,
       open: !disabled && active === field,
       onOpen: (open: boolean) => setActive((current) => open ? field : current === field ? undefined : current),
     };

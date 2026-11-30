@@ -3,7 +3,7 @@
   min-width: 0;
   max-width: 100%;
 }
-.workspace .studio-toolbar .quick-parameter-trigger {
+:is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-trigger {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -15,12 +15,12 @@
   flex: none;
   font-size: 10px;
 }
-.workspace .studio-toolbar .quick-parameter-trigger:hover:not(:disabled),
-.workspace .studio-toolbar .quick-parameter-popover button:hover:not(:disabled) {
+:is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-trigger:hover:not(:disabled),
+:is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-popover button:hover:not(:disabled) {
   background: #f0f4ef;
 }
-.workspace .studio-toolbar .quick-parameter-trigger[aria-expanded='true'],
-.workspace .studio-toolbar .quick-parameter-popover button[aria-pressed='true'] {
+:is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-trigger[aria-expanded='true'],
+:is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-popover button[aria-pressed='true'] {
   background: #e7f1e1;
   color: #355c2a;
 }
@@ -72,13 +72,13 @@
   grid-template-columns: repeat(auto-fit, minmax(50px, 1fr));
   gap: 4px;
 }
-.workspace .studio-toolbar .quick-parameter-popover button {
+:is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-popover button {
   min-height: 34px;
   padding: 4px;
   border: 1px solid var(--work-line);
   border-radius: 6px;
 }
-.workspace .studio-toolbar .quick-parameter-popover button[aria-pressed='true'] {
+:is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-popover button[aria-pressed='true'] {
   border-color: var(--work-focus);
 }
 .quick-ratio-options button {
@@ -100,7 +100,7 @@
 .quick-ratio-icon > span[data-adaptive='true'] {
   border-style: dashed;
 }
-.workspace :is(.studio-toolbar, .canvas-image-parameters) .quick-parameter-popover .quick-model-option {
+:is(.workspace :is(.studio-toolbar, .canvas-image-parameters), .batch-image-tools) .quick-parameter-popover .quick-model-option {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -122,9 +122,9 @@
   flex: none;
 }
 @media (pointer: coarse) {
-  .workspace .studio-toolbar .quick-parameter-trigger,
-  .workspace .studio-toolbar .quick-parameter-popover button,
-  .workspace :is(.studio-toolbar, .canvas-image-parameters) .quick-parameter-popover .quick-model-option {
+  :is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-trigger,
+  :is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-popover button,
+  :is(.workspace :is(.studio-toolbar, .canvas-image-parameters), .batch-image-tools) .quick-parameter-popover .quick-model-option {
     min-height: 44px;
   }
 }

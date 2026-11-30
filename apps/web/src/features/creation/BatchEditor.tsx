@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CheckOutlined, DownOutlined, PlusOutlined, RightOutlined, ThunderboltOutlined, UndoOutlined, UploadOutlined } from '@ant-design/icons';
+import { CheckOutlined, DownOutlined, FileTextOutlined, PlusOutlined, RightOutlined, ThunderboltOutlined, UndoOutlined, UploadOutlined } from '@ant-design/icons';
 
 import { apiFetch, apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
+import { Modal } from '../../shared/ui/Modal';
 import { isSelectPickerOpen } from '../../shared/ui/selectPicker';
 import { CaseBrowser } from '../cases/CaseBrowser';
 import type { Category, Product } from '../products/api';
 import { photoPreviewUrl } from '../products/preview';
-import { TemplatePicker } from '../templates/TemplatePicker';
-import { actionError, addProductPhotoReference, defaultVideo, defaults, draftWrite, imageModelLabel, referencePreview, removeReference,
+import { TemplateOptions, TemplatePicker } from '../templates/TemplatePicker';
+import type { Template } from '../templates/api';
+import { actionError, addProductPhotoReference, defaultVideo, defaults, draftWrite, referencePreview, removeReference,
   saveDraftInputs, uploadReference, type Draft, type DraftEdits } from './api';
 import { BatchPhoto } from './BatchList';
 import { DraftReferenceList } from './DraftReferenceList';
-import { ParametersFields } from './ParametersFields';
+import { QuickMaterialMenu, QuickPhotoPicker } from './QuickMaterials';
+import { QuickParameterPopover } from './QuickParameterPopover';
+import { QuickParameters } from './QuickParameters';
 import { ReferenceThumbnail } from './ReferenceThumbnail';
 import { StoryboardControl } from './StoryboardControl';
 import { VideoFields } from './VideoFields';
@@ -57,12 +61,15 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
   const value = edits ?? original;
   const specs = value.video ?? value.parameters;
   const [template, setTemplate] = useState(false);
-  const [browsingCase, setBrowsingCase] = useState(false);
+  const [caseView, setCaseView] = useState<'inline' | 'dialog'>();
+  const [selectingPhotos, setSelectingPhotos] = useState(false);
   const [parameterMenu, setParameterMenu] = useState<'model' | 'specs'>();
   const [issue, setIssue] = useState('');
   const [undo, setUndo] = useState<string>();
   const [suggestion, setSuggestion] = useState<Suggestion>();
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [cards, setCards] = useState<PromptCard[]>();
+  const [cardsFailed, setCardsFailed] = useState(false);
   const upload = useRef<HTMLInputElement>(null);
   const path = `/creations/${draft.id}/assistances`;
   const inherited = !draft.batch_overrides?.includes('prompt') && value.prompt === original.prompt;
@@ -112,6 +119,53 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
     return saved;
   }
 
+  function loadCards() {
+    setCardsFailed(false);
+    void apiFetch<PromptCard[]>('/prompt-cards').then(setCards).catch(() => setCardsFailed(true));
+  }
+
+  function cardOptions(close?: () => void) {
+    if (cardsFailed) return <button type="button" className="batch-plain" disabled={busy}
+      onClick={loadCards}>加载失败，重试</button>;
+    if (!cards) return <span role="status">正在加载快捷词…</span>;
+    const matching = cards.filter((card) => (card.media ?? 'image') === (isVideo ? 'video' : 'image'));
+    return matching.length ? matching.map((card) => (
+      <button key={card.id} type="button" className="batch-plain"
+        disabled={busy} onClick={() => { append(card.prompt); close?.(); }}>{card.title}</button>
+    )) : <small>暂无快捷词</small>;
+  }
+
+  function openCase() {
+    setIssue('');
+    setCaseView('dialog');
+  }
+
+  const casePicker = <CaseBrowser categories={categories} category={product.category}
+    purpose={draft.purpose} imageOnly={!isVideo} allowVideo={isVideo} disabled={busy}
+    onPick={(item) => void run(async () => {
+      onSaved(await draftWrite(await prepare(), token, '/references', { kind: 'case', source_id: item.id }));
+      setCaseView(undefined);
+    })} />;
+  const templateLabel = draft.template_version ? `切换模板 · V${draft.template_version}` : '应用模板';
+  const templateOptions = {
+    category: product.category,
+    purpose: draft.purpose,
+    hasPrompt: Boolean(value.prompt.trim()),
+    busy,
+    error: issue,
+    onApply: (selected: Template, action: 'keep' | 'replace') => void run(async () => {
+      const saved = await prepare();
+      onSaved(await draftWrite(saved, token, '/template', {
+        template_id: selected.id, template_version: selected.published_version, prompt_action: action,
+      }));
+      setTemplate(false);
+    }),
+  };
+  const clearTemplate = draft.template_id ? () => void run(async () => {
+    onSaved(await draftWrite(await prepare(), token, '/template/clear', {}));
+    setTemplate(false);
+  }) : undefined;
+
   const pane = references ? (
     <div className="work-form batch-reference-view">
       {product.photos.length > 0 && <div className="batch-reference-group">
@@ -132,24 +186,12 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
         <button type="button" disabled={busy} onClick={() => upload.current?.click()}>
           <UploadOutlined aria-hidden="true" /> 本地上传
         </button>
-        <input ref={upload} type="file" hidden aria-label="上传参考素材"
-          accept={`image/jpeg,image/png,image/webp${isVideo ? ',video/mp4' : ''}`} disabled={busy}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (file) void run(async () => onSaved(await uploadReference(await prepare(), token, file)));
-          }} />
-        <button type="button" onClick={() => setBrowsingCase(!browsingCase)} disabled={busy}
-          aria-expanded={browsingCase}>
+        <button type="button" onClick={() => setCaseView(caseView === 'inline' ? undefined : 'inline')} disabled={busy}
+          aria-expanded={caseView === 'inline'}>
           <PlusOutlined aria-hidden="true" /> 添加案例参考
         </button>
       </div>
-      {browsingCase && <CaseBrowser categories={categories} category={product.category}
-        purpose={draft.purpose} imageOnly={!isVideo} allowVideo={isVideo} disabled={busy}
-        onPick={(item) => void run(async () => {
-          onSaved(await draftWrite(await prepare(), token, '/references', { kind: 'case', source_id: item.id }));
-          setBrowsingCase(false);
-        })} />}
+      {caseView === 'inline' && casePicker}
       {draft.references.length > 0 && <section className="batch-reference-group" aria-label="已添加参考">
         <h3>已添加参考</h3>
         <DraftReferenceList draft={draft} busy={busy}
@@ -179,21 +221,29 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
           placeholder={isVideo ? '描述镜头、动作与场景。' : '描述画面、光线与构图，也可以添加参考素材。'}
           value={value.prompt} onChange={(event) => edit({ ...value, prompt: event.target.value })} />
         <div className="batch-composer-tools">
-          <button type="button" className="batch-plain" disabled={busy} onClick={onReferences}>
-            {draft.references[0]?.media === 'image'
-              ? <img src={referencePreview(draft, draft.references[0])} alt="" />
-              : <PlusOutlined />}
-            {draft.references.length ? `参考 · ${draft.references.length}` : '添加参考'}
-          </button>
+          <div className="batch-material-actions">
+            {!isVideo && <QuickMaterialMenu label="添加参考" disabled={busy} onCases={openCase}
+              onPhotos={() => { setIssue(''); setSelectingPhotos(true); }}
+              onUpload={() => upload.current?.click()} />}
+            <button type="button" className="batch-plain" disabled={busy} onClick={() => {
+              setCaseView(undefined);
+              onReferences();
+            }} aria-label={isVideo ? undefined : '管理参考'}>
+              {draft.references[0]?.media === 'image'
+                ? <img src={referencePreview(draft, draft.references[0])} alt="" />
+                : isVideo && <PlusOutlined />}
+              {draft.references.length ? `参考 · ${draft.references.length}` : isVideo ? '添加参考' : '管理参考'}
+            </button>
+          </div>
           <button type="button" className="batch-plain" disabled={busy || !value.prompt.trim()}
             onClick={() => void run(async () => {
               const saved = await prepare();
               setSuggestion(await apiWrite<Suggestion>(path, token, {
                 kind: 'optimize', expected_version: saved.version,
               }));
-            })}><ThunderboltOutlined /> 优化提示词</button>
+            })}><ThunderboltOutlined aria-hidden="true" /> 优化提示词</button>
         </div>
-        <div className="batch-parameter-bar" onBlur={(event) => {
+        {value.video ? <div className="batch-parameter-bar" onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) setParameterMenu(undefined);
         }} onKeyDown={(event) => {
           if (event.key !== 'Escape' || !parameterMenu || isSelectPickerOpen(event.target)) return;
@@ -205,58 +255,65 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
           <button type="button" className="batch-plain" aria-label="生成模型"
             aria-expanded={parameterMenu === 'model'} disabled={busy}
             onClick={() => setParameterMenu(parameterMenu === 'model' ? undefined : 'model')}>
-            {value.video ? (value.video.model === 'seedance-2.5' ? 'Seedance 2.5' : 'Seedance 2.0')
-              : imageModelLabel(value.parameters.model)} <DownOutlined />
+            {value.video.model === 'seedance-2.5' ? 'Seedance 2.5' : 'Seedance 2.0'} <DownOutlined />
           </button>
           <button type="button" className="batch-plain" aria-label="画面规格"
             aria-expanded={parameterMenu === 'specs'} disabled={busy}
             onClick={() => setParameterMenu(parameterMenu === 'specs' ? undefined : 'specs')}>
-            {specs.ratio} · {specs.resolution}{value.video ? ` · ${value.video.duration}s` : ''} <DownOutlined />
+            {specs.ratio} · {specs.resolution} · {value.video.duration}s <DownOutlined />
           </button>
-          <select aria-label={isVideo ? '输出条数' : '输出张数'} disabled={busy} value={specs.count ?? 1}
+          <select aria-label="输出条数" disabled={busy} value={specs.count ?? 1}
             onChange={(event) => {
               const count = Number(event.target.value);
               if (value.video) edit({ ...value, video: { ...value.video, count } });
-              else edit({ ...value, parameters: { ...value.parameters, count } });
             }}>
             {[1, 2, 3, 4, 5, 6].map((count) => (
-              <option key={count} value={count}>{count} {isVideo ? '条' : '张'}</option>
+              <option key={count} value={count}>{count} 条</option>
             ))}
           </select>
           {parameterMenu && <fieldset className="batch-parameter-popover work-form" disabled={busy}
             aria-label={parameterMenu === 'model' ? '生成模型' : '画面规格'}>
-            {value.video ? <VideoFields value={value.video} group={parameterMenu}
-              onChange={(video) => edit({ ...value, video })} />
-              : <ParametersFields value={value.parameters} group={parameterMenu}
-                onChange={(parameters) => edit({ ...value, parameters })} />}
+            <VideoFields value={value.video} group={parameterMenu} onChange={(video) => edit({ ...value, video })} />
           </fieldset>}
-        </div>
+        </div> : <div className="batch-parameter-bar batch-image-tools">
+          <QuickParameters value={value} onChange={edit} disabled={busy} anchored />
+          <QuickParameterPopover label={templateLabel} panelLabel="应用公司模板" width="wide" anchored
+            open={template} disabled={busy} onOpen={(open) => {
+              if (busy) return;
+              setIssue('');
+              setTemplate(open);
+            }} triggerContent={<>
+              <FileTextOutlined aria-hidden="true" /> {templateLabel} <DownOutlined aria-hidden="true" />
+            </>}>
+            {() => <TemplateOptions {...templateOptions} onClear={clearTemplate} />}
+          </QuickParameterPopover>
+        </div>}
       </div>
-      <div className="batch-template-line">
+      {isVideo && <div className="batch-template-line">
         <small>{draft.template_version ? `公司模板 · V${draft.template_version}` : '未选模板'}</small>
         <button type="button" className="batch-plain" disabled={busy} onClick={() => setTemplate(true)}>选择公司模板</button>
-        {draft.template_id && <button type="button" className="batch-plain" disabled={busy}
-          onClick={() => void run(async () => onSaved(await draftWrite(await prepare(), token, '/template/clear', {})))}>
+        {clearTemplate && <button type="button" className="batch-plain" disabled={busy} onClick={clearTemplate}>
           移除模板
         </button>}
-      </div>
-      <div className="batch-shortcuts">
+      </div>}
+      <div className={`batch-shortcuts${isVideo ? '' : ' batch-image-tools'}`}>
         {presets[isVideo ? 'video' : 'image'].map(([label, text]) => (
           <button key={label} type="button" className="batch-plain" disabled={busy} onClick={() => append(text)}>{label}</button>
         ))}
-        <button type="button" className="batch-plain" disabled={busy} onClick={onReferences}>更多灵感 <RightOutlined /></button>
-        <details>
+        <button type="button" className="batch-plain" disabled={busy}
+          onClick={isVideo ? onReferences : openCase}>更多灵感 <RightOutlined aria-hidden="true" /></button>
+        {isVideo ? <details>
           <summary onClick={() => {
-            if (!cards) void apiFetch<PromptCard[]>('/prompt-cards').then(setCards)
-              .catch(() => setIssue('快捷词未加载。'));
+            if (!cards && !cardsFailed) loadCards();
           }}>快捷词 <DownOutlined /></summary>
-          <div className="batch-parameter-popover">
-            {cards?.filter((card) => (card.media ?? 'image') === (isVideo ? 'video' : 'image'))
-              .map((card) => <button key={card.id} type="button" className="batch-plain"
-              disabled={busy} onClick={() => append(card.prompt)}>{card.title}</button>)}
-            {cards?.length === 0 && <small>暂无快捷词</small>}
-          </div>
-        </details>
+          <div className="batch-parameter-popover">{cardOptions()}</div>
+        </details> : <QuickParameterPopover label="快捷词" width="compact" anchored
+          open={shortcutsOpen && !busy} disabled={busy} onOpen={(open) => {
+            setShortcutsOpen(open);
+            if (open && !cards && !cardsFailed) loadCards();
+          }} triggerContent={<>快捷词 <DownOutlined aria-hidden="true" /></>}>
+          {cardOptions}
+        </QuickParameterPopover>}
         {undo !== undefined && <button type="button" className="batch-plain batch-icon" title="撤销追加提示词"
           aria-label="撤销追加提示词" disabled={busy} onClick={() => {
             edit({ ...value, prompt: undo });
@@ -291,15 +348,37 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
   return (
     <div className="batch-compose-area" aria-label="创作编辑器">
       {pane}
-      {issue && !template && <p role="alert" className="work-error">{issue}</p>}
-      {template && <TemplatePicker category={product.category} purpose={draft.purpose}
-        hasPrompt={Boolean(value.prompt.trim())} busy={busy} error={issue} onClose={() => setTemplate(false)}
-        onApply={(selected, action) => void run(async () => {
-          const saved = await prepare();
-          onSaved(await draftWrite(saved, token, '/template', {
-            template_id: selected.id, template_version: selected.published_version, prompt_action: action,
-          }));
-          setTemplate(false);
+      <input ref={upload} type="file" hidden aria-label="上传参考素材"
+        accept={`image/jpeg,image/png,image/webp${isVideo ? ',video/mp4' : ''}`} disabled={busy}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) void run(async () => onSaved(await uploadReference(await prepare(), token, file)));
+        }} />
+      {issue && !template && !selectingPhotos && caseView !== 'dialog' &&
+        <p role="alert" className="work-error">{issue}</p>}
+      {isVideo && template && <TemplatePicker {...templateOptions} onClose={() => setTemplate(false)} />}
+      {!references && caseView === 'dialog' && <Modal title="案例灵感" busy={busy} onClose={() => {
+        setIssue('');
+        setCaseView(undefined);
+      }}>
+        {issue && <p role="alert" className="work-error">{issue}</p>}
+        {casePicker}
+      </Modal>}
+      {selectingPhotos && <QuickPhotoPicker product={product} references={draft.references}
+        busy={busy} error={issue} onClose={() => {
+          setIssue('');
+          setSelectingPhotos(false);
+        }} onUpload={() => {
+          setSelectingPhotos(false);
+          upload.current?.click();
+        }} onAdd={(photos) => void run(async () => {
+          let saved = await prepare();
+          for (const photo of photos) {
+            saved = await addProductPhotoReference(saved, token, photo);
+            onSaved(saved);
+          }
+          setSelectingPhotos(false);
         })} />}
     </div>
   );

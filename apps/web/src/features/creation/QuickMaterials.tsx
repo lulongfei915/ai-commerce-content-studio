@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import {
-  CameraOutlined, CheckOutlined, CloseOutlined, PlusOutlined, UploadOutlined, VideoCameraOutlined,
+  CameraOutlined, CheckOutlined, CloseOutlined, PictureOutlined, PlusOutlined, UploadOutlined, VideoCameraOutlined,
 } from '@ant-design/icons';
 import { Dropdown } from 'antd';
 import { Modal } from '../../shared/ui/Modal';
@@ -8,10 +8,12 @@ import type { Product } from '../products/api';
 import { photoPreviewUrl } from '../products/preview';
 import { referencePreview, type Draft, type Reference } from './api';
 
-export function QuickMaterialMenu({ disabled, onPhotos, onUpload }: {
+export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, label }: {
   disabled: boolean;
   onPhotos: () => void;
+  onCases?: () => void;
   onUpload: () => void;
+  label?: string;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -24,31 +26,35 @@ export function QuickMaterialMenu({ disabled, onPhotos, onUpload }: {
       open={open && !disabled}
       onOpenChange={setOpen}
       overlayClassName="studio-material-menu"
+      getPopupContainer={(node) => node.closest('dialog') ?? document.body}
       menu={{
         'aria-label': '添加素材',
         items: [
           { key: 'photos', icon: <CameraOutlined aria-hidden="true" />, label: '选择商品实拍' },
+          ...(onCases ? [{ key: 'cases', icon: <PictureOutlined aria-hidden="true" />, label: '从案例灵感选取' }] : []),
           { key: 'upload', icon: <UploadOutlined aria-hidden="true" />, label: '本地上传' },
         ],
         onClick: ({ key }) => {
           setOpen(false);
           trigger.current?.focus();
           if (key === 'photos') onPhotos();
-          else onUpload();
+          if (key === 'cases') onCases?.();
+          if (key === 'upload') onUpload();
         },
       }}
     >
       <button
         ref={trigger}
         type="button"
-        className="studio-reference"
-        aria-label="参考素材"
+        className={label ? 'batch-plain' : 'studio-reference'}
+        aria-label={label ?? '参考素材'}
         title="添加素材"
         aria-haspopup="menu"
         aria-expanded={open && !disabled}
         disabled={disabled}
       >
         <PlusOutlined aria-hidden="true" />
+        {label}
       </button>
     </Dropdown>
   );

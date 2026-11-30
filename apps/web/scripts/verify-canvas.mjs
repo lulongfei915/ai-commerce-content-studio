@@ -180,7 +180,7 @@ async function verifySharedResults(task, sku, canvasDraft, quickDraft) {
   const batchPanel = page.locator('.batch-panel');
   await target.getByRole('button', { name: '编辑', exact: true }).click();
   await batchPanel.getByLabel('提示词', { exact: true }).fill('批量单项覆盖');
-  await batchPanel.getByRole('button', { name: '添加参考' }).click();
+  await batchPanel.getByRole('button', { name: '管理参考' }).click();
   await expect(target).toContainText('批量单项覆盖');
   assert.equal((await api(`/creations/${quickDraft.id}`)).prompt, quickDraft.prompt);
   assert.equal(await preview(batchPanel, canvas), sharedUrl);
