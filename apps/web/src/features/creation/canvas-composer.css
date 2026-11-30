@@ -300,6 +300,7 @@
 }
 .workspace .composer-bar .image-generate:enabled:hover {
   background: #fff;
+  color: var(--canvas-on-accent);
 }
 .workspace .composer-bar .image-generate:disabled {
   opacity: 1;

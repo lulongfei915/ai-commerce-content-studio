@@ -449,7 +449,12 @@ try {
     await composer
       .getByRole('textbox', { name: '提示词' })
       .fill('自然侧光，保留鞋面纹理，背景简洁。');
-    await expect(composer.getByRole('button', { name: '生成 1 张' })).toBeInViewport({ ratio: 1 });
+    const generateOne = composer.getByRole('button', { name: '生成 1 张' });
+    await expect(generateOne).toBeInViewport({ ratio: 1 });
+    await expect(generateOne).toBeEnabled();
+    await generateOne.hover();
+    await expect(generateOne).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(generateOne).toHaveCSS('color', 'rgb(32, 32, 32)');
     const toolbar = composer.getByRole('group', { name: '编辑工具' });
     const sources = toolbar.getByRole('button', { name: '更多素材' });
     const presets = toolbar.getByRole('button', { name: '预设提示词' });
