@@ -1,0 +1,121 @@
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+
+import { actionError } from '../creation/api';
+import { getCanvas, type Canvas } from './api';
+import { CanvasLoadBoundary } from './CanvasLoadBoundary';
+import type { CanvasProps } from './CanvasPage';
+import './canvas.css';
+
+const CanvasPage = lazy(() =>
+  import('./CanvasPage').then(({ CanvasPage }) => ({ default: CanvasPage })),
+);
+
+export function CanvasWorkspace({ onMerge, ...props }: CanvasProps & {
+  onMerge: (drafts: Canvas['creations']) => void;
+}) {
+  const taskId = props.task.id;
+  const [canvas, setCanvas] = useState<Canvas>();
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [ready, setReady] = useState(false);
+  const requestId = useRef(0);
+  const markReady = useCallback(() => setReady(true), []);
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const request = ++requestId.current;
+    const updated = await getCanvas(taskId, signal);
+    if (!signal?.aborted && request === requestId.current) {
+      setCanvas(updated);
+      onMerge(updated.creations);
+      setError('');
+    }
+    return updated;
+  }, [taskId, onMerge]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const refresh = () => {
+      const request = load(controller.signal);
+      const id = requestId.current;
+      void request.catch((cause: unknown) => {
+        if (!controller.signal.aborted && id === requestId.current) setError(actionError(cause));
+      });
+    };
+    const resultsChanged = (event: Event) => {
+      if ((event as CustomEvent).detail === taskId) refresh();
+    };
+    refresh();
+    window.addEventListener('studio-results', resultsChanged);
+    return () => {
+      controller.abort();
+      window.removeEventListener('studio-results', resultsChanged);
+    };
+  }, [retry, load, taskId]);
+
+  const running = canvas?.nodes.some((node) =>
+    ['queued', 'running', 'generating', 'saving'].includes(node.status),
+  );
+  useEffect(() => {
+    if (!running) return;
+    const controller = new AbortController();
+    const timer = window.setInterval(() => {
+      void load(controller.signal).catch(() => {});
+    }, 5000);
+    return () => {
+      window.clearInterval(timer);
+      controller.abort();
+    };
+  }, [running, load]);
+
+  const toolCount = props.session.permissions.includes('create') ? 6 : 4;
+  return (
+    <section className="canvas-frame" aria-label="制作画布" data-ready={ready}>
+      {!ready && <div className="canvas-entry-chrome" aria-hidden="true">
+        <div className="canvas-top canvas-entry-filter" />
+        <div className="canvas-tools">
+          <div className="canvas-tool-group" aria-label="画布工具">
+            {Array.from({ length: toolCount }, (_, index) => (
+              <span key={index} className="canvas-tool-button" />
+            ))}
+          </div>
+          <div className="canvas-tool-group" aria-label="视口工具">
+            <span className="canvas-tool-button" /><span className="canvas-zoom" />
+            <span className="canvas-tool-button" /><span className="canvas-tool-button" />
+            <span className="canvas-tool-button" />
+          </div>
+        </div>
+      </div>}
+      <CanvasLoadBoundary>
+        {error ? (
+          <p role="alert" className="canvas-entry-message work-error">
+            {error}{' '}
+            <button type="button" onClick={() => {
+              setError('');
+              setRetry((value) => value + 1);
+            }}>
+              重试读取画布
+            </button>
+          </p>
+        ) : !ready && <p role="status" className="canvas-entry-message">正在加载画布…</p>}
+        {/* Mount the lazy component while the request runs outside its Suspense boundary. */}
+        <Suspense fallback={null}>
+          <CanvasPage
+            {...props}
+            canvas={canvas}
+            reload={load}
+            onReady={markReady}
+            onDiscard={(id) => {
+              const nodeId = `creation:${id}`;
+              setCanvas((current) => current && ({
+                ...current,
+                nodes: current.nodes.filter((node) => node.id !== nodeId),
+                edges: current.edges.filter((edge) => edge.target !== nodeId),
+                creations: current.creations.filter((draft) => draft.id !== id),
+              }));
+              props.onDiscard(id);
+            }}
+          />
+        </Suspense>
+      </CanvasLoadBoundary>
+    </section>
+  );
+}

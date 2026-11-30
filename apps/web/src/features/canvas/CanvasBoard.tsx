@@ -35,7 +35,7 @@ import {
 import type { FlowNode } from './graph';
 import { MediaNode } from './MediaNode';
 import { attachCanvasReference } from './referenceCandidates';
-import { useCanvasCamera } from './useCanvasCamera';
+import { useCanvasCamera, useInitialCanvasViewport } from './useCanvasCamera';
 import { useComposerCamera } from './useComposerCamera';
 import { useCanvasDraftPanel } from './useCanvasDraftPanel';
 import { useCanvasExecution } from './useCanvasExecution';
@@ -49,6 +49,7 @@ type BoardProps = CanvasProps & {
   layout: SaveQueue<Positions>;
   viewport: SaveQueue<Viewport>;
   reload: () => Promise<Canvas>;
+  onReady: () => void;
 };
 
 export function CanvasBoard(props: BoardProps) {
@@ -103,6 +104,7 @@ function Board(props: BoardProps) {
   const { visibleNodes, visibleIds, visibleEdges } = useVisibleCanvas(
     nodes, edges, sku, relations, focused, selectedEdge, referenceProjection,
   );
+  useInitialCanvasViewport(flow, visibleIds.size, Boolean(canvas.viewport), props.onReady);
   const { execution, executionNodes } = useCanvasExecution({
     canvasNodes: canvas.nodes, visibleNodes, taskId: task.id, token,
     draft: props.drafts.find((item) => item.id === editing?.source_id),
@@ -230,7 +232,7 @@ function Board(props: BoardProps) {
     },
   });
   return (
-    <section className="canvas-shell" aria-label="制作画布">
+    <div className="canvas-shell">
       <CanvasHeader
         products={task.products}
         sku={sku}
@@ -321,12 +323,10 @@ function Board(props: BoardProps) {
             minZoom={0.1}
             maxZoom={2}
             defaultViewport={viewport.value}
-            fitView={!canvas.viewport && viewport.value.x === 0 && viewport.value.y === 0}
-            fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
             colorMode="dark"
             aria-label="节点画布"
           >
-            <Background gap={23} size={1} color="#38383b" />
+            <Background gap={23} size={1} color="var(--canvas-dot)" />
             {focusedNode && visibleIds.has(focused) && !menu && !editing && (
               <NodeToolbar
                 nodeId={focused}
@@ -486,6 +486,6 @@ function Board(props: BoardProps) {
           />
         )}
       </div>
-    </section>
+    </div>
   );
 }

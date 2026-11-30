@@ -31,6 +31,10 @@ body {
   margin: 0;
 }
 
+html:has(.workspace) {
+  overscroll-behavior-y: none;
+}
+
 .studio-shell {
   display: flex;
   flex-direction: column;

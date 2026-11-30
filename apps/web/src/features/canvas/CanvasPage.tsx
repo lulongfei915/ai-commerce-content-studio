@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect } from 'react';
 
 import type { Session } from '../auth/session';
-import { actionError } from '../creation/api';
 import type { Draft, DraftEdits } from '../creation/api';
 import type { Category } from '../products/api';
 import type { Task } from '../tasks/api';
 import { CanvasBoard } from './CanvasBoard';
-import { getCanvas, putLayout, putViewport } from './api';
+import { putLayout, putViewport } from './api';
 import type { Canvas, Positions, Viewport } from './api';
 import { useVersionedSave } from './useVersionedSave';
-import './canvas.css';
 
 const initialViewport = { x: 0, y: 0, zoom: 1 };
 
@@ -30,93 +28,20 @@ export type CanvasProps = {
   onEdit: (id: string, edits: DraftEdits | undefined) => void;
   onDiscard: (id: string) => void;
   onSaved: (draft: Draft) => void;
-  onMerge: (drafts: Draft[]) => void;
   onBusy: (busy: boolean) => void;
   onSpatialDirty: (dirty: boolean) => void;
 };
 
-export function CanvasPage(props: CanvasProps) {
-  const { task, onMerge } = props;
-  const [canvas, setCanvas] = useState<Canvas>();
-  const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
-  const requestId = useRef(0);
-  const load = useCallback(
-    async (signal?: AbortSignal) => {
-      const request = ++requestId.current;
-      const updated = await getCanvas(task.id, signal);
-      if (!signal?.aborted && request === requestId.current) {
-        setCanvas(updated);
-        onMerge(updated.creations);
-        setError('');
-      }
-      return updated;
-    },
-    [task.id, onMerge],
-  );
+type CanvasPageProps = CanvasProps & {
+  reload: () => Promise<Canvas>;
+  onReady: () => void;
+};
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const refresh = () =>
-      void load(controller.signal).catch((cause: unknown) => {
-        if (!controller.signal.aborted) setError(actionError(cause));
-      });
-    const resultsChanged = (event: Event) => {
-      if ((event as CustomEvent).detail === task.id) refresh();
-    };
-    refresh();
-    window.addEventListener('studio-results', resultsChanged);
-    return () => {
-      window.removeEventListener('studio-results', resultsChanged);
-      controller.abort();
-    };
-  }, [retry, load, task.id]);
-  const running = canvas?.nodes.some((node) =>
-    ['queued', 'running', 'generating', 'saving'].includes(node.status),
-  );
-  useEffect(() => {
-    if (!running) return;
-    const controller = new AbortController();
-    const timer = window.setInterval(() => {
-      void load(controller.signal).catch(() => {});
-    }, 5000);
-    return () => {
-      window.clearInterval(timer);
-      controller.abort();
-    };
-  }, [running, load]);
-
-  return (
-    <div>
-      {error && (
-        <p role="alert" className="work-error">
-          {error}{' '}
-          <button type="button" onClick={() => setRetry((value) => value + 1)}>
-            重试读取画布
-          </button>
-        </p>
-      )}
-      {!canvas && !error && <p role="status">正在加载画布…</p>}
-      {canvas && <CanvasState
-        {...props}
-        canvas={canvas}
-        reload={load}
-        onDiscard={(id) => {
-          const nodeId = `creation:${id}`;
-          setCanvas((current) => current && ({
-            ...current,
-            nodes: current.nodes.filter((node) => node.id !== nodeId),
-            edges: current.edges.filter((edge) => edge.target !== nodeId),
-            creations: current.creations.filter((draft) => draft.id !== id),
-          }));
-          props.onDiscard(id);
-        }}
-      />}
-    </div>
-  );
+export function CanvasPage({ canvas, ...props }: CanvasPageProps & { canvas?: Canvas }) {
+  return canvas ? <CanvasState {...props} canvas={canvas} /> : null;
 }
 
-function CanvasState(props: CanvasProps & { canvas: Canvas; reload: () => Promise<Canvas> }) {
+function CanvasState(props: CanvasPageProps & { canvas: Canvas }) {
   const { task, canvas, session, onSpatialDirty, reload } = props;
   const token = session.csrf_token;
   const layout = useVersionedSave<Positions>(

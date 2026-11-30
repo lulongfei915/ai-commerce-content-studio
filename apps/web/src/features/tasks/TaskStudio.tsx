@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeftOutlined,
   SafetyOutlined,
@@ -6,7 +6,7 @@ import {
 } from '@ant-design/icons';
 
 import type { Session } from '../auth/session';
-import { CanvasLoadBoundary } from '../canvas/CanvasLoadBoundary';
+import { CanvasWorkspace } from '../canvas/CanvasWorkspace';
 import { actionError, createDraft, listDrafts } from '../creation/api';
 import type { Draft, DraftEdits } from '../creation/api';
 import { QuickCreation } from '../creation/QuickCreation';
@@ -24,10 +24,6 @@ import { CanvasTaskMode } from './CanvasTaskMode';
 import { TaskActions } from './TaskActions';
 import type { CreationEntry } from './entryPreference';
 import '../canvas/canvas-workspace.css';
-
-const CanvasPage = lazy(() =>
-  import('../canvas/CanvasPage').then(({ CanvasPage }) => ({ default: CanvasPage })),
-);
 
 export function TaskStudio({
   session,
@@ -361,31 +357,27 @@ export function TaskStudio({
           initialDraft={initialDraft} results={results} resultsError={resultsError} refreshResults={refreshResults} />
       )}
       {canvas && (
-        <CanvasLoadBoundary>
-          <Suspense fallback={<p role="status">正在加载画布…</p>}>
-            <CanvasPage
-              task={task}
-              categories={categories}
-              session={session}
-              active={active}
-              edits={edits}
-              drafts={drafts}
-              busy={busy}
-              onSelect={setActive}
-              onCreate={create}
-              onEdit={edit}
-              onDiscard={(id) => {
-                setDrafts((current) => current.filter((draft) => draft.id !== id));
-                setActive((current) => current === id ? '' : current);
-                edit(id, undefined);
-              }}
-              onSaved={save}
-              onMerge={merge}
-              onBusy={setEditing}
-              onSpatialDirty={setSpatialDirty}
-            />
-          </Suspense>
-        </CanvasLoadBoundary>
+        <CanvasWorkspace
+          task={task}
+          categories={categories}
+          session={session}
+          active={active}
+          edits={edits}
+          drafts={drafts}
+          busy={busy}
+          onSelect={setActive}
+          onCreate={create}
+          onEdit={edit}
+          onDiscard={(id) => {
+            setDrafts((current) => current.filter((draft) => draft.id !== id));
+            setActive((current) => current === id ? '' : current);
+            edit(id, undefined);
+          }}
+          onSaved={save}
+          onMerge={merge}
+          onBusy={setEditing}
+          onSpatialDirty={setSpatialDirty}
+        />
       )}
     </section>
   );

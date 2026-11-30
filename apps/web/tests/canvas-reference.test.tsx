@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 
 import type { Canvas, CanvasNode } from '../src/features/canvas/api';
-import { CanvasPage } from '../src/features/canvas/CanvasPage';
+import { CanvasWorkspace } from '../src/features/canvas/CanvasWorkspace';
 import { defaults, type Draft, type Reference } from '../src/features/creation/api';
 import type { Product } from '../src/features/products/api';
 
@@ -30,11 +30,13 @@ const reference: Reference = {
 };
 const noop = () => {};
 
+beforeAll(async () => { await import('../src/features/canvas/CanvasPage'); });
+
 function Fixture({ initial }: { initial: Draft }) {
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   return (
-    <CanvasPage
+    <CanvasWorkspace
       task={{ id: 'task', name: '参考测试', status: 'active', version: 1, products: [product], positions: [] }}
       categories={[]}
       session={{

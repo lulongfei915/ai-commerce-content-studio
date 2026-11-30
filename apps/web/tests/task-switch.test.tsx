@@ -221,7 +221,9 @@ test('canvas can return directly to all tasks and change the creation method wit
     for (const { task, draft } of [red, blue]) {
       if (path === `/api/v1/tasks/${task.id}`) return Response.json(task);
       if (path === `/api/v1/tasks/${task.id}/creations`) return Response.json([draft]);
-      if (path === `/api/v1/tasks/${task.id}/canvas`) return Response.json({ nodes: [], edges: [], version: 0 });
+      if (path === `/api/v1/tasks/${task.id}/canvas`) return Response.json({
+        nodes: [], edges: [], creations: [], layout: { version: 0, positions: [] }, viewport: null,
+      });
     }
     return Response.json([]);
   }));
