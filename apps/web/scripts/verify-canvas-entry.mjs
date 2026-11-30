@@ -2,13 +2,14 @@
 import { chromium, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const origin = process.env.STUDIO_PREVIEW_URL ?? 'http://127.0.0.1:5173';
 const screenshotDirectory = process.env.STUDIO_CANVAS_SCREENSHOTS;
 const session = {
   tenant: { id: 'studio', slug: 'studio', name: '造物' }, user_id: 'user',
   email: 'test@example.test', csrf_token: 'test', role: 'admin',
-  permissions: ['view', 'create', 'manage', 'review'],
+  permissions: ['view', 'create', 'manage', 'review', 'adopt'],
 };
 const product = {
   id: 'product', sku: 'CUP-01', name: '咖啡杯', category: 'apparel', version: 1, facts: {}, photos: [],
@@ -180,16 +181,106 @@ async function checkScroll(browser, width, count) {
   }
 }
 
+async function checkResultPreview(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: 760 } });
+  const preview = page.getByRole('dialog', { name: '图片结果预览' });
+  const draft = { ...node, id: 'creation:draft', source_id: 'draft', kind: 'creation', label: '图片生成' };
+  const result = {
+    ...node, id: 'result:result', source_id: 'result', kind: 'result', label: 'coffee-product-result-v1.png',
+    source_creation_id: 'draft', execution_id: '451078c6-3be4-4c74-b4a9-9aff731f3908',
+    file_version: 1, source_version: 1, previewable: true, purpose: 'main',
+  };
+  const resultNode = page.locator('.react-flow__node[data-id="result:result"]');
+  const more = preview.getByRole('button', { name: '更多操作' });
+  const adopt = preview.getByRole('button', { name: '采用至交付' });
+  let status = 'approved';
+  let receipt = null;
+  let revokePayload;
+  try {
+    await openList(page, 3, route => route.fulfill({ json: {
+      nodes: [draft, { ...result, status }], edges: [], creations: [],
+      layout: { positions: [{ id: result.id, x: 36, y: 80 }, { id: draft.id, x: 300, y: 300 }], version: 1 },
+      viewport: savedViewport,
+    } }));
+    await page.route('**/assets/result', route => route.fulfill({ json: {
+      version: 1, media: 'image', status, product_id: product.id, purpose: 'main',
+    } }));
+    await page.route('**/assets/result/revoke', route => {
+      revokePayload = route.request().postDataJSON();
+      status = 'revoked';
+      return route.fulfill({ json: { status } });
+    });
+    await page.route('**/delivery-positions/position/adoption', route => {
+      if (route.request().method() === 'PUT') {
+        expect(route.request().postDataJSON()).toEqual({ version_id: 'result' });
+        receipt = { version_id: 'result', download: '/download' };
+      }
+      return route.fulfill({ json: receipt });
+    });
+    await page.route('**/results/result/preview?*', route => route.fulfill({
+      path: fileURLToPath(new URL('../src/features/tasks/sneaker-white.jpg', import.meta.url)),
+      contentType: 'image/jpeg',
+    }));
+    await enter(page, '画布');
+    await resultNode.dblclick();
+    const image = preview.getByRole('img', { name: '生成图片' });
+    const original = preview.getByRole('link', { name: '查看大图' });
+    await expect.poll(() => image.evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
+    await expect(image).toBeInViewport({ ratio: 0.999 });
+    await expect(adopt).toBeInViewport({ ratio: 0.999 });
+    await expect(original).toBeInViewport({ ratio: 0.999 });
+    expect((await original.boundingBox()).y + (await original.boundingBox()).height)
+      .toBeLessThanOrEqual((await image.boundingBox()).y);
+    expect(await preview.locator('.canvas-panel-content').evaluate(el => el.scrollWidth))
+      .toBeLessThanOrEqual(await preview.locator('.canvas-panel-content').evaluate(el => el.clientWidth));
+    const badgeBox = await preview.getByText('已批准', { exact: true }).boundingBox();
+    const adoptBox = await adopt.boundingBox();
+    if (width === 320) expect(adoptBox.y).toBeGreaterThan(badgeBox.y + badgeBox.height);
+    else if (width > 700) expect(Math.abs(adoptBox.y - badgeBox.y)).toBeLessThan(8);
+    await expect(preview.getByText('素材信息').locator('..')).not.toHaveAttribute('open', '');
+    if (screenshotDirectory) await page.screenshot({ path: join(screenshotDirectory, `result-preview-${width}.png`) });
+
+    await more.click();
+    const locate = preview.getByRole('menuitem', { name: '定位来源节点' });
+    await expect(locate).toBeInViewport({ ratio: 0.999 });
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+    await expect(preview).toBeVisible();
+
+    await adopt.click();
+    await expect(preview.getByText('已采用', { exact: true })).toBeVisible();
+    await more.click();
+    await preview.getByRole('menuitem', { name: '撤回批准' }).click();
+    const reason = preview.getByRole('textbox', { name: '撤回原因' });
+    await expect(reason).toBeFocused();
+    const revoke = preview.getByRole('button', { name: '撤回该版本批准' });
+    await expect(revoke).toBeDisabled();
+    await reason.fill('需要更正商品文案');
+    await revoke.click();
+    await expect(preview.getByText('已撤回', { exact: true })).toBeVisible();
+    await expect(adopt).toHaveCount(0);
+    expect(revokePayload).toEqual({ version: 1, reason: '需要更正商品文案' });
+
+    await more.click();
+    await locate.click();
+    await expect(preview).toBeHidden();
+    await expect(page.getByRole('button', { name: '编辑节点' })).toBeVisible();
+  } finally {
+    await page.close();
+  }
+}
+
 if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
   const results = await Promise.allSettled([
     checkEntry(browser, 1280, true), checkEntry(browser, 390, false), checkEntry(browser, 320, false),
     checkScroll(browser, 1280, 3), checkScroll(browser, 1280, 32), checkScroll(browser, 390, 32),
+    checkResultPreview(browser, 1280), checkResultPreview(browser, 320),
   ]);
   const failures = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : []);
-  if (failures.length) throw new AggregateError(failures, 'Canvas entry and scroll checks failed.');
-  console.log('Canvas entry and scroll checks passed.');
+  if (failures.length) throw new AggregateError(failures, 'Canvas entry, scroll and result preview checks failed.');
+  console.log('Canvas entry, scroll and result preview checks passed.');
 } finally {
   await browser.close();
 }

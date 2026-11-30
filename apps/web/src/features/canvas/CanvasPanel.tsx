@@ -138,7 +138,7 @@ export function CanvasPanel({
       if (event.key !== 'Escape' || event.isComposing || stage.querySelector('dialog[open]')) return;
       if (
         event.target instanceof Element &&
-        event.target.closest('[data-parameter-open], [data-reference-mention-open], [data-material-open], .composer-material-menu')
+        event.target.closest('[data-parameter-open], [data-reference-mention-open], [data-material-open], .composer-material-menu, .canvas-preview-menu, .canvas-preview-more[aria-expanded="true"]')
       ) return;
       event.stopPropagation();
       event.preventDefault();
@@ -184,7 +184,7 @@ export function CanvasPanel({
               'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), details > summary:first-child, video[controls], [tabindex="0"]',
             ),
           ).filter((item) =>
-            !item.closest('details:not([open]) > :not(summary)') && item.getClientRects().length > 0,
+            !item.closest('details:not([open]) > :not(summary), .canvas-preview-menu') && item.getClientRects().length > 0,
           );
           const first = items[0];
           const last = items.at(-1);

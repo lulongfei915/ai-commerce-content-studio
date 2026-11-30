@@ -773,8 +773,13 @@
   padding: 12px;
   color: var(--canvas-muted);
 }
+.canvas-preview-original {
+  justify-self: end;
+  margin: 6px 6px 4px;
+}
 .canvas-preview-meta,
-.canvas-preview-status {
+.canvas-preview-status,
+.canvas-preview-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -786,15 +791,53 @@
 .canvas-preview-status {
   color: var(--canvas-muted);
 }
+.canvas-preview-status > span {
+  white-space: nowrap;
+}
+.canvas-preview-actions {
+  margin-inline-start: auto;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.canvas-preview-adopted {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  color: var(--canvas-muted);
+  white-space: nowrap;
+}
 .canvas-preview-state {
   padding: 2px 6px;
   border-radius: 4px;
   background: var(--canvas-ground);
   color: var(--work-text);
 }
-.workspace .canvas-preview-meta button {
+.workspace .canvas-preview-meta button,
+.canvas-preview a.canvas-preview-command {
   min-height: 32px;
   padding: 4px 8px;
+  white-space: nowrap;
+}
+.workspace button.canvas-preview-more {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  padding: 0;
+  font-size: 16px;
+}
+.canvas-preview a.canvas-preview-command {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 6px;
+  color: var(--work-text);
+  text-decoration: none;
+}
+.canvas-preview a.canvas-preview-command:is(:hover, :focus-visible) {
+  border-color: var(--canvas-accent);
+  color: var(--canvas-accent);
 }
 .canvas-preview-section {
   border-top: 1px solid var(--canvas-border);
@@ -810,7 +853,7 @@
 }
 .canvas-preview-section dl > div {
   display: grid;
-  grid-template-columns: 4em minmax(0, 1fr);
+  grid-template-columns: 5em minmax(0, 1fr);
   gap: 8px;
 }
 .canvas-preview-section dt {
@@ -820,14 +863,23 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.canvas-preview-section > a {
-  display: inline-block;
-  margin: 0 2px 8px;
-}
-.canvas-preview-section fieldset {
+.canvas-preview-section fieldset,
+.canvas-preview-revocation {
   min-width: 0;
   margin: 0;
+  border: 0;
+  padding: 8px 2px;
   overflow-wrap: anywhere;
+}
+.canvas-preview-section legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.canvas-preview-revocation {
+  border-top: 1px solid var(--canvas-border);
 }
 .studio-dialog-in-canvas {
   position: fixed;

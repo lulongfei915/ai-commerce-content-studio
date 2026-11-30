@@ -1,4 +1,4 @@
-import { NodeIndexOutlined } from '@ant-design/icons';
+import { ExpandOutlined, NodeIndexOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 
 import type { Session } from '../auth/session';
@@ -30,10 +30,23 @@ export function CanvasNodePreview({
   const detailed = mediaUrl && result && node.media === 'image' ? `${mediaUrl}&detailed=true` : undefined;
   const preview = detailed ?? mediaUrl;
   const source = node.source_creation_id;
+  const locate = source ? () => onLocate(`creation:${source}`) : undefined;
+  const status = (
+    <p className="canvas-preview-status">
+      <span className="canvas-preview-state">{statusLabel[node.status] ?? node.status}</span>
+      {result && node.source_version ? <span>结果 V{node.source_version}</span> : null}
+      {node.file_version ? <span>文件 V{node.file_version}</span> : null}
+    </p>
+  );
 
   return (
     <div className="canvas-preview">
       <div className="canvas-preview-media">
+        {detailed && (
+          <a className="canvas-preview-original canvas-preview-command" href={detailed} target="_blank" rel="noreferrer">
+            <ExpandOutlined aria-hidden="true" /> 查看大图
+          </a>
+        )}
         {preview && failedPreview !== preview ? (
           video ? (
             <video
@@ -57,32 +70,26 @@ export function CanvasNodePreview({
           </p>
         )}
       </div>
-      <div className="canvas-preview-meta">
-        <p className="canvas-preview-status">
-          <span className="canvas-preview-state">{statusLabel[node.status] ?? node.status}</span>
-          {result && node.source_version ? <span>结果 V{node.source_version}</span> : null}
-          {node.file_version ? <span>文件 V{node.file_version}</span> : null}
-        </p>
-        {source && (
-          <button type="button" onClick={() => onLocate(`creation:${source}`)}>
-            <NodeIndexOutlined aria-hidden="true" /> 定位来源节点
-          </button>
-        )}
-      </div>
+      {result && !video ? (
+        <VersionActions id={node.source_id} task={task} session={session} refresh={refresh}
+          showMediaContext={false} previewActions={{ status, onLocate: locate }} />
+      ) : (
+        <div className="canvas-preview-meta">
+          {status}
+          {locate && (
+            <button type="button" onClick={locate}>
+              <NodeIndexOutlined aria-hidden="true" /> 定位来源节点
+            </button>
+          )}
+        </div>
+      )}
       <details className="canvas-preview-section">
         <summary>素材信息</summary>
         <dl>
           <div><dt>文件名</dt><dd>{node.label}</dd></div>
           {node.execution_id && <div><dt>执行编号</dt><dd>{node.execution_id}</dd></div>}
         </dl>
-        {detailed && <a href={detailed} target="_blank" rel="noreferrer">查看大图</a>}
       </details>
-      {result && node.media === 'image' && (
-        <details className="canvas-preview-section">
-          <summary>审核与版本操作</summary>
-          <VersionActions id={node.source_id} task={task} session={session} refresh={refresh} showMediaContext={false} />
-        </details>
-      )}
     </div>
   );
 }

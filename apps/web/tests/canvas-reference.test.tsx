@@ -32,16 +32,19 @@ const noop = () => {};
 
 beforeAll(async () => { await import('../src/features/canvas/CanvasPage'); });
 
-function Fixture({ initial }: { initial: Draft }) {
+function Fixture({ initial, review }: { initial: Draft; review: boolean }) {
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   return (
     <CanvasWorkspace
-      task={{ id: 'task', name: '参考测试', status: 'active', version: 1, products: [product], positions: [] }}
+      task={{ id: 'task', name: '参考测试', status: 'active', version: 1, products: [product],
+        positions: review ? [{ id: 'position', product_id: product.id, purpose: 'main', status: 'unfilled' }] : [],
+      }}
       categories={[]}
       session={{
         user_id: 'person', email: 'studio@example.test', tenant: { id: 'company', slug: 'studio', name: 'Studio' },
-        role: 'designer', permissions: ['view', 'create'], csrf_token: 'csrf-test',
+        role: 'designer', permissions: review ? ['view', 'create', 'review', 'adopt'] : ['view', 'create'],
+        csrf_token: 'csrf-test',
       }}
       active="" drafts={[draft]} edits={{}} busy={busy} onBusy={setBusy}
       onSaved={setDraft} onSelect={noop} onMerge={noop} onEdit={noop} onDiscard={noop}
@@ -50,7 +53,7 @@ function Fixture({ initial }: { initial: Draft }) {
   );
 }
 
-function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode[] = [], positioned = false) {
+function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode[] = [], positioned = false, review = false) {
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     unobserve() {}
@@ -61,6 +64,16 @@ function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode
   });
   let saved = initial;
   let removed = false;
+  let resultStatus = 'approved';
+  let receipt: { version_id: string; download: string } | null = null;
+  const adopt = vi.fn(() => {
+    receipt = { version_id: 'result-version', download: '/download' };
+    return Response.json(receipt);
+  });
+  const revoke = vi.fn<(init?: RequestInit) => Response>(() => {
+    resultStatus = 'revoked';
+    return Response.json({ status: resultStatus });
+  });
   const discard = vi.fn(() => {
     removed = true;
     return new Response(null, { status: 204 });
@@ -75,7 +88,9 @@ function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode
     if (url.includes('/canvas/creations/draft?') && init?.method === 'DELETE') return discard();
     if (url.endsWith('/tasks/task/canvas')) {
       const canvas: Canvas = {
-        nodes: removed ? [source] : [source, target, ...extraNodes], creations: removed ? [] : [saved],
+        nodes: removed ? [source] : [source, target, ...extraNodes.map((node) =>
+          node.id === 'result:result-version' ? { ...node, status: resultStatus } : node,
+        )], creations: removed ? [] : [saved],
         edges: (removed ? [] : saved.references).map((ref) => ({
           id: ref.id, source: source.id, target: target.id, usage: ref.usage,
         })),
@@ -84,13 +99,18 @@ function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode
       };
       return Response.json(canvas);
     }
+    if (url.endsWith('/delivery-positions/position/adoption')) {
+      return init?.method === 'PUT' ? adopt() : Response.json(receipt);
+    }
+    if (url.endsWith('/assets/result-version/revoke')) return revoke(init);
     if (url.endsWith('/assets/result-version')) return Response.json({
-      media: 'image', status: 'approved', task_id: 'task', version: 3, file_version: 2, product_id: product.id,
+      media: 'image', status: resultStatus, task_id: 'task', version: 3, file_version: 2,
+      product_id: product.id, purpose: 'main',
     });
     return Response.json([]);
   });
-  render(<Fixture initial={initial} />);
-  return { write, discard };
+  render(<Fixture initial={initial} review={review} />);
+  return { write, discard, adopt, revoke };
 }
 
 async function connectFromNodeToolbar() {
@@ -163,26 +183,58 @@ const result: CanvasNode = {
     status: 'approved', previewable: true, referenceable: true,
 };
 
-test('a result preview shows the selected file and keeps source metadata collapsed', async () => {
-  renderCanvas(original, false, [result], true);
+async function openResultPreview() {
   const resultNode = await screen.findByLabelText(`${result.label} · ${product.sku}`);
   fireEvent.click(resultNode);
 
   const tools = screen.getByLabelText('节点操作');
   expect(tools).not.toHaveTextContent(result.label);
   fireEvent.click(within(tools).getByRole('button', { name: '预览节点' }));
+  return { resultNode, preview: await screen.findByRole('dialog', { name: '图片结果预览' }) };
+}
 
-  const preview = await screen.findByRole('dialog', { name: '图片结果预览' });
+test('a result preview shows the detailed image link and keeps source metadata collapsed', async () => {
+  renderCanvas(original, false, [result], true);
+  const { resultNode, preview } = await openResultPreview();
   expect(screen.queryByLabelText('节点操作')).not.toBeInTheDocument();
   expect(within(preview).getByRole('img', { name: '生成图片' })).toHaveAttribute('src',
     expect.stringContaining('file_version=2&source_version=3&detailed=true'));
+  expect(within(preview).getByRole('link', { name: '查看大图' })).toHaveAttribute('href',
+    expect.stringContaining('file_version=2&source_version=3&detailed=true'));
   expect(within(preview).getByText('已批准')).toBeInTheDocument();
   expect(within(preview).getByText('素材信息').closest('details')).not.toHaveAttribute('open');
-  expect(within(preview).getByText('审核与版本操作').closest('details')).not.toHaveAttribute('open');
-  expect(within(preview).getByRole('button', { name: '定位来源节点' })).toBeInTheDocument();
+  expect(within(preview).queryByRole('button', { name: '采用至交付' })).not.toBeInTheDocument();
 
   fireEvent.keyDown(within(preview).getByRole('button', { name: '关闭画布浮层' }), { key: 'Escape' });
   await waitFor(() => expect(resultNode).toHaveFocus());
+});
+
+test('an approved result can be adopted without expanding any details', async () => {
+  const { adopt } = renderCanvas(original, false, [result], true, true);
+  const { preview } = await openResultPreview();
+  const adoptButton = await within(preview).findByRole('button', { name: '采用至交付' });
+  expect(adoptButton.closest('details')).toBeNull();
+  fireEvent.click(adoptButton);
+  expect(await within(preview).findByText('已采用')).toBeVisible();
+  expect(adopt).toHaveBeenCalledOnce();
+  expect(within(preview).queryByRole('button', { name: '采用至交付' })).not.toBeInTheDocument();
+});
+
+test('revoking approval from the preview menu requires a reason', async () => {
+  const { revoke } = renderCanvas(original, false, [result], true, true);
+  const { preview } = await openResultPreview();
+  await within(preview).findByRole('button', { name: '采用至交付' });
+  expect(within(preview).queryByRole('textbox', { name: '撤回原因' })).not.toBeInTheDocument();
+  fireEvent.click(within(preview).getByRole('button', { name: '更多操作' }));
+  await waitFor(() => expect(screen.getByRole('menuitem', { name: '定位来源节点' })).toBeVisible());
+  fireEvent.click(screen.getByRole('menuitem', { name: '撤回批准' }));
+  const reason = within(preview).getByRole('textbox', { name: '撤回原因' });
+  const confirm = within(preview).getByRole('button', { name: '撤回该版本批准' });
+  expect(confirm).toBeDisabled();
+  fireEvent.change(reason, { target: { value: '需要更正商品文案' } });
+  fireEvent.click(confirm);
+  await waitFor(() => expect(within(preview).queryByRole('textbox', { name: '撤回原因' })).not.toBeInTheDocument());
+  expect(JSON.parse(String(revoke.mock.calls[0][0]?.body))).toEqual({ version: 3, reason: '需要更正商品文案' });
 });
 
 test('generated images stay on their source node, with each result available for preview', async () => {

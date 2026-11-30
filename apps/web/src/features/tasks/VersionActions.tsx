@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckOutlined, DownloadOutlined } from '@ant-design/icons';
+import { CheckOutlined, DownloadOutlined, EllipsisOutlined, NodeIndexOutlined } from '@ant-design/icons';
+import { Dropdown } from 'antd';
 import { apiDelete, apiFetch, apiWrite } from '../../shared/api/client';
 import type { Session } from '../auth/session';
 import { actionError, type Draft } from '../creation/api';
@@ -25,6 +26,7 @@ export function VersionActions({
   showMediaContext = true,
   readOnly = false,
   deliveryActions,
+  previewActions,
 }: {
   id: string;
   task: Task;
@@ -39,6 +41,7 @@ export function VersionActions({
   showMediaContext?: boolean;
   readOnly?: boolean;
   deliveryActions?: { receipt: string; setBusy: (busy: boolean) => void };
+  previewActions?: { status: ReactNode; onLocate?: () => void };
 }) {
   const [asset, setAsset] = useState<TaskResult>();
   const [reason, setReason] = useState('');
@@ -46,6 +49,9 @@ export function VersionActions({
   const [fetchedReceipt, setReceipt] = useState('');
   const receipt = deliveryActions?.receipt ?? fetchedReceipt;
   const [busy, setBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [revokeOpen, setRevokeOpen] = useState(false);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState('');
   const [region, setRegion] = useState<number[]>();
   const [timeRange, setTimeRange] = useState<[string, string]>(['', '']);
@@ -100,9 +106,77 @@ export function VersionActions({
       .catch(() => {});
     return () => ctl.abort();
   }, [path, revision, onAssetChange]);
-  if (!asset) return error
-    ? <p role="alert">{error}</p>
-    : !showMediaContext ? <p role="status">正在加载版本信息</p> : null;
+  const canRevoke = !readOnly && asset?.status === 'approved' && session.permissions.includes('review');
+  const mayAdopt = !readOnly && pos && asset?.status === 'approved' &&
+    (asset.media !== 'video' || lineage?.storyboard) && session.permissions.includes('adopt');
+  const downloadLink = !deliveryLayout && asset?.status === 'approved' && receipt &&
+    session.permissions.includes('download') && (
+      <a href={receipt} download className={previewActions ? 'canvas-preview-command' : undefined}>
+        <DownloadOutlined aria-hidden="true" /> 下载采用版本
+      </a>
+    );
+  const remove = () => void run(async () => { await apiDelete(adoption, token); setReceipt(''); });
+  const adopt = () => void run(async () => {
+    const value = await apiWrite<{ download: string }>(adoption, token, { version_id: id }, 'PUT');
+    setReceipt(value.download);
+  });
+  function closeMenu() {
+    setMenuOpen(false);
+    menuTrigger.current?.focus();
+  }
+  const menuItems = [
+    ...(previewActions?.onLocate ? [{
+      key: 'locate', label: '定位来源节点', icon: <NodeIndexOutlined aria-hidden="true" />,
+    }] : []),
+    ...(mayAdopt && receipt ? [{ key: 'remove', label: '撤回采用' }] : []),
+    ...(canRevoke ? [{ key: 'revoke', label: '撤回批准', danger: true }] : []),
+  ];
+  const previewRow = previewActions && (
+    <div className="canvas-preview-meta">
+      {previewActions.status}
+      {(mayAdopt || downloadLink || menuItems.length > 0) && (
+        <div className="canvas-preview-actions">
+          {mayAdopt && (receipt ? (
+            <span className="canvas-preview-adopted"><CheckOutlined aria-hidden="true" /> 已采用</span>
+          ) : (
+            <button type="button" className="work-primary" disabled={busy} onClick={adopt}>采用至交付</button>
+          ))}
+          {downloadLink}
+          {menuItems.length > 0 && (
+            <Dropdown
+              trigger={['click']}
+              placement="bottomRight"
+              overlayClassName="studio-canvas-menu canvas-preview-menu"
+              getPopupContainer={(trigger) => trigger.closest<HTMLElement>('.canvas-panel') ?? document.body}
+              open={menuOpen}
+              onOpenChange={setMenuOpen}
+              autoFocus
+              menu={{
+                items: menuItems,
+                onKeyDown: (event) => { if (event.key === 'Escape') closeMenu(); },
+                onClick: ({ key }) => {
+                  closeMenu();
+                  if (key === 'locate') previewActions.onLocate?.();
+                  if (key === 'remove') remove();
+                  if (key === 'revoke') setRevokeOpen(true);
+                },
+              }}
+            >
+              <button ref={menuTrigger} type="button" className="canvas-preview-more" disabled={busy}
+                aria-label="更多操作" title="更多操作" aria-haspopup="menu" aria-expanded={menuOpen}
+                onKeyDown={(event) => { if (menuOpen && event.key === 'Escape') closeMenu(); }}>
+                <EllipsisOutlined aria-hidden="true" />
+              </button>
+            </Dropdown>
+          )}
+        </div>
+      )}
+    </div>
+  );
+  if (!asset) return <>
+    {previewRow}
+    {error ? <p role="alert">{error}</p> : !showMediaContext ? <p role="status">正在加载版本信息</p> : null}
+  </>;
   const product = task.products.find((p) => p.id === asset.product_id);
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -201,7 +275,19 @@ export function VersionActions({
       {lineage?.parent_version_id && <p>返工来源 · {lineage.parent_version_id}</p>}
     </>
   );
-  const revocation = !readOnly && asset.status === 'approved' && session.permissions.includes('review') && (
+  function revokeApproval() {
+    if (!asset) return;
+    void run(async () => {
+      await apiWrite(path + '/revoke', token, { version: asset.version, reason });
+      if (previewActions) {
+        setRevokeOpen(false);
+        setReason('');
+        setAsset({ ...asset, status: 'revoked' });
+        requestAnimationFrame(() => menuTrigger.current?.focus());
+      }
+    });
+  }
+  const revocation = canRevoke && !previewActions && (
     <details className="review-revocation">
       <summary>撤回批准</summary>
       <div className="review-revocation-fields">
@@ -210,26 +296,24 @@ export function VersionActions({
           撤回原因
           <input value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
-        <button type="button" disabled={!reason.trim()} onClick={() =>
-          void run(() => apiWrite(path + '/revoke', token, { version: asset.version, reason }))}>
+        <button type="button" disabled={!reason.trim()} onClick={revokeApproval}>
           撤回该版本批准
         </button>
       </div>
     </details>
   );
-  const mayAdopt = !readOnly && pos && (!isVideo || lineage?.storyboard)
-    && asset.status === 'approved' && session.permissions.includes('adopt');
-  const remove = () => void run(async () => { await apiDelete(adoption, token); setReceipt(''); });
   const photos = product?.photos.map((p) => (
     <a key={p.file_id} href={photoPreviewUrl(product.id, p.file_id)} target="_blank" rel="noreferrer">
       <img width={90} src={photoPreviewUrl(product.id, p.file_id)} alt={`${product.sku} 实拍 V${p.version}`} />
     </a>
   ));
-  return (
+  const canRework = !readOnly && asset.status === 'rejected' && session.permissions.includes('create');
+  const hasReviewNotes = Boolean(lineage?.decision?.reason || lineage?.decision?.revocation?.reason ||
+    lineage?.decision?.time_notes?.length || lineage?.storyboard || lineage?.parent_version_id);
+  const form = (
     <fieldset className={`work-form${reviewLayout ? ' review-dialog-form' : ''}${deliveryLayout ? ' delivery-version-tools' : ''}`} disabled={busy}>
       <legend className={reviewLayout || deliveryLayout ? 'review-dialog-legend' : undefined}>版本处理</legend>
-      {deliveryLayout ? (lineage?.decision?.reason || lineage?.decision?.revocation?.reason ||
-        lineage?.decision?.time_notes?.length || lineage?.storyboard || lineage?.parent_version_id ? (
+      {deliveryLayout ? (hasReviewNotes ? (
           <details className="delivery-detail-section" open={asset.status === 'revoked' || asset.status === 'rejected'}>
             <summary>审核与版本记录</summary>
             {reviewNotes}
@@ -310,7 +394,7 @@ export function VersionActions({
           </div>
         </details>
       )}
-      {!readOnly && asset.status === 'rejected' && session.permissions.includes('create') && (
+      {canRework && (
         <button
           onClick={() =>
             void run(async () => {
@@ -325,23 +409,9 @@ export function VersionActions({
           {isVideo ? '返工整条视频' : '返工该图片'}
         </button>
       )}
-      {mayAdopt && (!deliveryLayout || !receipt) && (
+      {!previewActions && mayAdopt && (!deliveryLayout || !receipt) && (
         <>
-          <button
-            onClick={() =>
-              void run(async () => {
-                const value = await apiWrite<{ download: string }>(
-                  adoption,
-                  token,
-                  { version_id: id },
-                  'PUT',
-                );
-                setReceipt(value.download);
-              })
-            }
-          >
-            采用至交付
-          </button>
+          <button onClick={adopt}>采用至交付</button>
           {!deliveryLayout && receipt && (
             <button onClick={remove}>
               撤回采用
@@ -349,12 +419,35 @@ export function VersionActions({
           )}
         </>
       )}
-      {!deliveryLayout && asset.status === 'approved' && receipt && session.permissions.includes('download') && (
-        <a href={receipt} download>
-          <DownloadOutlined /> 下载采用版本
-        </a>
-      )}
-      {error && <p role="alert">{error}</p>}
+      {!previewActions && downloadLink}
+      {!previewActions && error && <p role="alert">{error}</p>}
     </fieldset>
   );
+  if (!previewActions) return form;
+  return <>
+    {previewRow}
+    {revokeOpen && canRevoke && (
+      <fieldset className="canvas-preview-revocation work-form" disabled={busy}>
+        <label>
+          撤回原因
+          <input autoFocus value={reason} onChange={(event) => setReason(event.target.value)} />
+        </label>
+        <div className="work-actions">
+          <button type="button" onClick={() => {
+            setRevokeOpen(false);
+            setReason('');
+            menuTrigger.current?.focus();
+          }}>取消</button>
+          <button type="button" disabled={!reason.trim()} onClick={revokeApproval}>撤回该版本批准</button>
+        </div>
+      </fieldset>
+    )}
+    {(canReview || canRework || hasReviewNotes) && (
+      <details className="canvas-preview-section">
+        <summary>{canReview ? '审核结果' : canRework ? '审核与返工' : '审核记录'}</summary>
+        {form}
+      </details>
+    )}
+    {error && <p role="alert">{error}</p>}
+  </>;
 }
