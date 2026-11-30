@@ -1,6 +1,9 @@
 import base64
 import json
+import os
+import subprocess
 from datetime import datetime, timezone
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -148,4 +151,62 @@ def test_dispatch_orders_recovery_before_tenant_round_robin():
     assert dispatch_order(rows) == ["a-saving", "b-polling", "a1", "b1", "a2", "b2"]
     assert dispatch_order(rows, after_tenant="alpha", queued_limit=2) == [
         "a-saving", "b-polling", "b1", "a1",
+    ]
+
+
+def test_dispatch_can_hold_an_old_execution_without_holding_new_jobs(client, db, monkeypatch):
+    from contextlib import nullcontext
+
+    from app.entrypoints import scheduler
+
+    headers, product, _, task = setup_task(client, db)
+    draft = create_draft(client, headers, task, product)
+    settings = get_settings()
+    monkeypatch.setattr(settings, "image_budget_unlimited", True)
+    monkeypatch.setattr(settings, "image_ceiling_cents", 1)
+    path = f"{API}/creations/{draft['id']}/executions"
+
+    def submit(key):
+        response = client.post(path, headers=headers, json={
+            "expected_version": draft["version"], "idempotency_key": key,
+        })
+        assert response.status_code == 202, response.text
+        return response.json()
+
+    old = submit("previously-queued")
+    new = submit("newly-queued")
+    published = []
+    monkeypatch.setattr(scheduler, "SessionLocal", lambda: nullcontext(db))
+    monkeypatch.setattr(
+        scheduler.celery_app, "send_task",
+        lambda name, *, args, expires: published.append((name, args)),
+    )
+
+    scheduler.dispatch(held_executions=(old["id"],))
+    assert published == [("studio.process_image", [new["outputs"][0]["id"]])]
+
+
+def test_local_start_does_not_launch_services_when_broker_is_unavailable(tmp_path):
+    (tmp_path / "lsof").write_text("#!/bin/sh\nexit 1\n")
+    (tmp_path / "uv").write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$TEST_UV_CALLS"\nexit 1\n')
+    (tmp_path / "pnpm").write_text('#!/bin/sh\nprintf "pnpm\\n" >> "$TEST_UV_CALLS"\nexit 1\n')
+    for name in ("lsof", "uv", "pnpm"):
+        (tmp_path / name).chmod(0o755)
+    calls = tmp_path / "calls"
+    root = Path(__file__).resolve().parents[4]
+    result = subprocess.run(
+        ["bash", str(root / "scripts/start.sh")],
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "UV_CACHE_DIR": str(tmp_path / "cache"),
+            "TEST_UV_CALLS": str(calls),
+        },
+        capture_output=True, text=True, timeout=10,
+    )
+
+    assert result.returncode == 1
+    assert "Redis" in result.stderr
+    assert calls.read_text().splitlines() == [
+        "run --project apps/server python -m app.entrypoints.scheduler --check-broker",
     ]

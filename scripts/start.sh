@@ -54,6 +54,11 @@ trap 'exit 143' TERM
 
 mkdir -p "$UV_CACHE_DIR"
 
+if ! run_backend python -m app.entrypoints.scheduler --check-broker; then
+  printf '无法连接生成队列 Redis，请启动 Redis 并检查 REDIS_URL 后重试。\n' >&2
+  exit 1
+fi
+
 run_backend uvicorn app.main:app \
   --app-dir apps/server --host "$API_HOST" --port "$API_PORT" &
 api_pid=$!

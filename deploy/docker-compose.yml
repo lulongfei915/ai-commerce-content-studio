@@ -13,6 +13,7 @@ services:
 
   redis:
     image: "${STUDIO_REDIS_IMAGE:-redis:7.4-alpine}"
+    restart: unless-stopped
     ports:
       - "127.0.0.1:6379:6379"
 

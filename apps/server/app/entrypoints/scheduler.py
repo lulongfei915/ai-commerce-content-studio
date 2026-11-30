@@ -1,9 +1,12 @@
 import logging
+from argparse import ArgumentParser
 from collections import deque
 from collections.abc import Iterable
 from datetime import datetime
 from time import sleep
 
+from redis import Redis
+from redis.exceptions import RedisError
 from sqlalchemy import case, or_, select
 
 from app.api.router import api_router  # noqa: F401
@@ -36,12 +39,12 @@ def dispatch_order(
     return recovery + selected
 
 
-def dispatch(after_tenant: str = "") -> str:
+def dispatch(after_tenant: str = "", *, held_executions: tuple[str, ...] = ()) -> str:
     statuses: tuple[str, ...] = ("saving", "generating")
     if not paid_call_block(get_settings()):
         statuses += ("queued",)
     with SessionLocal() as db:
-        result = db.execute(
+        query = (
             select(ImageStep.output_id, Execution.tenant_id, CreationOutput.status)
             .join(CreationOutput, CreationOutput.id == ImageStep.output_id)
             .join(Execution, Execution.id == ImageStep.execution_id)
@@ -54,6 +57,9 @@ def dispatch(after_tenant: str = "") -> str:
                 Execution.created_at, CreationOutput.output_index, ImageStep.output_id,
             )
         )
+        if held_executions:
+            query = query.where(Execution.id.not_in(held_executions))
+        result = db.execute(query)
         rows = [(identifier, tenant, status) for identifier, tenant, status in result]
     identifiers = dispatch_order(rows, after_tenant=after_tenant)
     queued = {identifier: tenant for identifier, tenant, status in rows if status == "queued"}
@@ -62,15 +68,36 @@ def dispatch(after_tenant: str = "") -> str:
     return next((queued[item] for item in identifiers if item in queued), after_tenant)
 
 
-def run() -> None:
+def run(*, held_executions: tuple[str, ...] = ()) -> None:
     after_tenant = ""
     while True:
         try:
-            after_tenant = dispatch(after_tenant)
+            after_tenant = dispatch(after_tenant, held_executions=held_executions)
         except Exception:
             logging.getLogger(__name__).exception("Image dispatch unavailable")
         sleep(5)
 
 
+def main() -> int:
+    parser = ArgumentParser(description="Dispatch generation jobs to the Celery worker.")
+    parser.add_argument("--check-broker", action="store_true", help="Check Redis and exit.")
+    parser.add_argument(
+        "--hold-execution", action="append", default=[], metavar="ID",
+        help="Temporarily skip this execution while the scheduler is running. Repeat for more IDs.",
+    )
+    args = parser.parse_args()
+    if args.check_broker:
+        try:
+            with Redis.from_url(
+                get_settings().redis_url, socket_connect_timeout=3, socket_timeout=3,
+            ) as broker:
+                broker.ping()
+        except (RedisError, ValueError):
+            return 1
+        return 0
+    run(held_executions=tuple(args.hold_execution))
+    return 0
+
+
 if __name__ == "__main__":
-    run()
+    raise SystemExit(main())
