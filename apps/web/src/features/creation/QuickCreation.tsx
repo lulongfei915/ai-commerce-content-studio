@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   ArrowRightOutlined,
+  DownOutlined,
   ExclamationCircleOutlined,
   FileTextOutlined,
   PictureOutlined,
@@ -13,10 +14,11 @@ import type { components } from '../../shared/api/generated';
 import { Modal } from '../../shared/ui/Modal';
 import { CaseBrowser } from '../cases/CaseBrowser';
 import type { Category, Product } from '../products/api';
-import { TemplatePicker } from '../templates/TemplatePicker';
+import { TemplateOptions } from '../templates/TemplatePicker';
 import type { Template } from '../templates/api';
 import { CanvasPromptField } from './CanvasPromptField';
 import { QuickMaterialMenu, QuickPhotoPicker, SelectedQuickMaterials } from './QuickMaterials';
+import { QuickParameterPopover } from './QuickParameterPopover';
 import { QuickParameters } from './QuickParameters';
 import { StoryboardDialog } from './StoryboardControl';
 import {
@@ -118,6 +120,7 @@ export function QuickCreation({
   );
   const disabled = busy || loading || execution.inProgress;
   const editorFeedback = feedback?.id === editorId ? feedback : undefined;
+  const templateLabel = selected?.template_version ? `切换模板 · V${selected.template_version}` : '应用模板';
 
   function change(next: DraftEdits) {
     if (disabled || working.current) return;
@@ -316,13 +319,41 @@ export function QuickCreation({
               onClick={optimizePrompt}>
               <ThunderboltOutlined aria-hidden="true" /> 优化提示词
             </button>
-            <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => {
-              setFeedback(undefined);
-              setPanel('template');
-            }}>
-              <FileTextOutlined aria-hidden="true" />{' '}
-              {selected?.template_version ? `切换模板 · V${selected.template_version}` : '应用模板'}
-            </button>
+            <QuickParameterPopover
+              label={templateLabel}
+              panelLabel="应用公司模板"
+              width="wide"
+              open={panel === 'template'}
+              disabled={disabled}
+              onOpen={(open) => {
+                if (disabled) return;
+                if (open) {
+                  setFeedback(undefined);
+                  setPanel('template');
+                } else if (panel === 'template') {
+                  closePromptTool();
+                }
+              }}
+              triggerContent={<>
+                <FileTextOutlined aria-hidden="true" /> {templateLabel} <DownOutlined aria-hidden="true" />
+              </>}
+            >
+              {() => (
+                <TemplateOptions
+                  key={`${product.category}:${purpose}`}
+                  category={product.category}
+                  purpose={purpose}
+                  hasPrompt={Boolean(value.prompt.trim())}
+                  busy={disabled}
+                  error={editorFeedback?.message ?? ''}
+                  onApply={applyTemplate}
+                  onClear={selected?.template_id ? () => void withDraft(async (draft) => {
+                    onSaved(await draftWrite(draft, token, '/template/clear', {}));
+                    closePromptTool();
+                  }) : undefined}
+                />
+              )}
+            </QuickParameterPopover>
           </div>
           {isVideo && (
             <button type="button" disabled={disabled} onClick={() => void withDraft(async () => setPanel('storyboard'))}>
@@ -400,21 +431,6 @@ export function QuickCreation({
             )}
           />
         </Modal>
-      )}
-      {panel === 'template' && (
-        <TemplatePicker
-          category={product.category}
-          purpose={purpose}
-          hasPrompt={Boolean(value.prompt.trim())}
-          busy={busy}
-          error={editorFeedback?.message ?? ''}
-          onClose={closePromptTool}
-          onApply={applyTemplate}
-          onClear={selected?.template_id ? () => void withDraft(async (draft) => {
-            onSaved(await draftWrite(draft, token, '/template/clear', {}));
-            closePromptTool();
-          }) : undefined}
-        />
       )}
       {panel === 'optimize' && (
         <Modal title="优化提示词" busy={busy} onClose={closePromptTool}>

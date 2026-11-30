@@ -527,8 +527,10 @@ try {
       await expect(prompt).toHaveText('以图片 1');
       const editedPrompt = '保留这段尚未保存的正文。';
       await prompt.fill(editedPrompt);
-      const templatePicker = page.getByRole('dialog', { name: '应用公司模板' });
+      const templatePicker = toolbar.getByRole('group', { name: '应用公司模板' });
       await applyTemplate.click();
+      await expect(page.getByRole('dialog', { name: '应用公司模板' })).toHaveCount(0);
+      await expect(templatePicker).toBeInViewport({ ratio: 1 });
       await templatePicker.getByRole('radio', { name: '商品摄影 · V1' }).check();
       await expect(templatePicker.getByLabel('正文处理')).toHaveValue('keep');
       await templatePicker.getByRole('button', { name: '确认应用' }).click();

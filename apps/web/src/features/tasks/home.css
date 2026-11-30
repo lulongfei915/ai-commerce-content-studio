@@ -433,6 +433,28 @@
 .workspace .studio-toolbar .studio-prompt-actions button:hover:not(:disabled) {
   background: #edf1ed;
 }
+.studio-prompt-actions .template-options {
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.studio-prompt-actions .template-options p {
+  margin: 0;
+}
+.studio-prompt-actions .template-options .creative-prewrap {
+  max-height: 6em;
+  overflow: auto;
+}
+.studio-prompt-actions .template-options .work-card {
+  padding: 8px;
+  gap: 8px;
+}
+.workspace .studio-toolbar .template-options .work-primary {
+  background: var(--work-accent);
+}
+.workspace .studio-toolbar .template-options .work-primary:hover:not(:disabled) {
+  background: #c4ed8b;
+}
 .studio-shortcuts {
   margin-top: 7px;
   gap: 6px;

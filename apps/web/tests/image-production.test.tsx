@@ -224,6 +224,32 @@ test('selecting a prompt card previews it without starting a model call', async 
   expect(fetch).toHaveBeenCalledTimes(3);
 });
 
+test('quick creation opens company templates in the toolbar and Escape returns focus', async () => {
+  const product: Product = {
+    id: 'sku-1', sku: 'SHOE', name: '帆布鞋', category: 'apparel',
+    version: 1, fact_version: 1, facts: {}, photos: [], readiness: {},
+  };
+  vi.stubGlobal('fetch', async (path: string) => Response.json(path.includes('/templates?')
+    ? { items: [{ id: 'template', published_version: 1, content: {
+      name: '商品摄影', purpose: 'main', prompt: '柔和侧光', parameters: defaults,
+    } }] }
+    : []));
+  render(<QuickEditorFixture product={product} purpose="main" editorId="quick" categories={[]}
+    token="test" busy={false} loading={false} onCreate={vi.fn()} onEdit={vi.fn()}
+    onBusy={vi.fn()} onSaved={vi.fn()} />);
+  const trigger = screen.getByRole('button', { name: '应用模板' });
+  fireEvent.click(trigger);
+  const picker = screen.getByRole('group', { name: '应用公司模板' });
+  expect(picker.closest('.studio-toolbar')).not.toBeNull();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  const template = await within(picker).findByRole('radio', { name: '商品摄影 · V1' });
+  fireEvent.click(template);
+  expect(within(picker).getByRole('button', { name: '确认应用' })).toBeEnabled();
+  fireEvent.keyDown(template, { key: 'Escape' });
+  expect(picker).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+});
+
 test('quick generation saves edits before submitting and retries with the same request key', async () => {
   const product: Product = {
     id: 'sku-1',

@@ -4,9 +4,10 @@ import { DownOutlined } from '@ant-design/icons';
 import { isSelectPickerOpen } from '../../shared/ui/selectPicker';
 
 export function QuickParameterPopover({
-  label, value, open, disabled, width, onOpen, children, anchored = false, icon, triggerContent,
+  label, panelLabel = label, value, open, disabled, width, onOpen, children, anchored = false, icon, triggerContent,
 }: {
   label: string;
+  panelLabel?: string;
   value?: string;
   open: boolean;
   disabled: boolean;
@@ -89,7 +90,7 @@ export function QuickParameterPopover({
       {open && (
         <div id={id} ref={panel} className="quick-parameter-popover" data-width={width}
           data-anchored={anchored || undefined}
-          role="group" aria-label={label} tabIndex={-1}
+          role="group" aria-label={panelLabel} tabIndex={-1}
           onKeyDown={width === 'compact' ? (event) => {
             if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
             const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(
