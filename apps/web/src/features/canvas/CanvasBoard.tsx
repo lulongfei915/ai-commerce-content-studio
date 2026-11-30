@@ -398,7 +398,7 @@ function Board(props: BoardProps) {
               setRelations(false);
               setMenu(undefined);
             })}
-            nodesDraggable={editable && !moving && !busy && !pickingReference}
+            nodesDraggable={editable && !busy && !pickingReference}
             nodesConnectable={editable && !moving && !busy && !pickingReference}
             elementsSelectable={!moving && !pickingReference}
             edgesFocusable={!pickingReference}

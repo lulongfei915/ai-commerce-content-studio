@@ -181,6 +181,65 @@ async function checkScroll(browser, width, count) {
   }
 }
 
+async function checkNodeDrag(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+  let layout = { positions: [{ id: node.id, x: 36, y: 42 }], version: 1 };
+  let viewport = savedViewport;
+  const flowNode = page.locator('.react-flow__node');
+  const camera = page.locator('.react-flow__viewport');
+  const move = page.getByRole('button', { name: '移动画布' });
+  async function drag(x, y, dx, dy) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 8 });
+    await page.mouse.up();
+  }
+
+  try {
+    await openList(page, 3, route => route.fulfill({
+      json: { nodes: [node], edges: [], creations: [], layout, viewport },
+    }));
+    await page.route('**/canvas/layout', route => {
+      const { expected_version, positions } = route.request().postDataJSON();
+      expect(expected_version).toBe(layout.version);
+      layout = { positions, version: layout.version + 1 };
+      return route.fulfill({ json: layout });
+    });
+    await page.route('**/canvas/viewport', route => {
+      const { x, y, zoom } = route.request().postDataJSON();
+      viewport = { x, y, zoom, version: viewport.version + 1 };
+      return route.fulfill({ json: viewport });
+    });
+    await enter(page, '画布');
+    await move.click();
+    await expect(move).toHaveAttribute('aria-pressed', 'true');
+    await expect(flowNode).toBeVisible();
+    const before = await flowNode.boundingBox();
+    await drag(before.x + before.width / 2, before.y + before.height / 2, 90, 60);
+    await expect.poll(() => layout.version).toBe(2);
+    const [position] = layout.positions;
+    expect(position.id).toBe(node.id);
+    expect(position.x).toBeGreaterThan(36);
+    expect(position.y).toBeGreaterThan(42);
+    await expect(camera).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 44, 69)');
+    await expect.poll(async () => (await flowNode.boundingBox()).x).toBeCloseTo(
+      before.x + (position.x - 36) * viewport.zoom,
+    );
+
+    await drag(850, 350, 75, 45);
+    await expect.poll(() => viewport).toEqual({ x: 119, y: 114, zoom: 0.75, version: 2 });
+    expect(layout.version).toBe(2);
+    await expect(camera).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 119, 114)');
+    const afterPan = await flowNode.boundingBox();
+    await page.getByRole('button', { name: '返回全部任务' }).click();
+    await enter(page, '画布');
+    await expect(flowNode).toBeVisible();
+    await expect.poll(() => flowNode.boundingBox()).toEqual(afterPan);
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkResultPreview(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 760 } });
   const preview = page.getByRole('dialog', { name: '图片结果预览' });
@@ -276,11 +335,11 @@ try {
   const results = await Promise.allSettled([
     checkEntry(browser, 1280, true), checkEntry(browser, 390, false), checkEntry(browser, 320, false),
     checkScroll(browser, 1280, 3), checkScroll(browser, 1280, 32), checkScroll(browser, 390, 32),
-    checkResultPreview(browser, 1280), checkResultPreview(browser, 320),
+    checkNodeDrag(browser), checkResultPreview(browser, 1280), checkResultPreview(browser, 320),
   ]);
   const failures = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : []);
-  if (failures.length) throw new AggregateError(failures, 'Canvas entry, scroll and result preview checks failed.');
-  console.log('Canvas entry, scroll and result preview checks passed.');
+  if (failures.length) throw new AggregateError(failures, 'Canvas entry, scroll, drag, and result preview checks failed.');
+  console.log('Canvas entry, scroll, drag, and result preview checks passed.');
 } finally {
   await browser.close();
 }
