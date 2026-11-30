@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { ArrowRightOutlined } from '@ant-design/icons';
-import { apiWrite } from '../../shared/api/client';
-import { Modal } from '../../shared/ui/Modal';
-import { actionError } from '../creation/api';
-import { resultPreview, type TaskResult } from '../creation/results';
-import { purposeLabel, purposes, type Task } from './api';
+import { ArrowRightOutlined, DownloadOutlined } from '@ant-design/icons';
+import type { TaskResult } from '../creation/results';
+import { purposes, type Task } from './api';
+import { DeliveryMedia } from './DeliveryMedia';
+import { DeliveryVersionPicker } from './DeliveryVersionPicker';
+import { assetSpec, positionLabel } from './delivery-labels';
 import './delivery-checklist.css';
 
 type Position = Task['positions'][number];
@@ -17,9 +17,11 @@ export function DeliveryChecklist({
   canAdopt,
   canDownload,
   token,
+  refreshing,
   onOpen,
   onCreate,
   onRefresh,
+  onAdopted,
 }: {
   task?: Task;
   items: TaskResult[];
@@ -27,15 +29,14 @@ export function DeliveryChecklist({
   canAdopt: boolean;
   canDownload: boolean;
   token: string;
+  refreshing: boolean;
   onOpen: (item: TaskResult, positionId: string) => void;
   onCreate?: (position: string) => void;
   onRefresh: () => void;
+  onAdopted: (positionId: string, adoption: Adoption, message: string) => void;
 }) {
   const [missing, setMissing] = useState(false);
-  const [picker, setPicker] = useState<{ position: Position; choices: TaskResult[] }>();
-  const [choice, setChoice] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [pickerId, setPickerId] = useState<string>();
   const positions = task?.positions ?? [];
   const adopted = (position: Position) =>
     items.find(
@@ -46,11 +47,17 @@ export function DeliveryChecklist({
     );
   const filled = positions.filter(adopted).length;
   const gaps = positions.length - filled;
-
-  function choose(position: Position, choices: TaskResult[], selected?: TaskResult) {
-    setChoice(selected?.version_id ?? choices[0]?.version_id ?? '');
-    setPicker({ position, choices });
-    setError('');
+  const pickerPosition = positions.find((position) => position.id === pickerId);
+  function matchingItems(position: Position) {
+    return items.filter((item) =>
+      item.product_id === position.product_id && item.purpose === position.purpose &&
+      (!item.matching_positions || item.matching_positions.includes(position.id)));
+  }
+  function candidates(position: Position, matching = matchingItems(position)) {
+    return matching.filter((item) =>
+      item.status === 'approved' && item.previewable &&
+      (item.task_id === task?.id || item.version_id === adoptions[position.id]?.version_id) &&
+      !positions.some((other) => other.id !== position.id && adoptions[other.id]?.version_id === item.version_id));
   }
 
   return (
@@ -97,25 +104,11 @@ export function DeliveryChecklist({
             <div className="delivery-position-grid">
               {visible.map((p) => {
                 const selected = adopted(p);
-                const matching = items.filter(
-                  (i) =>
-                    i.product_id === p.product_id &&
-                    i.purpose === p.purpose &&
-                    (!i.matching_positions || i.matching_positions.includes(p.id)),
-                );
-                const available = matching.filter(
-                  (i) =>
-                    i.status === 'approved' &&
-                    i.previewable &&
-                    (i.task_id === task.id || i.version_id === selected?.version_id) &&
-                    !positions.some(
-                      (other) =>
-                        other.id !== p.id && adoptions[other.id]?.version_id === i.version_id,
-                    ),
-                );
+                const matching = matchingItems(p);
+                const available = candidates(p, matching);
                 const pending = matching.find((i) => i.status === 'pending_review');
                 const rejected = matching.find((i) => i.status === 'rejected');
-                const revoked = matching.find(
+                const revoked = items.find(
                   (i) => i.version_id === adoptions[p.id]?.version_id && i.status === 'revoked',
                 );
                 const issue = pending ?? rejected ?? revoked;
@@ -142,11 +135,9 @@ export function DeliveryChecklist({
                         ? '原采用版本已撤回，请补齐素材'
                         : '暂无符合此用途的素材';
                 return (
-                  <article className="delivery-position" key={p.id}>
+                  <article className="delivery-position" key={p.id} data-position-id={p.id}>
                     <div className="delivery-position-title">
-                      <h4>
-                        {p.module || (p.purpose === 'main' ? '商品主图' : purposeLabel[p.purpose])}
-                      </h4>
+                      <h4 tabIndex={-1}>{positionLabel(p)}</h4>
                       <span
                         className="delivery-badge"
                         data-state={
@@ -156,48 +147,35 @@ export function DeliveryChecklist({
                               ? 'waiting'
                               : issue
                                 ? 'issue'
-                                : available.length
-                                  ? 'waiting'
-                                  : 'empty'
+                                : 'empty'
                         }
                       >
                         {badge}
                       </span>
                     </div>
                     <small className="delivery-spec">
-                      {p.ratio
-                        ? [p.ratio, p.resolution, p.duration && `${p.duration}s`]
-                            .filter(Boolean)
-                            .join(' · ')
-                        : '规格未指定'}
+                      {[p.ratio, p.resolution, p.duration && `${p.duration} 秒`].filter(Boolean).join(' · ') ||
+                        '未设规格要求'}
                     </small>
                     {selected ? (
                       <>
-                        <div className="delivery-picked">
-                          {selected.media === 'image' && selected.file_version && (
-                            <img
-                              alt=""
-                              src={resultPreview(
-                                selected.task_id,
-                                selected.version_id,
-                                selected.file_version,
-                                selected.version,
-                              )}
-                            />
-                          )}
-                          <div>
-                            <strong>{selected.label}</strong>
-                            <small>V{selected.version}</small>
-                          </div>
-                        </div>
+                        <button className="delivery-picked" aria-label="查看版本" title="查看版本"
+                          onClick={() => onOpen(selected, p.id)}>
+                          <span className="delivery-picked-preview">
+                            <DeliveryMedia key={selected.version_id} item={selected} />
+                          </span>
+                          <span className="delivery-picked-copy">
+                            <strong>当前交付 · V{selected.version}</strong>
+                            <small>{assetSpec(selected) || (selected.media === 'image' ? '图片' : '视频')}</small>
+                          </span>
+                        </button>
                         <div className="delivery-position-actions">
-                          <button onClick={() => onOpen(selected, p.id)}>查看版本</button>
-                          {canAdopt && available.length > 1 && (
-                            <button onClick={() => choose(p, available, selected)}>更换版本</button>
+                          {canAdopt && available.some((item) => item.version_id !== selected.version_id) && (
+                            <button onClick={() => setPickerId(p.id)}>更换版本</button>
                           )}
                           {canDownload && adoptions[p.id]?.download && (
-                            <a href={adoptions[p.id]?.download} download>
-                              下载交付版本
+                            <a href={adoptions[p.id]?.download} download aria-label="下载交付版本">
+                              <DownloadOutlined aria-hidden="true" /> 下载
                             </a>
                           )}
                         </div>
@@ -207,7 +185,7 @@ export function DeliveryChecklist({
                         <p>{note}</p>
                         <div className="delivery-position-actions">
                           {available.length ? (
-                            <button disabled={!canAdopt} onClick={() => choose(p, available)}>
+                            <button disabled={!canAdopt} onClick={() => setPickerId(p.id)}>
                               选择交付版本 <ArrowRightOutlined aria-hidden="true" />
                             </button>
                           ) : issue ? (
@@ -232,55 +210,23 @@ export function DeliveryChecklist({
           </section>
         );
       })}
-      {picker && (
-        <Modal title="选择交付版本" busy={busy} onClose={() => setPicker(undefined)}>
-          <form
-            className="work-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (busy || !choice) return;
-              setBusy(true);
-              setError('');
-              void apiWrite(
-                `/delivery-positions/${picker.position.id}/adoption`,
-                token,
-                { version_id: choice },
-                'PUT',
-              )
-                .then(() => {
-                  setPicker(undefined);
-                  onRefresh();
-                })
-                .catch((cause) => setError(actionError(cause)))
-                .finally(() => setBusy(false));
-            }}
-          >
-            <fieldset className="work-form" disabled={busy}>
-              <legend>{purposeLabel[picker.position.purpose]}</legend>
-              {picker.choices.map((item) => (
-                <label className="work-check" key={item.version_id}>
-                  <input
-                    type="radio"
-                    name="version"
-                    checked={item.version_id === choice}
-                    onChange={() => setChoice(item.version_id)}
-                  />
-                  {item.label} · V{item.version}
-                </label>
-              ))}
-            </fieldset>
-            {error && (
-              <p role="alert" className="work-error">
-                {error}
-              </p>
-            )}
-            <div className="work-actions">
-              <button type="submit" className="work-primary" disabled={busy || !choice}>
-                确认选择
-              </button>
-            </div>
-          </form>
-        </Modal>
+      {pickerPosition && (
+        <DeliveryVersionPicker key={pickerPosition.id} position={pickerPosition}
+          productName={task?.products.find((product) => product.id === pickerPosition.product_id)?.name}
+          candidates={candidates(pickerPosition)} selectedId={adopted(pickerPosition)?.version_id}
+          token={token} refreshing={refreshing} canAdopt={canAdopt}
+          onClose={() => setPickerId(undefined)} onRefresh={onRefresh}
+          onSaved={(adoption, message) => {
+            const id = pickerPosition.id;
+            setPickerId(undefined);
+            onAdopted(id, adoption, message);
+            window.requestAnimationFrame(() => {
+              if (document.activeElement !== document.body) return;
+              const card = document.querySelector(`[data-position-id="${CSS.escape(id)}"]`);
+              (card?.querySelector<HTMLElement>('.delivery-picked') ??
+                document.querySelector<HTMLElement>('.delivery-summary input'))?.focus();
+            });
+          }} />
       )}
     </>
   );

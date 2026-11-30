@@ -145,6 +145,7 @@ test('delivery counts a receipt only for an approved version and limits viewer a
   renderPage();
   expect(await screen.findByText('1/1 已配齐')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '查看版本' }));
+  expect(screen.getByRole('dialog', { name: '帆布鞋 · 商品主图' })).toBeVisible();
   await screen.findByText('审核意见 · 已核对');
   expect(screen.queryByRole('button', { name: '采用至交付' })).toBeNull();
   expect(screen.queryByRole('link', { name: /^下载/ })).toBeNull();
@@ -190,7 +191,10 @@ test('version details withdraw the selected position when two slots share a purp
     />,
   );
   fireEvent.click(await screen.findByRole('button', { name: '查看版本' }));
-  fireEvent.click(await screen.findByRole('button', { name: '撤回采用' }));
+  fireEvent.click(await screen.findByText('更多操作'));
+  fireEvent.click(screen.getByText('移出交付', { exact: true }));
+  expect(withdrawn).toBe('');
+  fireEvent.click(screen.getByRole('button', { name: '确认移出交付' }));
   await waitFor(() => expect(withdrawn).toMatch(/\/second\/adoption$/));
 });
 
@@ -444,7 +448,8 @@ test('delivery can adopt a compatible approved version and offers to create an e
   fireEvent.click(await screen.findByRole('button', { name: '制作此位置' }));
   expect(create).toHaveBeenCalledWith('detail');
   fireEvent.click(screen.getByRole('button', { name: '选择交付版本' }));
-  fireEvent.click(screen.getByRole('button', { name: '确认选择' }));
+  fireEvent.click(screen.getByRole('radio'));
+  fireEvent.click(screen.getByRole('button', { name: '采用此版本' }));
   expect(await screen.findByText('1/2 已配齐')).toBeVisible();
   expect(screen.getByText('可交付', { exact: true })).toBeVisible();
   expect(screen.getByRole('link', { name: '下载交付版本' })).toHaveAttribute('href', '/private');

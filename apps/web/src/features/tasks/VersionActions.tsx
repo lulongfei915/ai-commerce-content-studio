@@ -23,6 +23,7 @@ export function VersionActions({
   focusRejectionReason = false,
   showVersionTools = false,
   readOnly = false,
+  deliveryActions,
 }: {
   id: string;
   task: Task;
@@ -35,11 +36,13 @@ export function VersionActions({
   focusRejectionReason?: boolean;
   showVersionTools?: boolean;
   readOnly?: boolean;
+  deliveryActions?: { receipt: string; setBusy: (busy: boolean) => void };
 }) {
   const [asset, setAsset] = useState<TaskResult>();
   const [reason, setReason] = useState('');
   const reasonInput = useRef<HTMLTextAreaElement>(null);
-  const [receipt, setReceipt] = useState('');
+  const [fetchedReceipt, setReceipt] = useState('');
+  const receipt = deliveryActions?.receipt ?? fetchedReceipt;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [region, setRegion] = useState<number[]>();
@@ -52,6 +55,7 @@ export function VersionActions({
   }>();
   const token = session.csrf_token;
   const reviewLayout = reviewFooter !== undefined;
+  const deliveryLayout = deliveryActions !== undefined;
   const versionTools = !reviewLayout || showVersionTools;
   const path = `/assets/${id}`;
   const compatible = task.positions.filter(
@@ -66,7 +70,7 @@ export function VersionActions({
         : undefined;
   const adoption = `/delivery-positions/${pos?.id}/adoption`;
   useEffect(() => {
-    if (!pos) return;
+    if (!pos || deliveryLayout) return;
     const ctl = new AbortController();
     void apiFetch<{ version_id: string; download: string } | null>(adoption, { signal: ctl.signal })
       .then((item) => {
@@ -74,7 +78,7 @@ export function VersionActions({
       })
       .catch(() => {});
     return () => ctl.abort();
-  }, [adoption, pos, id, revision]);
+  }, [adoption, pos, id, revision, deliveryLayout]);
   useEffect(() => {
     const ctl = new AbortController();
     void apiFetch<TaskResult>(path, { signal: ctl.signal })
@@ -98,6 +102,7 @@ export function VersionActions({
   const product = task.products.find((p) => p.id === asset.product_id);
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
+    deliveryActions?.setBusy(true);
     setError('');
     try {
       await fn();
@@ -107,6 +112,7 @@ export function VersionActions({
       setError(actionError(e));
     } finally {
       setBusy(false);
+      deliveryActions?.setBusy(false);
     }
   }
   const canReview = !readOnly && canReviewResult(asset, session);
@@ -173,9 +179,8 @@ export function VersionActions({
       ))}
     </div>
   );
-  return (
-    <fieldset className={`work-form${reviewLayout ? ' review-dialog-form' : ''}`} disabled={busy}>
-      <legend className={reviewLayout ? 'review-dialog-legend' : undefined}>版本处理</legend>
+  const reviewNotes = (
+    <>
       {lineage?.decision?.reason && <p>审核意见 · {lineage.decision.reason}</p>}
       {lineage?.decision?.time_notes?.map((note, index) =>
         <p key={index}>{note.start}–{note.end} 秒 · {note.note}</p>,
@@ -189,7 +194,44 @@ export function VersionActions({
       {lineage?.decision?.revocation?.reason && (
         <p>撤回原因 · {lineage.decision.revocation.reason}</p>
       )}
-      {!reviewLayout && asset.file_version && (
+      {lineage?.parent_version_id && <p>返工来源 · {lineage.parent_version_id}</p>}
+    </>
+  );
+  const revocation = !readOnly && asset.status === 'approved' && session.permissions.includes('review') && (
+    <details className="review-revocation">
+      <summary>撤回批准</summary>
+      <div className="review-revocation-fields">
+        {deliveryLayout && <p>采用此版本的交付位置将不再计入配齐，旧下载链接将失效。</p>}
+        <label>
+          撤回原因
+          <input value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+        <button type="button" disabled={!reason.trim()} onClick={() =>
+          void run(() => apiWrite(path + '/revoke', token, { version: asset.version, reason }))}>
+          撤回该版本批准
+        </button>
+      </div>
+    </details>
+  );
+  const mayAdopt = !readOnly && pos && (!isVideo || lineage?.storyboard)
+    && asset.status === 'approved' && session.permissions.includes('adopt');
+  const remove = () => void run(async () => { await apiDelete(adoption, token); setReceipt(''); });
+  const photos = product?.photos.map((p) => (
+    <a key={p.file_id} href={photoPreviewUrl(product.id, p.file_id)} target="_blank" rel="noreferrer">
+      <img width={90} src={photoPreviewUrl(product.id, p.file_id)} alt={`${product.sku} 实拍 V${p.version}`} />
+    </a>
+  ));
+  return (
+    <fieldset className={`work-form${reviewLayout ? ' review-dialog-form' : ''}${deliveryLayout ? ' delivery-version-tools' : ''}`} disabled={busy}>
+      <legend className={reviewLayout || deliveryLayout ? 'review-dialog-legend' : undefined}>版本处理</legend>
+      {deliveryLayout ? (lineage?.decision?.reason || lineage?.decision?.revocation?.reason ||
+        lineage?.decision?.time_notes?.length || lineage?.storyboard || lineage?.parent_version_id ? (
+          <details className="delivery-detail-section" open={asset.status === 'revoked' || asset.status === 'rejected'}>
+            <summary>审核与版本记录</summary>
+            {reviewNotes}
+          </details>
+        ) : null) : reviewNotes}
+      {!reviewLayout && !deliveryLayout && asset.file_version && (
         <a
           target="_blank"
           rel="noreferrer"
@@ -200,22 +242,12 @@ export function VersionActions({
           放大查看结果
         </a>
       )}
-      {lineage?.parent_version_id && <p>返工来源 · {lineage.parent_version_id}</p>}
-      {!reviewLayout &&
-        product?.photos.map((p) => (
-          <a
-            key={p.file_id}
-            href={photoPreviewUrl(product.id, p.file_id)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <img
-              width={90}
-              src={photoPreviewUrl(product.id, p.file_id)}
-              alt={`${product.sku} 实拍 V${p.version}`}
-            />
-          </a>
-        ))}
+      {!reviewLayout && (deliveryLayout ? !!photos?.length && (
+        <details className="delivery-detail-section">
+          <summary>商品实拍</summary>
+          <div className="delivery-photo-list">{photos}</div>
+        </details>
+      ) : photos)}
       {canReview && (
         <>
           <label>
@@ -260,25 +292,17 @@ export function VersionActions({
         </>
       )}
       {reviewFooter && createPortal(decisionButtons, reviewFooter)}
-      {!readOnly && asset.status === 'approved' && session.permissions.includes('review') && (
-        <details className="review-revocation">
-          <summary>撤回批准</summary>
-          <div className="review-revocation-fields">
-            <label>
-              撤回原因
-              <input value={reason} onChange={(e) => setReason(e.target.value)} />
-            </label>
-            <button
-              type="button"
-              disabled={!reason.trim()}
-              onClick={() =>
-                void run(() =>
-                  apiWrite(path + '/revoke', token, { version: asset.version, reason }),
-                )
-              }
-            >
-              撤回该版本批准
-            </button>
+      {!deliveryLayout && revocation}
+      {deliveryLayout && (revocation || (mayAdopt && receipt)) && (
+        <details className="delivery-detail-section">
+          <summary>更多操作</summary>
+          <div className="delivery-other-actions">
+            {mayAdopt && receipt && <details>
+              <summary>移出交付</summary>
+              <p>此位置将恢复为待补齐。素材及其批准状态会保留。</p>
+              <button type="button" onClick={remove}>确认移出交付</button>
+            </details>}
+            {revocation}
           </div>
         </details>
       )}
@@ -297,7 +321,7 @@ export function VersionActions({
           {isVideo ? '返工整条视频' : '返工该图片'}
         </button>
       )}
-      {!readOnly && pos && (!isVideo || lineage?.storyboard) && asset.status === 'approved' && session.permissions.includes('adopt') && (
+      {mayAdopt && (!deliveryLayout || !receipt) && (
         <>
           <button
             onClick={() =>
@@ -314,21 +338,14 @@ export function VersionActions({
           >
             采用至交付
           </button>
-          {receipt && (
-            <button
-              onClick={() =>
-                void run(async () => {
-                  await apiDelete(adoption, token);
-                  setReceipt('');
-                })
-              }
-            >
+          {!deliveryLayout && receipt && (
+            <button onClick={remove}>
               撤回采用
             </button>
           )}
         </>
       )}
-      {asset.status === 'approved' && receipt && session.permissions.includes('download') && (
+      {!deliveryLayout && asset.status === 'approved' && receipt && session.permissions.includes('download') && (
         <a href={receipt} download>
           <DownloadOutlined /> 下载采用版本
         </a>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { SearchOutlined } from '@ant-design/icons';
+import { CloseOutlined, SearchOutlined } from '@ant-design/icons';
 import { SearchBar } from '../../shared/ui/SearchBar';
 import { useSearchPage } from '../../shared/ui/useSearchPage';
 import { listArchivedTasks, listTasks, purposeLabel, type TaskLifecycleAction } from './api';
@@ -10,9 +10,14 @@ import './task-progress.css';
 const columns = ['制作内容', '制作中', '待审核', '已批准', '交付配齐'];
 const searchLabel = '搜索任务、商品或 SKU';
 
-function TaskSearch({ onSearch }: { onSearch: (query: string) => void }) {
+export function TaskSearch({ onSearch, inPicker = false }: {
+  onSearch: (query: string) => void;
+  inPicker?: boolean;
+}) {
   const timer = useRef<number>();
   const composing = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
+  const [value, setValue] = useState('');
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   function schedule(query: string) {
@@ -28,12 +33,16 @@ function TaskSearch({ onSearch }: { onSearch: (query: string) => void }) {
       onSearch(String(new FormData(event.currentTarget).get('query') ?? ''));
     }}>
       <input
+        ref={input}
         type="search"
         name="query"
         aria-label={searchLabel}
         placeholder={searchLabel}
         maxLength={100}
+        value={value}
+        data-initial-focus={inPicker ? '' : undefined}
         onChange={(event) => {
+          setValue(event.target.value);
           if (!composing.current) schedule(event.target.value);
         }}
         onCompositionStart={() => {
@@ -45,6 +54,16 @@ function TaskSearch({ onSearch }: { onSearch: (query: string) => void }) {
           schedule(event.currentTarget.value);
         }}
       />
+      {inPicker && value && (
+        <button type="button" aria-label="清除搜索" title="清除搜索" onClick={() => {
+          window.clearTimeout(timer.current);
+          setValue('');
+          onSearch('');
+          input.current?.focus();
+        }}>
+          <CloseOutlined aria-hidden="true" />
+        </button>
+      )}
       <button type="submit" aria-label="搜索" title="搜索">
         <SearchOutlined aria-hidden="true" />
       </button>

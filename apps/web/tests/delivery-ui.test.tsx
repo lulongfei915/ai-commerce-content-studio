@@ -1,0 +1,105 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
+import type { Session } from '../src/features/auth/session';
+import type { TaskResult } from '../src/features/creation/results';
+import type { Task } from '../src/features/tasks/api';
+import { CompanyResults } from '../src/features/tasks/CompanyResults';
+
+const task: Task = {
+  id: 'task', name: '商品上新', status: 'draft', version: 1,
+  products: [{
+    id: 'shoe', name: '帆布鞋', sku: 'SHOE', category: 'apparel', facts: {},
+    photos: [], fact_version: 1, version: 1, readiness: {},
+  }],
+  positions: [{ id: 'pos', product_id: 'shoe', purpose: 'main', status: 'adopted' }],
+};
+const session: Session = {
+  role: 'admin', csrf_token: 'test', permissions: ['view', 'adopt', 'download'],
+  email: 'admin@example.test', user_id: 'admin', tenant: { id: 't', name: '测试公司', slug: 't' },
+};
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+test('delivery compares V1 images and only changes the receipt after confirmation', async () => {
+  const first: TaskResult = {
+    version_id: 'v1a', asset_id: 'a', task_id: task.id, product_id: 'shoe', purpose: 'main',
+    label: 'a76ed4d7-10b0-4e77-901e-0983ba09551e.png', sku: 'SHOE', version: 1,
+    status: 'approved', media: 'image', previewable: true, file_version: 1, referenceable: true,
+    creation_id: 'c', execution_id: 'e', file_id: 'f', width: 1024, height: 1024,
+  };
+  const second = { ...first, version_id: 'v1b', label: '41e37277-6d09-4d5b-9784-fafeda4eb62d.png' };
+  const third = { ...first, version_id: 'v1c', label: '第三份主图.png' };
+  let adopted = first.version_id;
+  let conflicted = false;
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.includes('/assets?')) return Response.json(conflicted ? [first, third] : [first, second, third]);
+    if (url.endsWith('/pos/adoption')) {
+      if (init.method === 'PUT') {
+        const { version_id } = JSON.parse(String(init.body));
+        if (version_id === second.version_id) {
+          conflicted = true;
+          return Response.json({ detail: 'version_already_adopted' }, { status: 409 });
+        }
+        adopted = version_id;
+      }
+      return Response.json({ version_id: adopted, download: `/private/${adopted}` });
+    }
+    return new Response(null, { status: 404 });
+  });
+  render(<CompanyResults current={task} session={session} review={false} onReturn={() => {}} />);
+  const open = await screen.findByRole('button', { name: '更换版本' });
+  const picker = () => within(screen.getByRole('dialog', { name: '选择交付版本' }));
+  fireEvent.click(open);
+  expect(picker().getAllByRole('radio')).toHaveLength(3);
+  expect(picker().getAllByRole('radio')[0]).toBeChecked();
+  expect(picker().getByText('当前交付', { exact: true })).toBeVisible();
+  expect(picker().getByRole('button', { name: '确认更换' })).toBeDisabled();
+  fireEvent.click(picker().getAllByRole('radio')[1]);
+  fireEvent.click(picker().getByRole('button', { name: '取消' }));
+  expect(adopted).toBe(first.version_id);
+  fireEvent.click(open);
+  fireEvent.click(picker().getAllByRole('radio')[1]);
+  fireEvent.click(picker().getByRole('button', { name: '确认更换' }));
+  expect(await picker().findByRole('alert')).toHaveTextContent('已被其他交付位置采用');
+  await waitFor(() => expect(picker().getAllByRole('radio')).toHaveLength(2));
+  const remaining = picker().getAllByRole('radio')[1];
+  await waitFor(() => expect(remaining).toBeEnabled());
+  expect(picker().getByRole('button', { name: '确认更换' })).toBeDisabled();
+  fireEvent.click(remaining);
+  fireEvent.click(picker().getByRole('button', { name: '确认更换' }));
+  await screen.findByText('交付版本已更换');
+  expect(screen.getByRole('link', { name: '下载交付版本' })).toHaveAttribute('href', '/private/v1c');
+  const thumbnail = screen.getByRole('button', { name: '查看版本' }).querySelector('img');
+  expect(thumbnail).toHaveAttribute('src', expect.stringContaining('v1c'));
+});
+
+test('delivery task switch marks the current task and switches to a search result', async () => {
+  const select = vi.fn();
+  const rows = [
+    { ...task, contents: ['main'], progress: { adopted: 1, positions: 1 } },
+    { ...task, id: 'other', name: '新品交付任务', contents: ['main'], progress: { adopted: 0, positions: 3 } },
+  ];
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.includes('/tasks?')) {
+      const query = new URL(url, 'http://localhost').searchParams.get('q');
+      return Response.json({ items: query ? rows.filter((row) => row.name.includes(query)) : rows });
+    }
+    return Response.json(url.includes('/assets?') ? [] : null);
+  });
+  render(<CompanyResults current={task} session={session} review={false}
+    onReturn={() => {}} onSelectTask={select} />);
+  fireEvent.click(screen.getByRole('button', { name: task.name }));
+  const picker = within(screen.getByRole('dialog', { name: '切换交付任务' }));
+  const search = picker.getByRole('searchbox');
+  expect(search).toHaveFocus();
+  expect(await picker.findByText('当前任务')).toBeVisible();
+  expect(picker.queryByRole('button', { name: `查看交付：${task.name}` })).toBeNull();
+  fireEvent.change(search, { target: { value: '新品' } });
+  fireEvent.submit(search.closest('form')!);
+  await waitFor(() => expect(picker.queryByText(task.name)).not.toBeInTheDocument());
+  fireEvent.click(await picker.findByRole('button', { name: '查看交付：新品交付任务' }));
+  expect(select).toHaveBeenCalledWith('other');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});

@@ -1,0 +1,155 @@
+/* global document, process, console, URL */
+import { chromium, expect } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+const origin = process.env.STUDIO_PREVIEW_URL ?? 'http://127.0.0.1:5173';
+const output = resolve(import.meta.dirname, '../../../output/playwright/delivery-ui');
+const fixture = (name) => resolve(import.meta.dirname, '../../../prototype/assets', name);
+const session = {
+  role: 'admin', csrf_token: 'delivery-ui', email: 'delivery@example.test', user_id: 'fixture',
+  permissions: ['view', 'create', 'download', 'adopt', 'review'],
+  tenant: { id: 'fixture', name: '造物 Studio', slug: 'studio' },
+};
+const product = {
+  id: 'shoe', name: '低帮帆布鞋', sku: 'SHOE-001', category: 'apparel', facts: {},
+  photos: [], fact_version: 1, version: 1, readiness: {},
+};
+const task = {
+  id: 'delivery', name: '帆布鞋上新交付', status: 'draft', version: 1, products: [product],
+  positions: [{ id: 'main', product_id: product.id, purpose: 'main', status: 'adopted' }],
+};
+const nextTask = { ...task, id: 'other', name: '秋季新款电商全渠道素材交付与主图详情页长标题展示验证', positions: [] };
+const asset = {
+  version_id: 'a', asset_id: 'asset-a', task_id: task.id, task_name: task.name, product_id: product.id,
+  purpose: 'main', label: 'a76ed4d7-10b0-4e77-901e-0983ba09551e.png', sku: product.sku,
+  version: 1, status: 'approved', media: 'image', previewable: true, referenceable: true,
+  file_version: 1, creation_id: 'creation-a', execution_id: 'exec-a', file_id: 'file-a', width: 1024, height: 1024,
+};
+const assets = [asset, {
+  ...asset, version_id: 'b', asset_id: 'asset-b', label: '41e37277-6d09-4d5b-9784-fafeda4eb62d.png',
+}];
+const browser = await chromium.launch({ channel: 'chrome' });
+await mkdir(output, { recursive: true });
+try {
+  for (const width of [1280, 390, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: width === 1280 ? 760 : 560 } });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    let adopted = 'a';
+    const writes = [];
+    const downloadUrl = (id) => `/api/v1/delivery-positions/main/download/receipt-${id}`;
+    await page.route('**/api/v1/**', (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const path = url.pathname.slice('/api/v1'.length);
+      const json = (data) => route.fulfill({ json: data });
+      if (path === '/me') return json(session);
+      if (path === '/tasks') {
+        const query = url.searchParams.get('q') ?? '';
+        return json({ items: [task, nextTask].filter((entry) => entry.name.includes(query)).map((entry) => ({
+          ...entry, contents: ['main'],
+          progress: { adopted: entry.id === task.id && adopted ? 1 : 0, positions: entry.positions.length },
+        })) });
+      }
+      if (path === '/tasks/delivery') return json(task);
+      if (path === '/tasks/other') return json(nextTask);
+      if (path === '/assets') return json(url.searchParams.get('task_id') === 'other' ? [] : assets);
+      if (/^\/assets\/[ab]$/.test(path)) return json(assets.find((entry) => entry.version_id === path.at(-1)));
+      if (path.endsWith('/quality')) return json({ decision: { reason: '已核对商品外观' } });
+      if (path.endsWith('/preview')) {
+        return route.fulfill({ path: fixture(path.includes('/a/') ? 'sneaker-white.jpg' : 'sneaker-red.jpg') });
+      }
+      if (path === '/delivery-positions/main/adoption') {
+        if (request.method() === 'PUT') {
+          adopted = request.postDataJSON().version_id;
+          writes.push(adopted);
+        }
+        return json({ version_id: adopted, download: downloadUrl(adopted) });
+      }
+      return json([]);
+    });
+    await page.goto(origin, { waitUntil: 'networkidle' });
+    const navigation = page.getByRole('button', { name: '打开工作区导航' });
+    if (await navigation.isVisible()) await navigation.click();
+    await page.getByRole('navigation', { name: '工作区' }).getByRole('button', { name: '资产与交付' }).click();
+    const card = page.locator('.delivery-position');
+    const preview = card.getByRole('button', { name: '查看版本' });
+    const shoot = async (name, surface) => {
+      await expect.poll(() => surface.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return box.left >= 0 && box.right <= document.documentElement.clientWidth &&
+          el.scrollWidth <= el.clientWidth + 1;
+      })).toBe(true);
+      await page.screenshot({ path: resolve(output, `${name}-${width}.png`) });
+    };
+    await expect.poll(() => preview.locator('img').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(card).not.toContainText(asset.label);
+    await shoot('card', card);
+
+    await preview.click();
+    const detail = page.getByRole('dialog', { name: '低帮帆布鞋 · 商品主图' });
+    await expect(detail.getByRole('button', { name: '关闭', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(detail.getByRole('link', { name: '下载交付版本' })).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => detail.locator('img').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    await shoot('detail', detail);
+    await detail.getByRole('button', { name: '放大预览' }).click();
+    await expect(detail.locator('img')).toHaveAttribute('src', /detailed=true/);
+    await page.keyboard.press('Escape');
+    await expect(preview).toBeFocused();
+
+    const change = card.getByRole('button', { name: '更换版本' });
+    await change.click();
+    const picker = page.getByRole('dialog', { name: '选择交付版本' });
+    const radio = picker.getByRole('radio');
+    const save = picker.getByRole('button', { name: '确认更换' });
+    await expect(radio.first()).toBeFocused();
+    await expect(save).toBeDisabled();
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => (await picker.locator('img').evaluateAll(
+      (images) => images.filter((img) => img.naturalWidth > 0).length,
+    ))).toBe(2);
+    for (const image of await picker.locator('img').all()) {
+      await expect(image).toBeInViewport({ ratio: 1 });
+    }
+    await shoot('versions', picker);
+    await page.keyboard.press('ArrowRight');
+    await expect(radio.last()).toBeChecked();
+    await picker.getByRole('button', { name: '取消' }).click();
+    await expect(change).toBeFocused();
+    expect(writes).toEqual([]);
+    await change.click();
+    await radio.last().check();
+    await save.click();
+    await expect(page.getByText('交付版本已更换', { exact: true })).toBeVisible();
+    await expect(preview.locator('img')).toHaveAttribute('src', /\/results\/b\/preview/);
+    expect(writes).toEqual(['b']);
+    const download = card.getByRole('link', { name: '下载交付版本' });
+    await expect(download).toHaveAttribute('href', downloadUrl('b'));
+    const [singleFile] = await Promise.all([page.waitForEvent('download'), download.click()]);
+    expect(new URL(singleFile.url()).pathname).toBe(downloadUrl('b'));
+    await page.getByRole('button', { name: '导出完整交付包' }).click();
+    const [packageFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('dialog', { name: '核对交付包' })
+      .getByRole('link', { name: '下载交付包' }).click()]);
+    expect(new URL(packageFile.url()).pathname).toBe('/api/v1/tasks/delivery/delivery-package');
+
+    const context = page.getByRole('group', { name: '交付任务' });
+    await context.getByRole('button', { name: task.name }).click();
+    const tasks = page.getByRole('dialog', { name: '切换交付任务' });
+    const search = tasks.getByRole('searchbox');
+    await expect(search).toBeFocused();
+    await expect(tasks.getByText('当前任务')).toBeVisible();
+    await expect(tasks.getByText('已配齐 1/1')).toBeVisible();
+    await shoot('tasks', tasks);
+    await search.fill('没有匹配的任务');
+    await expect(tasks.getByText('没有匹配的交付任务')).toBeVisible();
+    await tasks.getByRole('button', { name: '清除搜索' }).click();
+    await tasks.getByRole('button', { name: `查看交付：${nextTask.name}` }).click();
+    await expect(context.getByRole('button', { name: nextTask.name })).toBeVisible();
+    expect(errors).toEqual([]);
+    await page.close();
+  }
+  console.log('Delivery interactions and screenshots passed at 1280, 390 and 320 px:', output);
+} finally {
+  await browser.close();
+}

@@ -18,9 +18,9 @@ import { LibraryReference, LibrarySource } from './LibraryDialogs';
 import './library.css';
 import { getTask, purposeLabel, type Task } from './api';
 import { ReviewDialog } from './ReviewDialog';
-import { VersionActions } from './VersionActions';
 import { DeliveryChecklist, type Adoption } from './DeliveryChecklist';
-import { TaskList } from './TaskList';
+import { DeliveryAssetDialog } from './DeliveryAssetDialog';
+import { DeliveryTaskPicker } from './DeliveryTaskPicker';
 import { LibraryFilters, libraryDefaults, matchesFilters } from './LibraryFilters';
 
 function Artwork({ item }: { item: TaskResult }) {
@@ -72,19 +72,20 @@ export function CompanyResults({
   const [positionId, setPositionId] = useState<string>();
   const [sourceTask, setSourceTask] = useState<Task>();
   const [detailError, setDetailError] = useState('');
+  const [detailRevision, setDetailRevision] = useState(0);
   const [reference, setReference] = useState<TaskResult>();
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
+  const [loadedDeliveryTask, setLoadedDeliveryTask] = useState<string | null>();
+  const hasDeliveryData = delivery && loadedDeliveryTask === (current?.id ?? null);
   useEffect(() => {
     const ctl = new AbortController();
     const params = new URLSearchParams({ status: '' });
     if ((delivery || (review && !allTasks)) && current) params.set('task_id', current.id);
     setLoading(true);
     setError('');
-    setItems([]);
-    setAdoptions({});
     void Promise.all([
       delivery && !current
         ? Promise.resolve([])
@@ -121,6 +122,7 @@ export function CompanyResults({
         if (!ctl.signal.aborted) {
           setItems([...rows, ...external.filter((item) => item !== null)]);
           setAdoptions(Object.fromEntries(positions));
+          setLoadedDeliveryTask(delivery ? current?.id ?? null : undefined);
         }
       })
       .catch((e) => {
@@ -136,6 +138,10 @@ export function CompanyResults({
     const ctl = new AbortController();
     setDetailError('');
     setSourceTask(undefined);
+    if (current?.id === selected.task_id) {
+      setSourceTask(current);
+      return;
+    }
     void getTask(selected.task_id, ctl.signal)
       .then((t) => {
         if (!ctl.signal.aborted) setSourceTask(t);
@@ -144,7 +150,7 @@ export function CompanyResults({
         if (!ctl.signal.aborted) setDetailError(actionError(e));
       });
     return () => ctl.abort();
-  }, [selected, library]);
+  }, [selected, library, current, detailRevision]);
   const rows = items.filter(
     (item) =>
       (review ? !status || item.status === status : matchesFilters(item, filters)) &&
@@ -152,11 +158,11 @@ export function CompanyResults({
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
-  const filled = Object.values(adoptions).filter(
+  const filled = hasDeliveryData ? Object.values(adoptions).filter(
     (a) =>
       a &&
       items.some((i) => i.version_id === a.version_id && i.status === 'approved' && i.previewable),
-  ).length;
+  ).length : 0;
   const canConfigure = !archived && !!onTaskChange && session.permissions.includes('create');
   return (
     <section className={`resource-section${review ? '' : ' delivery-page'}`}>
@@ -283,10 +289,9 @@ export function CompanyResults({
           {error} <button onClick={() => setRevision((n) => n + 1)}>重试</button>
         </p>
       )}
-      {loading && <p role="status">正在加载…</p>}
+      {loading && !hasDeliveryData && <p role="status">正在加载…</p>}
       {message && <p role="status">{message}</p>}
-      {!error &&
-        !loading &&
+      {(delivery ? hasDeliveryData : !error && !loading) &&
         (delivery ? (
           <DeliveryChecklist
             key={current?.id}
@@ -296,12 +301,17 @@ export function CompanyResults({
             canAdopt={!archived && session.permissions.includes('adopt')}
             canDownload={session.permissions.includes('download')}
             token={session.csrf_token}
+            refreshing={loading}
             onOpen={(asset, id) => {
               setPositionId(id);
               setSelected(asset);
             }}
             onCreate={!archived && session.permissions.includes('create') ? onCreatePosition : undefined}
             onRefresh={() => setRevision((n) => n + 1)}
+            onAdopted={(id, adoption, notice) => {
+              setAdoptions((previous) => ({ ...previous, [id]: adoption }));
+              setMessage(notice);
+            }}
           />
         ) : review ? (
           <div className="resource-review">
@@ -387,44 +397,20 @@ export function CompanyResults({
         canUse={!!current && session.permissions.includes('create')} canPlay={canPreviewVideo(session)}
         close={() => setSelected(undefined)} reference={() => { setReference(selected); setSelected(undefined); }} />}
       {selected && delivery && selected.status !== 'pending_review' && (
-        <Modal
-          title={`${selected.sku} · ${selected.label} · V${selected.version}`}
+        <DeliveryAssetDialog key={selected.version_id} item={selected} task={current}
+          sourceTask={sourceTask?.id === selected.task_id ? sourceTask : undefined} positionId={positionId}
+          adoption={positionId ? adoptions[positionId] : undefined} session={session}
+          detailError={detailError} onRetrySource={() => setDetailRevision((value) => value + 1)}
           onClose={() => setSelected(undefined)}
-        >
-          <div className="resource-preview">
-            <Artwork item={selected} />
-            {detailError && <p role="alert">{detailError}</p>}
-            {sourceTask && (
-              <>
-                <p>来源任务 · {sourceTask.name}</p>
-                <p>
-                  {sourceTask.products.find((p) => p.id === selected.product_id)?.name} ·{' '}
-                  {selected.sku}
-                </p>
-                <VersionActions
-                  key={selected.version_id}
-                  id={selected.version_id}
-                  task={delivery && current ? current : sourceTask}
-                  positionId={delivery ? positionId : undefined}
-                  session={session}
-                  readOnly={archived}
-                  refresh={() => setRevision((n) => n + 1)}
-                />
-              </>
-            )}
-          </div>
-        </Modal>
+          onRefresh={() => setRevision((n) => n + 1)} />
       )}
       {taskPicker && onSelectTask && (
-        <Modal title="切换交付任务" onClose={() => setTaskPicker(false)}>
-          <TaskList
-            action="查看交付"
-            onOpen={(id) => {
-              setTaskPicker(false);
-              onSelectTask(id);
-            }}
-          />
-        </Modal>
+        <DeliveryTaskPicker currentId={current?.id} onClose={() => setTaskPicker(false)}
+          onSelect={(id) => {
+            setTaskPicker(false);
+            setMessage('');
+            onSelectTask(id);
+          }} />
       )}
       {libraryHelp && (
         <Modal title="公司素材使用说明" onClose={() => setLibraryHelp(false)}>
