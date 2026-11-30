@@ -36,6 +36,11 @@ const reference = {
 const secondReference = {
   ...reference, id: 'reference-two', source_id: 'file-two', file_id: 'file-two', label: 'sneaker-studio.jpg',
 };
+const licensedCase = {
+  id: 'side-light', name: '柔和侧光构图', source: 'Studio 测试素材', category: 'apparel',
+  media: 'image', file_id: 'case-file', file_version: 1, version: 1,
+  usage_scope: '内部制作', usage_purposes: ['main'],
+};
 const skuPhotos = [reference, secondReference].map((item, index) => ({
   ...item, id: `sku-ref-${index}`, file_id: `sku-file-${index}`, source_id: `sku-file-${index}`,
   usage: 'product',
@@ -144,7 +149,7 @@ try {
       }
       if (path === '/tasks/t/creations' && method === 'GET') return reply(draftCreated ? [draft] : []);
       if (path === '/creation-capabilities') return reply(capabilities);
-      if (path === '/cases') return reply({ items: [], next_cursor: null });
+      if (path === '/cases') return reply({ items: [licensedCase], next_cursor: null });
       if (path === '/templates') return reply({
         items: [{ id: 'template', published_version: 1, content: {
           name: '商品摄影', purpose, prompt: templatePrompt, parameters: templateParameters,
@@ -175,6 +180,17 @@ try {
       if (path === '/files/file-two/complete') return reply({ id: 'file-two' });
       if (path === '/creations/d/references') {
         const data = request.postDataJSON();
+        if (data.kind === 'case') {
+          expect(data).toEqual({
+            kind: 'case', source_id: licensedCase.id, expected_version: draft.version,
+          });
+          const added = {
+            ...reference, kind: 'case', id: 'case-reference', source_id: licensedCase.id,
+            file_id: licensedCase.file_id, label: licensedCase.name,
+          };
+          draft = { ...draft, references: [...draft.references, added], version: draft.version + 1 };
+          return reply(draft);
+        }
         const added = skuPhotos.find((photo) => photo.file_id === data.source_id) ??
           (draft.references.length ? secondReference : reference);
         expect(data).toEqual({
@@ -450,7 +466,9 @@ try {
       await suggestion.getByRole('button', { name: '关闭' }).click();
 
       await attachment.click();
-      await expect(materialMenu.getByRole('menuitem')).toHaveText(['选择商品实拍', '本地上传']);
+      await expect(materialMenu.getByRole('menuitem')).toHaveText([
+        '选择商品实拍', '从案例灵感选取', '本地上传',
+      ]);
       await expect(materialMenu).toBeInViewport({ ratio: 1 });
       await expect(page.locator('.studio-material-menu').filter({ visible: true })).toHaveCSS('opacity', '1');
       await page.screenshot({ path: resolve(artifacts, `material-menu-${width}.png`) });
@@ -496,11 +514,31 @@ try {
       await uploadLocal(resolve(fixtureAssets, secondReference.label));
       await expect(thumbnails).toHaveText('');
       await expect(thumbnails.locator('img')).toHaveCount(2);
+      const preview = await thumbnails.locator('li').first().boundingBox();
+      expect(preview.width).toBeCloseTo(tile.width);
+      expect(preview.height).toBeCloseTo(tile.height);
+      expect(preview.y).toBeCloseTo((await attachment.boundingBox()).y);
       expect(writes.some((path) => path.endsWith('/facts'))).toBe(false);
-      await editor.getByRole('button', { name: /更多灵感/ }).click();
-      const inspiration = page.getByRole('dialog', { name: '更多灵感' });
+      const casePrompt = '保留当前草稿的手写提示词。';
+      await prompt.fill(casePrompt);
+      await expect(editor.locator('.studio-shortcuts').getByRole('button')).toHaveCount(3);
+      await attachment.click();
+      await materialMenu.getByRole('menuitem', { name: '从案例灵感选取' }).click();
+      const inspiration = page.getByRole('dialog', { name: '案例灵感' });
       await expect(inspiration.getByRole('region', { name: '案例列表' })).toBeVisible();
-      await inspiration.getByRole('button', { name: '关闭' }).click();
+      const addCase = inspiration.getByRole('button', { name: '添加为参考' });
+      await expect(addCase).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: resolve(artifacts, `case-picker-${width}.png`) });
+      await addCase.click();
+      await expect(inspiration).toBeHidden();
+      await expect(thumbnails.locator('img')).toHaveCount(3);
+      await expect(prompt).toHaveText(casePrompt);
+      await thumbnails.getByRole('button', { name: '移除图片 3' }).click();
+      await expect(thumbnails.locator('img')).toHaveCount(2);
+      await attachment.click();
+      await materialMenu.getByRole('menuitem', { name: '从案例灵感选取' }).click();
+      await page.keyboard.press('Escape');
+      await expect(attachment).toBeFocused();
       await expect.poll(() => thumbnails.locator('img')
         .evaluateAll((images) => images.every((image) => image.naturalWidth > 0))).toBe(true);
       await prompt.fill('以@');
