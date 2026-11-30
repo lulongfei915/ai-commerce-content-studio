@@ -69,7 +69,7 @@ test('keeps legacy fact values and sources when the displayed specification is u
   );
 
   expect(screen.getByLabelText('颜色 / 规格等已知信息')).toHaveValue('颜色：米白色');
-  expect(screen.queryByText('已选 0 / 8')).not.toBeInTheDocument();
+  expect(screen.getByText('已选 0 / 8')).toBeVisible();
   expect(screen.queryByLabelText('颜色的确认依据')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('checkbox', { name: /我已核对/ }));
   fireEvent.click(screen.getByRole('button', { name: '保存商品' }));
@@ -105,4 +105,70 @@ test('counts and removes selected photos before saving and selecting a new produ
   expect(request).toHaveBeenCalledTimes(4);
   expect(request.mock.calls[1][1]?.body).toBe(files[0]);
   expect(JSON.parse(String(request.mock.calls[3][1]?.body)).photo_ids).toEqual(['photo']);
+});
+
+test('previews and restores an existing photo in the edit gallery', () => {
+  const product: Product = {
+    id: 'shoe', sku: 'SHOE-01', name: '运动鞋', category: 'apparel',
+    version: 1, fact_version: 1, facts: {}, readiness: {},
+    photos: [{ file_id: 'front' }, { file_id: 'side' }] as Product['photos'],
+  };
+  render(<ProductEditor categories={categories} product={product} token="test" onClose={vi.fn()} onSave={vi.fn()} />);
+  expect(screen.getByText('已选 2 / 8')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '预览 实拍 1' }));
+  expect(screen.getByRole('dialog', { name: '实拍 1' })).toBeVisible();
+  fireEvent.click(screen.getByRole('dialog', { name: '实拍 1' }).querySelector('button')!);
+  fireEvent.click(screen.getByRole('button', { name: '移除实拍 1' }));
+  expect(screen.getByText('已选 1 / 8')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+  expect(screen.getByText('已选 2 / 8')).toBeVisible();
+  expect(screen.getByRole('button', { name: '预览 实拍 1' }).querySelector('img')).toHaveAttribute('src', expect.stringContaining('/front/preview'));
+});
+
+test('accepts dropped images and disables adding at the limit', () => {
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: () => 'blob:photo',
+    revokeObjectURL: vi.fn(),
+  }));
+  render(<ProductEditor categories={categories} token="test" onClose={vi.fn()} onSave={vi.fn()} />);
+  const gallery = screen.getByRole('region', { name: '商品实拍' });
+  const files = Array.from({ length: 8 }, (_, index) => new File(['photo'], `${index}.png`, { type: 'image/png' }));
+  fireEvent.drop(gallery, { dataTransfer: { files, types: ['Files'] } });
+  expect(screen.getByText('已选 8 / 8')).toBeVisible();
+  expect(screen.getByLabelText('上传商品实拍')).toBeDisabled();
+  fireEvent.drop(gallery, { dataTransfer: { files: [files[0]], types: ['Files'] } });
+  expect(screen.getByRole('alert')).toHaveTextContent('最多 8 张');
+});
+
+test('keeps selected photos after an upload failure and retries on save', async () => {
+  const request = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ id: 'first', upload_path: '/upload/first' }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({ id: 'first' }))
+    .mockRejectedValueOnce(new Error('上传失败'))
+    .mockResolvedValueOnce(Response.json({ id: 'second', upload_path: '/upload/second' }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({ id: 'second' }))
+    .mockResolvedValueOnce(Response.json({ id: 'shoe' }));
+  vi.stubGlobal('fetch', request);
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: () => 'blob:photo',
+    revokeObjectURL: vi.fn(),
+  }));
+  const onSave = vi.fn();
+  const product: Product = {
+    id: 'shoe', sku: 'SHOE-01', name: '运动鞋', category: 'apparel',
+    version: 1, fact_version: 1, facts: {}, readiness: {}, photos: [],
+  };
+  render(<ProductEditor categories={categories} product={product} token="test" onClose={vi.fn()} onSave={onSave} />);
+  const files = ['front.png', 'side.png'].map((name) => new File(['photo'], name, { type: 'image/png' }));
+  fireEvent.change(screen.getByLabelText('上传商品实拍'), { target: { files } });
+  fireEvent.click(screen.getByRole('checkbox', { name: /我已核对/ }));
+  fireEvent.click(screen.getByRole('button', { name: '保存商品' }));
+  expect(await screen.findByText('上传失败，请重新保存')).toBeVisible();
+  expect(screen.getByText('已选 2 / 8')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '保存商品' }));
+  await vi.waitFor(() => expect(onSave).toHaveBeenCalled());
+  expect(request).toHaveBeenCalledTimes(8);
+  expect(JSON.parse(String(request.mock.calls[7][1]?.body)).photo_ids).toEqual(['first', 'second']);
 });

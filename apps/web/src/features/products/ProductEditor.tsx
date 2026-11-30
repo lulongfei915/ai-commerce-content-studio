@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowRightOutlined, CloseOutlined, UploadOutlined } from '@ant-design/icons';
+import {
+  ArrowRightOutlined,
+  CloseOutlined,
+  PlusOutlined,
+  LoadingOutlined,
+} from '@ant-design/icons';
 
 import { ApiError } from '../../shared/api/client';
 import { Modal } from '../../shared/ui/Modal';
@@ -32,7 +37,50 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [preview, setPreview] = useState<{ url: string; name: string } | null>(null);
+  const [removed, setRemoved] = useState<
+    { index: number; photo: Product['photos'][number] } | { index: number; file: File } | null
+  >(null);
+  const [uploading, setUploading] = useState<File | null>(null);
+  const [failed, setFailed] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
   const count = existingPhotos.length + files.length;
+
+  function addFiles(next: File[]) {
+    if (busy || !next.length) return;
+    if (
+      count + next.length > 8 ||
+      next.some(
+        (file) =>
+          !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+          file.size > 10 * 1024 * 1024 ||
+          !file.size,
+      )
+    ) {
+      setError('实拍最多 8 张，每张须为 10 MB 以内的 JPG、PNG 或 WebP。');
+      return;
+    }
+    setFiles((current) => [...current, ...next]);
+    setError('');
+    setConfirmed(false);
+  }
+
+  function undoRemoval() {
+    if (!removed || count >= 8 || busy) return;
+    const { index } = removed;
+    if ('photo' in removed) {
+      setExistingPhotos((current) => [
+        ...current.slice(0, index),
+        removed.photo,
+        ...current.slice(index),
+      ]);
+    } else {
+      setFiles((current) => [...current.slice(0, index), removed.file, ...current.slice(index)]);
+    }
+    setRemoved(null);
+    setConfirmed(false);
+    setError('');
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -59,10 +107,22 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
     }
     setError('');
     setBusy(true);
+    setFailed(null);
     try {
       const photo_ids = existingPhotos.map((photo) => photo.file_id);
       for (const file of files) {
-        const id = uploads.get(file) ?? (await uploadPhoto(file, token));
+        let id = uploads.get(file);
+        if (!id) {
+          setUploading(file);
+          try {
+            id = await uploadPhoto(file, token);
+          } catch (cause) {
+            setFailed(file);
+            throw cause;
+          } finally {
+            setUploading(null);
+          }
+        }
         setUploads((current) => new Map(current).set(file, id));
         photo_ids.push(id);
       }
@@ -92,62 +152,6 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
     }
   }
 
-  const upload = (
-    <label className="product-upload">
-      <span className="product-upload-icon">
-        <UploadOutlined aria-hidden="true" />
-      </span>
-      {product ? (
-        <span>
-          <strong>上传商品实拍</strong>
-          <small>JPG、PNG 或 WebP，单张不超过 10 MB，最多 8 张</small>
-        </span>
-      ) : <strong>上传实拍</strong>}
-      <input
-        aria-label="上传商品实拍"
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        multiple
-        onChange={(event) => {
-          const next = Array.from(event.target.files ?? []);
-          event.target.value = '';
-          if (!next.length) return;
-          if (
-            count + next.length > 8 ||
-            next.some(
-              (file) =>
-                !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
-                file.size > 10 * 1024 * 1024 ||
-                !file.size,
-            )
-          ) {
-            setError('实拍最多 8 张，每张须为 10 MB 以内的 JPG、PNG 或 WebP。');
-            return;
-          }
-          setFiles((current) => [...current, ...next]);
-          setError('');
-          setConfirmed(false);
-        }}
-      />
-    </label>
-  );
-  const localPhotos = files.map((file, index) => (
-    <li key={index}>
-      <LocalPhoto file={file} thumbnail={!product} />
-      <button
-        type="button"
-        aria-label={`移除 ${file.name}`}
-        title={!product ? `移除 ${file.name}` : undefined}
-        onClick={() => {
-          setFiles((current) => current.filter((_, i) => i !== index));
-          setConfirmed(false);
-        }}
-      >
-        {product ? '移除' : <CloseOutlined aria-hidden="true" />}
-      </button>
-    </li>
-  ));
-
   return (
     <Modal title={product ? '编辑商品资料' : '添加新商品'} onClose={onClose} busy={busy}>
       <form
@@ -158,44 +162,97 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
       >
         <div className="product-dialog-body">
           <fieldset disabled={busy} className="work-form product-fields">
-            {product ? upload : (
-              <section className="new-product-photos" aria-label="商品实拍">
-                <div className="new-product-photo-heading">
-                  <strong>商品实拍</strong>
-                  <small className="work-muted" role="status">已选 {count} / 8</small>
-                </div>
-                <ul aria-label="所选实拍与上传">
-                  {localPhotos}
-                  {count < 8 && <li>{upload}</li>}
-                </ul>
-                <small className="work-muted">JPG、PNG 或 WebP，单张不超过 10 MB</small>
-              </section>
-            )}
-            {product && count > 0 && (
-              <ul className="photo-list">
-                {existingPhotos.map((photo, index) => (
+            <section
+              className={`new-product-photos${dragging ? ' is-dragging' : ''}`}
+              aria-label="商品实拍"
+              onDragOver={(event) => {
+                if (!event.dataTransfer.types.includes('Files')) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = busy || count >= 8 ? 'none' : 'copy';
+                setDragging(!busy && count < 8);
+              }}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                  setDragging(false);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDragging(false);
+                addFiles(Array.from(event.dataTransfer.files));
+              }}
+            >
+              <div className="new-product-photo-heading">
+                <strong>商品实拍</strong>
+                <small className="work-muted" role="status">
+                  已选 {count} / 8
+                </small>
+              </div>
+              <ul aria-label="所选实拍与上传">
+                {product &&
+                  existingPhotos.map((photo, index) => (
                     <li key={photo.file_id}>
-                      <img
-                        src={photoPreviewUrl(product.id, photo.file_id)}
-                        alt={`实拍 ${index + 1}`}
-                      />
-                      <button
-                        type="button"
-                        aria-label={`移除实拍 ${index + 1}`}
-                        onClick={() => {
+                      <PhotoThumbnail
+                        url={photoPreviewUrl(product.id, photo.file_id)}
+                        name={`实拍 ${index + 1}`}
+                        removeLabel={`移除实拍 ${index + 1}`}
+                        onPreview={setPreview}
+                        onRemove={() => {
+                          setRemoved({ index, photo });
                           setExistingPhotos((current) =>
                             current.filter((item) => item.file_id !== photo.file_id),
                           );
                           setConfirmed(false);
                         }}
-                      >
-                        移除
-                      </button>
+                      />
                     </li>
                   ))}
-                {localPhotos}
+                {files.map((file, index) => (
+                  <li key={`${file.name}-${file.lastModified}-${index}`}>
+                    <LocalPhoto
+                      file={file}
+                      onPreview={setPreview}
+                      onRemove={() => {
+                        setRemoved({ index, file });
+                        setFiles((current) => current.filter((_, i) => i !== index));
+                        if (failed === file) setFailed(null);
+                        setConfirmed(false);
+                      }}
+                      uploading={uploading === file}
+                      failed={failed === file}
+                    />
+                  </li>
+                ))}
+                <li hidden={count >= 8}>
+                  <label className="product-upload">
+                    <PlusOutlined aria-hidden="true" />
+                    <strong>添加图片</strong>
+                    <input
+                      aria-label="上传商品实拍"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      disabled={busy || count >= 8}
+                      onChange={(event) => {
+                        const next = Array.from(event.target.files ?? []);
+                        event.target.value = '';
+                        addFiles(next);
+                      }}
+                    />
+                  </label>
+                </li>
               </ul>
-            )}
+              <div className="product-photo-hint">
+                <small className="work-muted">JPG、PNG 或 WebP，单张不超过 10 MB</small>
+                {removed && (
+                  <span className="product-photo-undo" role="status">
+                    已移除图片
+                    <button type="button" onClick={undoRemoval} disabled={count >= 8}>
+                      撤销
+                    </button>
+                  </span>
+                )}
+              </div>
+            </section>
             {!product && (
               <label>
                 商品名称
@@ -273,21 +330,84 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
           )}
         </footer>
       </form>
+      {preview && (
+        <Modal
+          title={preview.name}
+          className="product-photo-preview"
+          viewport
+          dismissOnBackdrop
+          onClose={() => setPreview(null)}
+        >
+          <img src={preview.url} alt={preview.name} />
+        </Modal>
+      )}
     </Modal>
   );
 }
 
-function LocalPhoto({ file, thumbnail }: { file: File; thumbnail: boolean }) {
+type ThumbnailProps = {
+  url: string;
+  name: string;
+  removeLabel: string;
+  onPreview: (preview: { url: string; name: string }) => void;
+  onRemove: () => void;
+  uploading?: boolean;
+  failed?: boolean;
+};
+
+function PhotoThumbnail({
+  url,
+  name,
+  removeLabel,
+  onPreview,
+  onRemove,
+  uploading,
+  failed,
+}: ThumbnailProps) {
+  return (
+    <>
+      <button
+        type="button"
+        className="product-photo-image"
+        aria-label={`预览 ${name}`}
+        title={`预览 ${name}`}
+        onClick={() => onPreview({ url, name })}
+        disabled={!url}
+      >
+        {url && <img src={url} alt={name} />}
+      </button>
+      <button
+        type="button"
+        className="product-photo-remove"
+        aria-label={removeLabel}
+        title={removeLabel}
+        onClick={onRemove}
+      >
+        <CloseOutlined aria-hidden="true" />
+      </button>
+      {uploading && (
+        <span className="product-photo-state" role="status">
+          <LoadingOutlined aria-hidden="true" /> 上传中
+        </span>
+      )}
+      {failed && (
+        <span className="product-photo-state is-failed" role="status">
+          上传失败，请重新保存
+        </span>
+      )}
+    </>
+  );
+}
+
+function LocalPhoto({
+  file,
+  ...props
+}: Omit<ThumbnailProps, 'url' | 'name' | 'removeLabel'> & { file: File }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     const objectUrl = URL.createObjectURL(file);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [file]);
-  return (
-    <>
-      {url && <img src={url} alt={thumbnail ? file.name : ''} />}
-      {!thumbnail && <span>{file.name}</span>}
-    </>
-  );
+  return <PhotoThumbnail {...props} url={url} name={file.name} removeLabel={`移除 ${file.name}`} />;
 }
