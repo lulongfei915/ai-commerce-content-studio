@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { DownOutlined, PlusOutlined, RightOutlined, ThunderboltOutlined, UndoOutlined } from '@ant-design/icons';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { CheckOutlined, DownOutlined, PlusOutlined, RightOutlined, ThunderboltOutlined, UndoOutlined, UploadOutlined } from '@ant-design/icons';
 
 import { apiFetch, apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
@@ -13,6 +13,7 @@ import { actionError, addProductPhotoReference, defaultVideo, defaults, draftWri
 import { BatchPhoto } from './BatchList';
 import { DraftReferenceList } from './DraftReferenceList';
 import { ParametersFields } from './ParametersFields';
+import { ReferenceThumbnail } from './ReferenceThumbnail';
 import { StoryboardControl } from './StoryboardControl';
 import { VideoFields } from './VideoFields';
 
@@ -62,11 +63,9 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
   const [undo, setUndo] = useState<string>();
   const [suggestion, setSuggestion] = useState<Suggestion>();
   const [cards, setCards] = useState<PromptCard[]>();
+  const upload = useRef<HTMLInputElement>(null);
   const path = `/creations/${draft.id}/assistances`;
   const inherited = !draft.batch_overrides?.includes('prompt') && value.prompt === original.prompt;
-  const availablePhotos = product.photos.filter(
-    (photo) => !draft.references.some((reference) => reference.file_id === photo.file_id),
-  );
 
   useEffect(() => {
     if (references) return;
@@ -115,45 +114,52 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
 
   const pane = references ? (
     <div className="work-form batch-reference-view">
-      {availablePhotos.length > 0 && <div className="batch-photo-options">
-        <strong>商品实拍</strong>
-        {availablePhotos.map((photo, index) => (
-          <button key={photo.file_id} type="button" className="batch-plain" disabled={busy}
-            onClick={() => void run(async () => {
-              onSaved(await addProductPhotoReference(await prepare(), token, photo));
-            })}>
-            <img src={photoPreviewUrl(product.id, photo.file_id)} alt="" />
-            添加实拍 {index + 1}
-          </button>
-        ))}
+      {product.photos.length > 0 && <div className="batch-reference-group">
+        <h3>商品实拍</h3>
+        <div className="batch-photo-options" role="group" aria-label="当前商品实拍">
+          {product.photos.map((photo, index) => (
+            <BatchReferencePhoto key={`${product.id}-${photo.file_id}-${photo.version}`}
+              src={photoPreviewUrl(product.id, photo.file_id)}
+              label={`实拍 ${index + 1}`}
+              added={draft.references.some((reference) => reference.file_id === photo.file_id)}
+              busy={busy} onAdd={() => void run(async () => {
+                onSaved(await addProductPhotoReference(await prepare(), token, photo));
+              })} />
+          ))}
+        </div>
       </div>}
-      <label className="creative-upload">
-        上传参考素材
-        <input type="file" accept={`image/jpeg,image/png,image/webp${isVideo ? ',video/mp4' : ''}`} disabled={busy}
+      <div className="batch-reference-actions">
+        <button type="button" disabled={busy} onClick={() => upload.current?.click()}>
+          <UploadOutlined aria-hidden="true" /> 本地上传
+        </button>
+        <input ref={upload} type="file" hidden aria-label="上传参考素材"
+          accept={`image/jpeg,image/png,image/webp${isVideo ? ',video/mp4' : ''}`} disabled={busy}
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = '';
-            if (!file) return;
-            void run(async () => onSaved(await uploadReference(await prepare(), token, file)));
+            if (file) void run(async () => onSaved(await uploadReference(await prepare(), token, file)));
           }} />
-      </label>
-      {draft.references.length > 0 && <DraftReferenceList draft={draft} busy={busy}
-        preview={(ref) => referencePreview(draft, ref)}
-        insert={(ref) => append(`[[ref:${ref.id}]]`)}
-        remove={(ref) => void run(async () => onSaved(await removeReference(await prepare(), token, ref.id)))}
-        updateUsage={(ref, usage) => void run(async () => {
-          onSaved(await draftWrite(await prepare(), token, `/references/${ref.id}`, { usage }, 'PATCH'));
-        })} />}
-      <button type="button" onClick={() => setBrowsingCase(!browsingCase)} disabled={busy}
-        aria-expanded={browsingCase}>
-        <PlusOutlined /> 添加案例参考
-      </button>
+        <button type="button" onClick={() => setBrowsingCase(!browsingCase)} disabled={busy}
+          aria-expanded={browsingCase}>
+          <PlusOutlined aria-hidden="true" /> 添加案例参考
+        </button>
+      </div>
       {browsingCase && <CaseBrowser categories={categories} category={product.category}
         purpose={draft.purpose} imageOnly={!isVideo} allowVideo={isVideo} disabled={busy}
         onPick={(item) => void run(async () => {
           onSaved(await draftWrite(await prepare(), token, '/references', { kind: 'case', source_id: item.id }));
           setBrowsingCase(false);
         })} />}
+      {draft.references.length > 0 && <section className="batch-reference-group" aria-label="已添加参考">
+        <h3>已添加参考</h3>
+        <DraftReferenceList draft={draft} busy={busy}
+          preview={(ref) => referencePreview(draft, ref)}
+          insert={(ref) => append(`[[ref:${ref.id}]]`)}
+          remove={(ref) => void run(async () => onSaved(await removeReference(await prepare(), token, ref.id)))}
+          updateUsage={(ref, usage) => void run(async () => {
+            onSaved(await draftWrite(await prepare(), token, `/references/${ref.id}`, { usage }, 'PATCH'));
+          })} />
+      </section>}
       {references}
     </div>
   ) : (
@@ -296,5 +302,24 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
           setTemplate(false);
         })} />}
     </div>
+  );
+}
+
+function BatchReferencePhoto({ src, label, added, busy, onAdd }: {
+  src: string;
+  label: string;
+  added: boolean;
+  busy: boolean;
+  onAdd: () => void;
+}) {
+  const [unavailable, setUnavailable] = useState(false);
+  const name = [label, unavailable && '预览不可用', added && '已添加'].filter(Boolean).join(' · ');
+  return (
+    <button type="button" className="batch-reference-photo" disabled={busy || added}
+      aria-label={name} aria-pressed={added} title={name} onClick={onAdd}>
+      <ReferenceThumbnail src={src} onUnavailable={() => setUnavailable(true)} />
+      {added && <span className="batch-reference-check"><CheckOutlined aria-hidden="true" /></span>}
+      <small>{unavailable ? '预览不可用' : label}</small>
+    </button>
   );
 }

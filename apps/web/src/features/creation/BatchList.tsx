@@ -176,10 +176,7 @@ export function BatchList({ task, items, rows, results, selection, invalid, busy
           ].filter(Boolean).join(' ')}>
             <span className="batch-number">{number}</span>
             <div className="batch-item-content">
-              <div className="batch-item-summary">
-                <strong title={batchPrompt(item)}>{batchPrompt(item)}</strong>
-                <small>{specs}</small>
-              </div>
+              <strong className="batch-item-title" title={batchPrompt(item)}>{batchPrompt(item)}</strong>
               <div className="batch-item-context">
                 <BatchRowThumbnail number={number} result={src}
                   photo={product && photo ? photoPreviewUrl(product.id, photo.file_id) : undefined}
@@ -187,6 +184,7 @@ export function BatchList({ task, items, rows, results, selection, invalid, busy
                 <small title={context}>{context}</small>
               </div>
             </div>
+            <small className="batch-item-specs">{specs}</small>
             <BatchItemStatus row={row} invalid={invalid === item.id} />
             <div className="batch-item-actions">
               {(row || canCreate) && <button id={`batch-open-${item.id}`} className="batch-plain"

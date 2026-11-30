@@ -3,6 +3,7 @@ import { LinkOutlined, PictureOutlined, VideoCameraOutlined } from '@ant-design/
 
 import { statusLabel } from '../canvas/status';
 import type { Task } from '../tasks/api';
+import { ReferenceThumbnail } from './ReferenceThumbnail';
 import { getTaskResults, resultPreview, type TaskResult } from './results';
 import './task-result-picker.css';
 
@@ -15,6 +16,7 @@ export function TaskResultPicker({
   referenceLabel = '引用到画布',
   busy = false,
   initialVersion,
+  showThumbnails = false,
 }: {
   task: Task;
   sku: string;
@@ -24,6 +26,7 @@ export function TaskResultPicker({
   referenceLabel?: string;
   busy?: boolean;
   initialVersion?: string;
+  showThumbnails?: boolean;
 }) {
   const [items, setItems] = useState<TaskResult[]>();
   const [selected, setSelected] = useState(initialVersion);
@@ -66,7 +69,7 @@ export function TaskResultPicker({
   if (!items) return <p role="status">正在读取任务作品…</p>;
   if (!items.length) return <p className="work-muted">暂无任务作品</p>;
   return (
-    <div className="task-result-picker">
+    <div className="task-result-picker" data-thumbnails={showThumbnails || undefined}>
       <ul aria-label="任务作品">
         {items.map((item) => (
           <li key={item.version_id} data-asset-id={item.asset_id} data-version-id={item.version_id}>
@@ -75,7 +78,14 @@ export function TaskResultPicker({
               aria-pressed={selected === item.version_id}
               onClick={() => setSelected(item.version_id)}
             >
-              {item.media === 'video' ? <VideoCameraOutlined /> : <PictureOutlined />}
+              {showThumbnails ? (
+                <ReferenceThumbnail
+                  video={item.media === 'video'}
+                  src={item.media === 'image' && item.previewable && item.file_version
+                    ? resultPreview(task.id, item.version_id, item.file_version, item.version)
+                    : undefined}
+                />
+              ) : item.media === 'video' ? <VideoCameraOutlined /> : <PictureOutlined />}
               <span>
                 {task.products.find((product) => product.id === item.product_id)?.sku}
                 {' · '}

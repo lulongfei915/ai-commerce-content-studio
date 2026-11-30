@@ -428,13 +428,13 @@ export function BatchCreation({
             purpose={task.positions.find((item) => item.id === draft.batch_position_id)?.module || purposeLabel[draft.purpose]}
             onScope={() => navigate(() => setPanel('scope'))}
             onReferences={() => navigate(() => setPanel('reference'))}
-            references={panel === 'reference' && <>
+            references={panel === 'reference' && <section className="batch-reference-group" aria-label="任务作品">
               <h3>任务作品</h3>
-              <TaskResultPicker task={task} sku={draft.product_id} busy={busy}
+              <TaskResultPicker task={task} sku={draft.product_id} busy={busy} showThumbnails
                 shownVersions={new Set(draft.references.filter((ref) => ref.kind === 'result').map((ref) => ref.source_id))}
                 canPlayVideo={session.permissions.includes('download')}
                 referenceLabel="引用到此项" onReference={(result) => void reference(result)} />
-            </>}
+            </section>}
           />}
           {panel === 'edit' && <BatchReadiness key={draft.version} draft={draft} />}
         </div>

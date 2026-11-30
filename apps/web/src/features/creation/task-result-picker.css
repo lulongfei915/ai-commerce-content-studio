@@ -20,6 +20,10 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
+.task-result-picker[data-thumbnails] li button {
+  grid-template-columns: var(--reference-thumbnail-size) minmax(0, 1fr) auto;
+  --reference-thumbnail-size: 38px;
+}
 .task-result-picker li button[aria-pressed='true'] {
   outline: 1px solid var(--work-accent, #526a38);
 }

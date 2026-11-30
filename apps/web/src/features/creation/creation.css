@@ -66,9 +66,7 @@
 .creative-references li small {
   display: block;
 }
-.creative-references img {
-  width: 42px;
-  height: 42px;
+.creative-references .reference-thumbnail > img {
   object-fit: contain;
 }
 .creative-references li button {

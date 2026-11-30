@@ -1,5 +1,6 @@
 import { casePreview } from '../cases/api';
 import { usageLabel, type Draft, type Reference } from './api';
+import { ReferenceThumbnail } from './ReferenceThumbnail';
 
 export function DraftReferenceList({
   draft,
@@ -23,7 +24,8 @@ export function DraftReferenceList({
           preview?.(ref) ?? (ref.kind === 'case' ? casePreview(ref.source_id) : undefined);
         return (
           <li key={ref.id}>
-            {src && ref.media !== 'video' && <img src={src} loading="lazy" alt="" />}
+            {(src || ref.media === 'video') &&
+              <ReferenceThumbnail src={src} video={ref.media === 'video'} />}
             <span>
               参考 {index + 1} · {ref.label}{' '}
               <small>
