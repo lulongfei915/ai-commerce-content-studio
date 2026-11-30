@@ -4,25 +4,14 @@ import {
   LockOutlined,
   PlusOutlined,
   SearchOutlined,
-  VideoCameraOutlined,
 } from '@ant-design/icons';
 import { Modal } from '../../shared/ui/Modal';
 import { useSearchPage } from '../../shared/ui/useSearchPage';
 import { ReferenceTarget } from '../creation/ReferenceTarget';
 import type { Task } from '../tasks/api';
 import type { Category } from '../products/api';
-import { casePreview, listCases, type CreativeCase } from './api';
-import { examples } from './examples';
+import { caseLicensePending, casePreview, listCases, type CreativeCase } from './api';
 import { listDrafts, type Draft } from '../creation/api';
-
-type Card = {
-  name: string;
-  features: string;
-  category: string;
-  media: string;
-  url: string;
-  item?: CreativeCase;
-};
 
 export function InspirationGallery({
   categories,
@@ -41,10 +30,9 @@ export function InspirationGallery({
   revision: number;
   onEdit?: (item: CreativeCase) => void;
 }) {
-  const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [media, setMedia] = useState('');
-  const [preview, setPreview] = useState<Card>();
+  const [preview, setPreview] = useState<CreativeCase>();
   const [reference, setReference] = useState<CreativeCase>();
   const [message, setMessage] = useState('');
   const [drafts, setDrafts] = useState<Draft[]>();
@@ -77,48 +65,29 @@ export function InspirationGallery({
     [category, media],
   );
   const page = useSearchPage(load, revision);
-  const cards: Card[] = page.items.map((item) => ({
-    ...item,
-    features: item.source,
-    url: casePreview(item.id),
-    item,
-  }));
-  if (!page.hasPrevious)
-    cards.push(
-      ...examples
-        .filter(
-          (e) =>
-            (!category || e.category === category) &&
-            (!media || e.media === media) &&
-            `${e.name} ${e.features}`.includes(query.trim()),
-        )
-        .map((e) => ({ ...e, url: e.image })),
-    );
-  const mediaView = (c: Card, detail = false) =>
-    c.item && c.media === 'video' ? (
+  const mediaView = (item: CreativeCase, detail = false) =>
+    item.media === 'video' ? (
       canPlayVideo ? (
-        <video aria-label={c.name} src={c.url} controls={detail} preload="none" />
+        <video aria-label={item.name} src={casePreview(item.id)} controls={detail} preload="none" />
       ) : (
         <span>视频预览需原件授权</span>
       )
     ) : (
-      <img src={c.url} alt={c.name} loading="lazy" />
+      <img src={casePreview(item.id)} alt={item.name} loading="lazy" />
     );
-  function referenceButton(c: Card) {
-    const allowed = !!c.item?.usage_scope;
-    const added =
-      !!c.item &&
-      drafts?.some((d) =>
-        d.references.some((r) => r.kind === 'case' && r.source_id === c.item?.id),
-      );
+  function referenceButton(item: CreativeCase) {
+    const allowed = !!item.usage_scope;
+    const added = drafts?.some((d) =>
+      d.references.some((r) => r.kind === 'case' && r.source_id === item.id),
+    );
     return (
       <button
         disabled={!allowed || !canCreate || !current || !drafts}
         aria-pressed={allowed ? !!added : undefined}
-        title={!allowed ? '仅供浏览，使用授权待确认' : !current ? '请先选择制作任务' : undefined}
+        title={!allowed ? caseLicensePending : !current ? '请先选择制作任务' : undefined}
         onClick={() => {
           setPreview(undefined);
-          setReference(c.item);
+          setReference(item);
         }}
       >
         {!allowed ? (
@@ -131,7 +100,7 @@ export function InspirationGallery({
           </>
         ) : (
           <>
-            <PlusOutlined aria-hidden="true" /> 添加参考
+            <PlusOutlined aria-hidden="true" /> 添加为参考
           </>
         )}
       </button>
@@ -146,11 +115,7 @@ export function InspirationGallery({
             type="search"
             aria-label="搜索案例"
             placeholder="搜索案例名称、场景或风格"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              page.search(e.target.value);
-            }}
+            onChange={(e) => page.search(e.target.value)}
           />
         </label>
         <div className="resource-segments" role="group" aria-label="案例媒体">
@@ -184,7 +149,7 @@ export function InspirationGallery({
         </select>
         <small className="resource-count">
           {page.next || page.hasPrevious ? '本页 ' : ''}
-          {cards.length} 个案例
+          {page.items.length} 个案例
         </small>
       </div>
       {message && <p role="status">{message}</p>}
@@ -199,36 +164,28 @@ export function InspirationGallery({
         </p>
       )}
       {page.loading && <p role="status">正在加载公司案例…</p>}
-      {!cards.length && !page.loading && !page.error && (
+      {!page.items.length && !page.loading && !page.error && (
         <p className="resource-empty">暂无符合条件的案例。</p>
       )}
       <div className="resource-gallery">
-        {cards.map((c) => (
-          <article className="resource-card" key={c.item?.id ?? `sample-${c.name}`}>
+        {page.items.map((item) => (
+          <article className="resource-card" key={item.id}>
             <button
               className="resource-art"
-              aria-label={`预览${c.name}`}
-              onClick={() => setPreview(c)}
+              aria-label={`预览${item.name}`}
+              onClick={() => setPreview(item)}
             >
-              {mediaView(c)}
-              {!c.item && c.media === 'video' && (
-                <span className="case-storyboard">
-                  <VideoCameraOutlined /> 视频分镜
-                </span>
-              )}
+              {mediaView(item)}
             </button>
             <div className="resource-copy">
-              <h3>{c.name}</h3>
-              <p>{c.features}</p>
+              <h3>{item.name}</h3>
+              <p>{item.source}</p>
               <footer>
                 <small>
-                  {categories.find((x) => x.id === c.category)?.label ?? c.category} ·{' '}
-                  {c.item ? '公司案例' : c.media === 'video' ? '示例分镜' : '示例'}
-                  {!c.item?.usage_scope && (
-                    <span className="case-license-note">仅供浏览 · 授权待确认</span>
-                  )}
+                  {categories.find((x) => x.id === item.category)?.label ?? item.category} · 公司案例
+                  <span className="case-license-note">{item.usage_scope || caseLicensePending}</span>
                 </small>
-                {referenceButton(c)}
+                {referenceButton(item)}
               </footer>
             </div>
           </article>
@@ -242,23 +199,13 @@ export function InspirationGallery({
         <Modal title={preview.name} onClose={() => setPreview(undefined)}>
           <div className="resource-preview">
             {mediaView(preview, true)}
-            <p>{preview.features}</p>
-            {!preview.item && preview.media === 'video' && (
-              <ol>
-                <li>0–4 秒 · 全貌定场</li>
-                <li>4–8 秒 · 过渡细节</li>
-                <li>8–12 秒 · 回到全貌</li>
-              </ol>
-            )}
-            <p>
-              {preview.item?.usage_scope ??
-                (preview.item ? '仅浏览 · 授权待确认' : '构图示例 · 仅供浏览')}
-            </p>
+            <p>{preview.source}</p>
+            <p>{preview.usage_scope || caseLicensePending}</p>
             {referenceButton(preview)}
-            {preview.item && onEdit && (
+            {onEdit && (
               <button
                 onClick={() => {
-                  onEdit(preview.item!);
+                  onEdit(preview);
                   setPreview(undefined);
                 }}
               >

@@ -5,6 +5,8 @@ type Schema = components['schemas'];
 export type CreativeCase = Schema['CaseView'];
 export type UsagePurpose = NonNullable<Schema['CaseLicense']['usage_purposes']>[number];
 export type CaseInput = Schema['CaseCreate'];
+export const caseLicensePending = '仅供浏览 · 授权待确认';
+
 export function listCases(
   q: string,
   cursor: string | null,

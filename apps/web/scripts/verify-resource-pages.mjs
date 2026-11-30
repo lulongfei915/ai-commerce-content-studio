@@ -17,6 +17,28 @@ try {
       errors.push(`${r.status()} ${new URL(r.url()).pathname}`);
     }
   });
+  const caseFixture = {
+    id: 'side-light-fixture',
+    name: '一束光里的自然感',
+    category: 'beauty',
+    source: '植物投影 · 暖色侧光',
+    media: 'image',
+    usage_scope: null,
+    usage_purposes: [],
+    version: 1,
+    file_version: 1,
+  };
+  await page.route('**/api/v1/cases?*', (route) =>
+    route.fulfill({
+      json: {
+        items: new URL(route.request().url()).searchParams.get('media') === 'video' ? [] : [caseFixture],
+        next_cursor: null,
+      },
+    }),
+  );
+  await page.route(`**/api/v1/cases/${caseFixture.id}/preview`, (route) =>
+    route.fulfill({ path: resolve(import.meta.dirname, '../../../prototype/assets/beauty.jpg') }),
+  );
   await page.goto(origin);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   const nav = async (label) => {
@@ -40,7 +62,7 @@ try {
     await page.setViewportSize({ width, height: 800 });
     await nav('案例灵感');
     const cards = page.locator('.resource-card');
-    await expect(cards.filter({ hasText: '留白之间，自在生长' })).toBeVisible();
+    await expect(cards.filter({ hasText: caseFixture.name })).toBeVisible();
     await expect
       .poll(() =>
         cards
@@ -94,7 +116,8 @@ try {
       .getByRole('group', { name: '案例媒体' })
       .getByRole('button', { name: '视频' })
       .click();
-    await expect(cards.filter({ hasText: '示例分镜' })).toHaveCount(1);
+    await expect(cards).toHaveCount(0);
+    await expect(page.getByText('暂无符合条件的案例。')).toBeVisible();
     await nav('审核中心');
     await expect(page.getByRole('group', { name: '审核状态' })).toBeVisible();
     await page

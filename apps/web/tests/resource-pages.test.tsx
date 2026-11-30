@@ -56,7 +56,7 @@ test('gallery sends a licensed company case only to the explicitly selected comp
   };
   const item = {
     id: 'case',
-    name: '侧光测试案例',
+    name: '留白之间，自在生长',
     category: 'apparel',
     source: '工作室',
     media: 'image',
@@ -66,7 +66,7 @@ test('gallery sends a licensed company case only to the explicitly selected comp
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url.includes('/cases?'))
       return Response.json({
-        items: [item, { ...item, id: 'restricted', usage_scope: null }],
+        items: [item, { ...item, id: 'restricted', name: '待授权案例', usage_scope: null }],
         next_cursor: null,
       });
     if (url.includes('/creations?'))
@@ -95,9 +95,11 @@ test('gallery sends a licensed company case only to the explicitly selected comp
       canPlayVideo
     />,
   );
-  await screen.findAllByText('侧光测试案例');
-  expect(screen.getAllByRole('button', { name: '暂不可引用' })).toHaveLength(7);
-  fireEvent.click(screen.getByRole('button', { name: '添加参考' }));
+  const licensed = (await screen.findByRole('heading', { name: item.name })).closest('article')!;
+  expect(licensed).toHaveTextContent(item.usage_scope);
+  expect(screen.getAllByRole('article')).toHaveLength(2);
+  expect(screen.getByRole('button', { name: '暂不可引用' })).toBeDisabled();
+  fireEvent.click(within(licensed).getByRole('button', { name: '添加为参考' }));
   await screen.findByRole('option', { name: /画布.*SHOE/ });
   fireEvent.click(screen.getByRole('button', { name: '确认添加' }));
   await screen.findByText('已添加至目标草稿');
