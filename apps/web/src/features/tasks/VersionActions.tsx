@@ -22,6 +22,7 @@ export function VersionActions({
   onApproved,
   focusRejectionReason = false,
   showVersionTools = false,
+  showMediaContext = true,
   readOnly = false,
   deliveryActions,
 }: {
@@ -35,6 +36,7 @@ export function VersionActions({
   onApproved?: () => void;
   focusRejectionReason?: boolean;
   showVersionTools?: boolean;
+  showMediaContext?: boolean;
   readOnly?: boolean;
   deliveryActions?: { receipt: string; setBusy: (busy: boolean) => void };
 }) {
@@ -98,7 +100,9 @@ export function VersionActions({
       .catch(() => {});
     return () => ctl.abort();
   }, [path, revision, onAssetChange]);
-  if (!asset) return error ? <p role="alert">{error}</p> : null;
+  if (!asset) return error
+    ? <p role="alert">{error}</p>
+    : !showMediaContext ? <p role="status">正在加载版本信息</p> : null;
   const product = task.products.find((p) => p.id === asset.product_id);
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -231,7 +235,7 @@ export function VersionActions({
             {reviewNotes}
           </details>
         ) : null) : reviewNotes}
-      {!reviewLayout && !deliveryLayout && asset.file_version && (
+      {showMediaContext && !reviewLayout && !deliveryLayout && asset.file_version && (
         <a
           target="_blank"
           rel="noreferrer"
@@ -242,7 +246,7 @@ export function VersionActions({
           放大查看结果
         </a>
       )}
-      {!reviewLayout && (deliveryLayout ? !!photos?.length && (
+      {showMediaContext && !reviewLayout && (deliveryLayout ? !!photos?.length && (
         <details className="delivery-detail-section">
           <summary>商品实拍</summary>
           <div className="delivery-photo-list">{photos}</div>

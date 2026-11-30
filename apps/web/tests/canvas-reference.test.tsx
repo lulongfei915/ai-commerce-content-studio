@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 
 import type { Canvas, CanvasNode } from '../src/features/canvas/api';
@@ -50,7 +50,7 @@ function Fixture({ initial }: { initial: Draft }) {
   );
 }
 
-function renderCanvas(initial = original, reject = false) {
+function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode[] = []) {
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     unobserve() {}
@@ -75,7 +75,7 @@ function renderCanvas(initial = original, reject = false) {
     if (url.includes('/canvas/creations/draft?') && init?.method === 'DELETE') return discard();
     if (url.endsWith('/tasks/task/canvas')) {
       const canvas: Canvas = {
-        nodes: removed ? [source] : [source, target], creations: removed ? [] : [saved],
+        nodes: removed ? [source] : [source, target, ...extraNodes], creations: removed ? [] : [saved],
         edges: (removed ? [] : saved.references).map((ref) => ({
           id: ref.id, source: source.id, target: target.id, usage: ref.usage,
         })),
@@ -83,6 +83,9 @@ function renderCanvas(initial = original, reject = false) {
       };
       return Response.json(canvas);
     }
+    if (url.endsWith('/assets/result-version')) return Response.json({
+      media: 'image', status: 'approved', task_id: 'task', version: 3, file_version: 2, product_id: product.id,
+    });
     return Response.json([]);
   });
   render(<Fixture initial={initial} />);
@@ -150,4 +153,32 @@ test('Delete removes the selected generation draft but preserves normal prompt e
   expect(discard).toHaveBeenCalledOnce();
   expect(screen.queryByLabelText(`${target.label} · ${product.sku}`)).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: '提示词' })).not.toBeInTheDocument();
+});
+
+test('a result preview shows the selected file and keeps source metadata collapsed', async () => {
+  const result: CanvasNode = {
+    id: 'result:result-version', source_id: 'result-version', kind: 'result', media: 'image',
+    label: 'a73402fd-4e80-4e31-96c8-06c7ea79c9dc.png', product_id: product.id,
+    file_version: 2, source_version: 3, source_creation_id: original.id, execution_id: 'run-identifier',
+    status: 'approved', previewable: true, referenceable: true,
+  };
+  renderCanvas(original, false, [result]);
+  const resultNode = await screen.findByLabelText(`${result.label} · ${product.sku}`);
+  fireEvent.click(resultNode);
+
+  const tools = screen.getByLabelText('节点操作');
+  expect(tools).not.toHaveTextContent(result.label);
+  fireEvent.click(within(tools).getByRole('button', { name: '预览节点' }));
+
+  const preview = await screen.findByRole('dialog', { name: '图片结果预览' });
+  expect(screen.queryByLabelText('节点操作')).not.toBeInTheDocument();
+  expect(within(preview).getByRole('img', { name: '生成图片' })).toHaveAttribute('src',
+    expect.stringContaining('file_version=2&source_version=3&detailed=true'));
+  expect(within(preview).getByText('已批准')).toBeInTheDocument();
+  expect(within(preview).getByText('素材信息').closest('details')).not.toHaveAttribute('open');
+  expect(within(preview).getByText('审核与版本操作').closest('details')).not.toHaveAttribute('open');
+  expect(within(preview).getByRole('button', { name: '定位来源节点' })).toBeInTheDocument();
+
+  fireEvent.keyDown(within(preview).getByRole('button', { name: '关闭画布浮层' }), { key: 'Escape' });
+  await waitFor(() => expect(resultNode).toHaveFocus());
 });

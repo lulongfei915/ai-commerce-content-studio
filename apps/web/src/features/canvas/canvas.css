@@ -366,12 +366,6 @@
   top: 10px;
   left: 10px;
 }
-.canvas-context > span {
-  padding-inline: 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .canvas-link-status,
 .canvas-filter-status {
   top: 58px;
@@ -749,10 +743,91 @@
   background: var(--canvas-panel);
   color: var(--work-text);
 }
-.canvas-preview :is(img, video) {
-  width: 100%;
-  max-height: 340px;
+.canvas-panel.canvas-panel-preview {
+  inset: 12px;
+  margin: auto;
+  width: min(600px, calc(100% - 24px));
+  height: fit-content;
+  max-height: calc(100% - 24px);
+}
+.canvas-preview {
+  display: grid;
+  gap: 8px;
+}
+.canvas-preview-media {
+  display: grid;
+  place-items: center;
+  min-height: 112px;
+  overflow: hidden;
+  border: 1px solid var(--canvas-border);
+  border-radius: 6px;
+  background: var(--canvas-ground);
+}
+.canvas-preview-media :is(img, video) {
+  display: block;
+  max-width: 100%;
+  max-height: min(42dvh, 360px);
   object-fit: contain;
+}
+.canvas-preview-media p {
+  padding: 12px;
+  color: var(--canvas-muted);
+}
+.canvas-preview-meta,
+.canvas-preview-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.canvas-preview-meta {
+  justify-content: space-between;
+}
+.canvas-preview-status {
+  color: var(--canvas-muted);
+}
+.canvas-preview-state {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--canvas-ground);
+  color: var(--work-text);
+}
+.workspace .canvas-preview-meta button {
+  min-height: 32px;
+  padding: 4px 8px;
+}
+.canvas-preview-section {
+  border-top: 1px solid var(--canvas-border);
+}
+.canvas-preview-section summary {
+  padding: 8px 2px;
+  cursor: pointer;
+}
+.canvas-preview-section dl {
+  display: grid;
+  gap: 8px;
+  margin: 0 2px 8px;
+}
+.canvas-preview-section dl > div {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr);
+  gap: 8px;
+}
+.canvas-preview-section dt {
+  color: var(--canvas-muted);
+}
+.canvas-preview-section dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.canvas-preview-section > a {
+  display: inline-block;
+  margin: 0 2px 8px;
+}
+.canvas-preview-section fieldset {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .studio-dialog-in-canvas {
   position: fixed;

@@ -17,6 +17,7 @@ export function CanvasPanel({
   suspended = false,
   nonmodal = false,
   compact = false,
+  preview = false,
   point,
   trigger,
 }: {
@@ -31,6 +32,7 @@ export function CanvasPanel({
   suspended?: boolean;
   nonmodal?: boolean;
   compact?: boolean;
+  preview?: boolean;
   point?: XYPosition;
   trigger?: HTMLElement;
 }) {
@@ -39,6 +41,7 @@ export function CanvasPanel({
   const close = useRef<HTMLButtonElement>(null);
   const [position, setPosition] = useState({ left: 12, top: 12, width: 480 });
   useLayoutEffect(() => {
+    if (preview) return;
     function place() {
       const bounds = stage.getBoundingClientRect();
       const node = anchor?.getBoundingClientRect();
@@ -92,7 +95,7 @@ export function CanvasPanel({
       observer.disconnect();
       changes.disconnect();
     };
-  }, [anchor, compact, editor, nonmodal, point, stage]);
+  }, [anchor, compact, editor, nonmodal, point, preview, stage]);
   useLayoutEffect(() => {
     const origin = trigger ?? document.activeElement as HTMLElement | null;
     const element = panel.current;
@@ -163,7 +166,7 @@ export function CanvasPanel({
         aria-modal={!editor && !nonmodal}
         aria-labelledby={label}
         style={style}
-        className={`canvas-panel${editor ? ' canvas-panel-editor canvas-composer-panel' : ''}${compact ? ' canvas-panel-compact' : ''} nodrag nopan nowheel`}
+        className={`canvas-panel${editor ? ' canvas-panel-editor canvas-composer-panel' : ''}${compact ? ' canvas-panel-compact' : ''}${preview ? ' canvas-panel-preview' : ''} nodrag nopan nowheel`}
         onKeyDown={(event) => {
           if (event.target instanceof HTMLElement && !panel.current?.contains(event.target)) return;
           if (compact && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -178,9 +181,11 @@ export function CanvasPanel({
           if (editor || nonmodal || event.key !== 'Tab' || !panel.current) return;
           const items = Array.from(
             panel.current.querySelectorAll<HTMLElement>(
-              'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
+              'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), details > summary:first-child, video[controls], [tabindex="0"]',
             ),
-          ).filter((item) => item.getClientRects().length > 0);
+          ).filter((item) =>
+            !item.closest('details:not([open]) > :not(summary)') && item.getClientRects().length > 0,
+          );
           const first = items[0];
           const last = items.at(-1);
           if (event.shiftKey && document.activeElement === first) {

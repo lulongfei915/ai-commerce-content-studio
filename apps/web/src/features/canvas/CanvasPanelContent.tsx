@@ -11,13 +11,12 @@ import type { ImageExecution } from '../creation/useImageExecution';
 import { TaskResultPicker } from '../creation/TaskResultPicker';
 import type { PanelState } from './useCanvasDraftPanel';
 import { CanvasPanel } from './CanvasPanel';
+import { CanvasNodePreview } from './CanvasNodePreview';
 import { attachCanvasReference, referenceCandidates } from './referenceCandidates';
 import type { CanvasProps } from './CanvasPage';
 import { nodePreview } from './api';
 import type { Canvas } from './api';
 import { allowedUsages } from './graph';
-import { statusLabel } from './status';
-import { VersionActions } from '../tasks/VersionActions';
 
 export function CanvasPanelContent({
   panel,
@@ -70,14 +69,12 @@ export function CanvasPanelContent({
     image: '图片生成',
     video: '视频生成',
     edit: node?.label ?? '创作设置',
-    preview: node?.label ?? '媒体预览',
+    preview: node?.kind === 'result'
+      ? node.media === 'video' ? '视频结果预览' : '图片结果预览'
+      : '素材预览',
   }[panel.kind];
-  const preview =
-    node?.previewable && node.file_version
-      ? nodePreview(task.id, node.id, node.file_version, node.source_version ?? undefined)
-      : undefined;
   const anchorId = 'id' in panel ? panel.id : undefined;
-  const anchor = anchorId
+  const anchor = anchorId && panel.kind !== 'preview'
     ? stage.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(anchorId)}"]`)
     : undefined;
 
@@ -102,6 +99,7 @@ export function CanvasPanelContent({
       returnFocusId={anchorId}
       busy={busy}
       editor={panel.kind === 'edit'}
+      preview={panel.kind === 'preview'}
       suspended={pickingReference}
     >
       {error && (
@@ -159,37 +157,16 @@ export function CanvasPanelContent({
           }
         />
       )}
-      {panel.kind === 'preview' && node && (
-        <div className="work-form canvas-preview">
-          {node.media === 'image' && preview && <img src={preview} alt={node.label} />}
-          {node.kind === 'result' && node.media === 'image' && (
-            <VersionActions
-              id={node.source_id}
-              key={node.source_id}
-              task={task}
-              session={session}
-              refresh={() => void onRefresh()}
-            />
-          )}
-          {node.media === 'video' && preview && session.permissions.includes('download') && (
-            <video src={preview} preload="none" controls aria-label={node.label} />
-          )}
-          <p>
-            {statusLabel[node.status] ?? node.status}
-            {node.file_version ? ` · 文件 V${node.file_version}` : ''}
-          </p>
-          {node.execution_id && (
-            <p>
-              执行 {node.execution_id} · 结果 V{node.source_version}
-            </p>
-          )}
-          {node.source_creation_id && (
-            <button type="button" onClick={() => onLocate(`creation:${node.source_creation_id}`)}>
-              定位来源节点
-            </button>
-          )}
-        </div>
-      )}
+      {panel.kind === 'preview' && (node ? (
+        <CanvasNodePreview
+          key={node.id}
+          node={node}
+          task={task}
+          session={session}
+          onLocate={onLocate}
+          refresh={() => void onRefresh()}
+        />
+      ) : <p role="status">素材已不可用</p>)}
       {panel.kind === 'edit' && draft && product && (
         <CreationEditor
           key={draft.id}

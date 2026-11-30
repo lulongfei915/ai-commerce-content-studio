@@ -403,7 +403,7 @@ function Board(props: BoardProps) {
             aria-label="节点画布"
           >
             <Background gap={23} size={1} color="var(--canvas-dot)" />
-            {focusedNode && visibleIds.has(focused) && !menu && !editing && (
+            {focusedNode && visibleIds.has(focused) && !menu && !editing && panel?.kind !== 'preview' && (
               <NodeToolbar
                 nodeId={focused}
                 isVisible
@@ -412,7 +412,6 @@ function Board(props: BoardProps) {
                 className="canvas-context"
                 aria-label="节点操作"
               >
-                <span>{focusedNode.label}</span>
                 {(focusedNode.kind !== 'creation' || editable) && (
                   <ToolButton
                     label={focusedNode.kind === 'creation' ? '编辑节点' : '预览节点'}
