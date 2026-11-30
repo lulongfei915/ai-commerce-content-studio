@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -20,8 +21,9 @@ class GptImageResult:
 
 
 class GptImageClient:
-    def __init__(self, settings: Settings, *, transport: httpx.BaseTransport | None = None):
+    def __init__(self, settings: Settings, *, transport: httpx.AsyncBaseTransport | None = None):
         self._limit = settings.max_image_bytes
+        self._timeout = settings.itaiapi_timeout_seconds
         key = settings.itaiapi_api_key
         token = key.get_secret_value().strip() if key else ""
         url = urlsplit(settings.itaiapi_base_url)
@@ -32,38 +34,23 @@ class GptImageClient:
             or url.query or url.fragment or not url.path.rstrip("/").endswith("/v1")
         ):
             raise ImageProviderError("GPT Image 服务端配置无效", category="configuration")
-        self._client = httpx.Client(
-            base_url=settings.itaiapi_base_url.rstrip("/") + "/",
-            timeout=httpx.Timeout(settings.itaiapi_timeout_seconds, connect=15),
-            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
-            transport=transport,
-        )
-
-    def __enter__(self) -> GptImageClient:
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        self._client.close()
+        self._base_url = settings.itaiapi_base_url.rstrip("/") + "/"
+        self._headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+        self._transport = transport
 
     def generate(
         self, model: str, prompt: str, size: str, quality: str,
         references: list[tuple[str, bytes]],
     ) -> GptImageResult:
-        fields = {
+        fields: dict[str, str | int] = {
             "model": model, "prompt": prompt, "size": size, "quality": quality,
             "output_format": "png", "n": 1,
         }
         try:
-            if references:
-                field = "image" if len(references) == 1 else "image[]"
-                files = [
-                    (field, (f"reference-{index}.{IMAGE_MIME_EXTENSIONS[mime]}", body, mime))
-                    for index, (mime, body) in enumerate(references, start=1)
-                ]
-                response = self._client.post("images/edits", data=fields, files=files)
-            else:
-                response = self._client.post("images/generations", json=fields)
-        except httpx.TimeoutException as exc:
+            response = asyncio.run(asyncio.wait_for(
+                self._request(fields, references), timeout=self._timeout,
+            ))
+        except (asyncio.TimeoutError, httpx.TimeoutException) as exc:
             raise ImageProviderError("GPT Image 请求超时", category="provider_timeout") from exc
         except httpx.HTTPError as exc:
             raise ImageProviderError("GPT Image 请求失败", category="provider_unavailable") from exc
@@ -91,6 +78,24 @@ class GptImageClient:
                 status_code=response.status_code, request_id=request_id,
             ) from exc
         return GptImageResult(body, request_id)
+
+    async def _request(
+        self, fields: dict[str, str | int], references: list[tuple[str, bytes]],
+    ) -> httpx.Response:
+        async with httpx.AsyncClient(
+            base_url=self._base_url,
+            timeout=httpx.Timeout(self._timeout, connect=15),
+            headers=self._headers,
+            transport=self._transport,
+        ) as client:
+            if not references:
+                return await client.post("images/generations", json=fields)
+            field = "image" if len(references) == 1 else "image[]"
+            files = [
+                (field, (f"reference-{index}.{IMAGE_MIME_EXTENSIONS[mime]}", body, mime))
+                for index, (mime, body) in enumerate(references, start=1)
+            ]
+            return await client.post("images/edits", data=fields, files=files)
 
 
 def _response_error(response: httpx.Response, request_id: str | None) -> ImageProviderError:

@@ -226,12 +226,12 @@ def process(db: Session, identifier: str, storage: ObjectStorage, settings: Sett
             size = target_size(snap)
             if gpt:
                 references = gpt_media(storage, sources, settings.max_image_bytes)
-                with GptImageClient(settings) as gpt_client:
-                    check_provider_send(settings)
-                    sent = True
-                    inline = gpt_client.generate(
-                        snap["model"], prompt, size, snap["quality"], references
-                    )
+                gpt_client = GptImageClient(settings)
+                check_provider_send(settings)
+                sent = True
+                inline = gpt_client.generate(
+                    snap["model"], prompt, size, snap["quality"], references,
+                )
                 step.provider_id = inline.request_id
                 object_key = inline_key(job.tenant_id, identifier, lease)
                 storage.put(object_key, BytesIO(inline.body), "image/png", len(inline.body))

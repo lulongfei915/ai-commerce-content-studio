@@ -20,6 +20,8 @@ const videoErrors: Record<string, string> = {
 export function executionStatus(media: Job['media'], output: Output) {
   if (output.error === 'result_size_mismatch')
     return `尺寸不符${output.result_size ? `（${output.result_size.replace('x', '×')}）` : ''}`;
+  if (media === 'image' && output.error === 'provider_timeout')
+    return '图片服务响应超时，结果待核实';
   if (media === 'video' && output.status === 'generation_failed' && output.error) {
     const message = videoErrors[output.error];
     if (message) return message;

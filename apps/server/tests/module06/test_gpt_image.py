@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import json
 from datetime import datetime, timedelta
@@ -80,11 +81,11 @@ def test_images_api_encodes_generation_and_edits(gpt_settings):
             json={"data": [{"b64_json": base64.b64encode(image).decode()}]},
         )
 
-    with GptImageClient(gpt_settings, transport=httpx.MockTransport(handle)) as provider:
-        for references in ([], [("image/png", image), ("image/png", image)]):
-            result = provider.generate("gpt-image-2", "test", "1152x1536", "low", references)
-            assert result.body == image
-            assert result.request_id == "image-123"
+    provider = GptImageClient(gpt_settings, transport=httpx.MockTransport(handle))
+    for references in ([], [("image/png", image), ("image/png", image)]):
+        result = provider.generate("gpt-image-2", "test", "1152x1536", "low", references)
+        assert result.body == image
+        assert result.request_id == "image-123"
     assert [req.url.path for req in calls] == ["/v1/images/generations", "/v1/images/edits"]
     payload = dict(
         model="gpt-image-2", prompt="test", size="1152x1536", quality="low",
@@ -127,13 +128,33 @@ def test_gateway_failure_contract(gpt_settings, status, body, category):
             status, headers={"x-request-id": "test-request", "retry-after": "15"}, json=body
         )
 
-    with GptImageClient(gpt_settings, transport=httpx.MockTransport(handle)) as provider:
-        with pytest.raises(ImageProviderError) as caught:
-            provider.generate("gpt-image-2", "test", "1024x1024", "low", [])
+    provider = GptImageClient(gpt_settings, transport=httpx.MockTransport(handle))
+    with pytest.raises(ImageProviderError) as caught:
+        provider.generate("gpt-image-2", "test", "1024x1024", "low", [])
     assert caught.value.category == category
     assert caught.value.status_code == status
     assert caught.value.request_id == "test-request"
     assert caught.value.retry_after == (15 if status == 429 else None)
+
+
+def test_gateway_deadline_covers_dripping_response_body(gpt_settings, monkeypatch):
+    from app.adapters.gpt_image import GptImageClient
+    from app.adapters.image_errors import ImageProviderError
+
+    monkeypatch.setattr(gpt_settings, "itaiapi_timeout_seconds", 0.05)
+
+    class SlowBody(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for _ in range(20):
+                await asyncio.sleep(0.01)
+                yield b" "
+            yield b'{"data": []}'
+
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, stream=SlowBody()))
+    provider = GptImageClient(gpt_settings, transport=transport)
+    with pytest.raises(ImageProviderError) as caught:
+        provider.generate("gpt-image-2", "test", "1024x1024", "low", [])
+    assert caught.value.category == "provider_timeout"
 
 
 def test_worker_recovers_inline_object_after_interrupted_commit(client, db, gpt_settings):
