@@ -10,6 +10,23 @@
   box-sizing: border-box;
 }
 
+/* Fields paint focus over their existing border instead of adding a second frame. */
+:where(.workspace, .studio-dialog, .auth-card)
+  :where(input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='button'], [type='submit'], [type='reset']), select, textarea):focus-visible {
+  outline: 1px solid var(--work-focus);
+  outline-offset: -1px;
+}
+
+:where(.workspace, .studio-dialog, .auth-card)
+  :where(button, a[href], summary, input:is([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='button'], [type='submit'], [type='reset'])):focus-visible {
+  outline: 2px solid var(--work-action-focus, var(--work-focus));
+  outline-offset: -2px;
+}
+
+:where(.work-primary, .auth-primary, .work-sidebar-nav button[aria-current='page']) {
+  --work-action-focus: currentColor;
+}
+
 body {
   margin: 0;
 }
@@ -48,7 +65,7 @@ body {
 }
 
 .auth-card {
-  --auth-focus: #527e3d;
+  --work-focus: #527e3d;
   width: min(100%, 384px);
   min-width: 0;
   padding: 24px;
@@ -98,11 +115,6 @@ body {
 .auth-card input:autofill {
   box-shadow: 0 0 0 100px #fff inset;
   -webkit-text-fill-color: #262d29;
-}
-
-.auth-card :is(input, button):focus-visible {
-  outline: 2px solid var(--auth-focus);
-  outline-offset: 2px;
 }
 
 .auth-card .auth-error {

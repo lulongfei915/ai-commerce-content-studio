@@ -251,9 +251,10 @@ def reuse_draft(
     get_task(db, tenant, target.task_id, lock=True)
     db.expire(target)
     target = editable(db, identity, creation_id, data.expected_version)
-    source = get_creation(db, tenant, data.source_id, lock=True)
+    source = get_creation(db, tenant, data.source_id)
     if source.task_id != target.task_id:
         raise HTTPException(404, "creation_not_found")
+    source = get_creation(db, tenant, data.source_id, lock=True)
     if source.entry == "batch":
         reject("source_id", "draft_incompatible")
     check_version(source.version, data.source_version)

@@ -82,7 +82,10 @@
 .asset-detail-photos { display: flex; flex-wrap: wrap; gap: 8px; }
 .studio-dialog .asset-detail-photos button { width: 54px; height: 54px; padding: 2px; }
 .asset-detail-photos button img { width: 100%; height: 100%; object-fit: cover; }
-.asset-detail-photos button[aria-pressed='true'] { outline: 2px solid var(--work-focus); }
+.studio-dialog .asset-detail-photos button[aria-pressed='true'] {
+  border-color: var(--work-focus);
+  background: #edf4e9;
+}
 .asset-detail-photo-expanded {
   flex-basis: 100%;
   width: 100%;

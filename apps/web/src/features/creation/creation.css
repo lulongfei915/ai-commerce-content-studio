@@ -104,9 +104,9 @@
   opacity: 0;
   cursor: pointer;
 }
-.image-analysis-upload:focus-within {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
+.image-analysis-upload:has(input:focus-visible) {
+  outline: 1px solid var(--work-focus);
+  outline-offset: -1px;
 }
 .image-tools:disabled .image-analysis-upload {
   opacity: 0.55;

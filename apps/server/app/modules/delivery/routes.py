@@ -19,6 +19,7 @@ from app.modules.identity.team import record
 from app.modules.products.schemas import ResourceId, WriteSchema
 from app.modules.reviews.routes import list_versions, version_for
 from app.modules.tasks.models import DeliveryPosition
+from app.modules.tasks.service import get_task
 
 from .models import Adoption
 from .service import has_reservation, lock_adoption, matches_module, matches_spec
@@ -72,12 +73,18 @@ def asset(identifier: str, identity: ActiveIdentity, db: Database) -> TaskResult
     return result_view(out, draft, db.get(PrivateFile, out.file_id) if out.file_id else None)
 
 
-def position(db: Database, tenant: str, identifier: str) -> DeliveryPosition:
-    row = db.scalar(
-        select(DeliveryPosition)
-        .where(DeliveryPosition.tenant_id == tenant, DeliveryPosition.id == identifier)
-        .with_for_update()
+def position(
+    db: Database, tenant: str, identifier: str, *, for_write: bool = False,
+) -> DeliveryPosition:
+    scope = (
+        DeliveryPosition.tenant_id == tenant, DeliveryPosition.id == identifier,
     )
+    if for_write:
+        task_id = db.scalar(select(DeliveryPosition.task_id).where(*scope))
+        if task_id is None:
+            raise HTTPException(404, "position_not_found")
+        get_task(db, tenant, task_id, lock=True)
+    row = db.scalar(select(DeliveryPosition).where(*scope).with_for_update())
     if not row:
         raise HTTPException(404, "position_not_found")
     return row
@@ -123,7 +130,7 @@ def adopt(
     identifier: str, data: AdoptInput, identity: WriteIdentity, db: Database, settings: AppSettings
 ) -> dict[str, str]:
     require_permission(identity, Permission.ADOPT)
-    pos = position(db, identity.tenant.id, identifier)
+    pos = position(db, identity.tenant.id, identifier, for_write=True)
     deliverable(db, pos, data.version_id)
     other = db.scalar(
         select(Adoption).where(Adoption.output_id == data.version_id).with_for_update()
@@ -134,10 +141,10 @@ def adopt(
     if not item:
         item = Adoption(position_id=identifier, output_id=data.version_id, token=new_id())
         db.add(item)
-        record(db, identity, "采用交付版本", f"{identifier} · {data.version_id}")
+        record(db, identity, "采用交付版本", f"{pos.task_id} · {identifier} · {data.version_id}")
     elif item.output_id != data.version_id:
         item.output_id, item.token = data.version_id, new_id()
-        record(db, identity, "更换交付版本", f"{identifier} · {data.version_id}")
+        record(db, identity, "更换交付版本", f"{pos.task_id} · {identifier} · {data.version_id}")
     pos.status = "adopted"
     db.commit()
     return {
@@ -149,12 +156,12 @@ def adopt(
 @router.delete("/delivery-positions/{identifier}/adoption", status_code=204)
 def withdraw(identifier: str, identity: WriteIdentity, db: Database) -> Response:
     require_permission(identity, Permission.ADOPT)
-    pos = position(db, identity.tenant.id, identifier)
+    pos = position(db, identity.tenant.id, identifier, for_write=True)
     item = lock_adoption(db, identifier)
     if item:
         db.delete(item)
         pos.status = "reserved" if has_reservation(db, pos.id) else "unfilled"
-        record(db, identity, "撤销交付采用", f"{identifier} · {item.output_id}")
+        record(db, identity, "撤销交付采用", f"{pos.task_id} · {identifier} · {item.output_id}")
     db.commit()
     return Response(status_code=204)
 

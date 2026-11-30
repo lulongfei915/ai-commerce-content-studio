@@ -11,20 +11,37 @@ def data_url(mime: str, body: bytes) -> str:
     return f"data:{mime};base64,{base64.b64encode(body).decode('ascii')}"
 
 
+class AssistanceModelUnconfigured(ValueError):
+    def __init__(self) -> None:
+        super().__init__("assistance_model_not_configured")
+
+
+def assistance_model(settings: Settings, *, reference: bool) -> str:
+    prompt_model = settings.ark_prompt_model.strip()
+    return settings.ark_vision_model.strip() if reference else (
+        prompt_model or settings.ark_vision_model.strip()
+    )
+
+
 def suggest(
     settings: Settings, instruction: str, context: dict[str, Any], images: list[str]
 ) -> tuple[str, str, dict[str, Any]]:
-    if not settings.ark_api_key or not settings.ark_vision_model:
-        raise ValueError("vision_unconfigured")
-    content: list[dict[str, Any]] = [
-        {"type": "text", "text": json.dumps(context, ensure_ascii=False)}
-    ]
-    content.extend({"type": "image_url", "image_url": {"url": image}} for image in images)
+    model = assistance_model(settings, reference=bool(images))
+    api_key = settings.ark_api_key.get_secret_value().strip() if settings.ark_api_key else ""
+    if not api_key or not model:
+        raise AssistanceModelUnconfigured()
+    text_context = json.dumps(context, ensure_ascii=False)
+    content: str | list[dict[str, Any]] = text_context
+    if images:
+        content = [
+            {"type": "text", "text": text_context},
+            *({"type": "image_url", "image_url": {"url": image}} for image in images),
+        ]
     response = httpx.post(
         f"{settings.ark_base_url.rstrip('/')}/chat/completions",
-        headers={"Authorization": f"Bearer {settings.ark_api_key.get_secret_value()}"},
+        headers={"Authorization": f"Bearer {api_key}"},
         json={
-            "model": settings.ark_vision_model,
+            "model": model,
             "messages": [
                 {"role": "system", "content": instruction},
                 {"role": "user", "content": content},

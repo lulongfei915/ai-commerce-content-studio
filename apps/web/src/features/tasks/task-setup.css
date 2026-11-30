@@ -81,6 +81,18 @@
   display: grid;
   gap: 8px;
 }
+.task-product-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 16px;
+  border: 1px dashed var(--work-line);
+  border-radius: 6px;
+  text-align: center;
+}
+.task-product-empty p {
+  margin: 0;
+}
 .task-product-search {
   position: relative;
   color: var(--work-muted);
@@ -192,7 +204,7 @@
 }
 .task-setup-purposes input:focus-visible + span {
   outline: 2px solid var(--work-focus);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 .task-setup-modes label > span {
   flex-direction: column;
@@ -213,6 +225,9 @@
 }
 .task-setup-name summary .work-muted {
   margin-left: 4px;
+}
+.task-setup-name[open] summary .work-muted {
+  display: none;
 }
 .task-setup-name input {
   width: 100%;

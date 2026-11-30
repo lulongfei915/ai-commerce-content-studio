@@ -235,6 +235,30 @@ def test_assistance_binds_draft_version_and_undo(client: TestClient, db: Session
     assert client.post(base + "/apply", headers=headers).status_code == 409
 
 
+def test_missing_assistance_model_releases_reservation(
+    client: TestClient, db: Session, monkeypatch,
+):
+    from app.modules.commerce.models import ModelCall
+
+    headers, product, _, task = setup_task(client, db)
+    draft = create_draft(client, headers, task, product)
+    settings = get_settings()
+    monkeypatch.setattr(settings, "assistance_budget_unlimited", True)
+    monkeypatch.setattr(settings, "assistance_ceiling_cents", 5)
+    monkeypatch.setattr(settings, "ark_prompt_model", "")
+    monkeypatch.setattr(settings, "ark_vision_model", "")
+    source = f"{API}/creations/{draft['id']}/assistances"
+    response = client.post(
+        source, headers=headers, json={"kind": "optimize", "expected_version": 1},
+    )
+    assert response.status_code == 503
+    assert response.json() == {"detail": "assistance_model_not_configured"}
+    item = client.get(source).json()[0]
+    assert item["original"] == draft["prompt"]
+    assert item["status"] == "blocked"
+    assert db.get(ModelCall, item["id"]).reserved_cents == 0
+
+
 def test_delivery_backfill_fills_only_unambiguous_empty_positions(client: TestClient, db: Session):
     headers, red, blue, task = setup_task(client, db)
     other = client.post(

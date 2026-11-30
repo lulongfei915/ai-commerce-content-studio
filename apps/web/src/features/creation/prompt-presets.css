@@ -4,6 +4,7 @@
   --preset-line: #45464a;
   --preset-text: #f2f2f3;
   --preset-muted: #b9b9bf;
+  --work-focus: #d1d2d5;
   inset: 0;
   margin: auto;
   width: min(860px, calc(100% - 24px));
@@ -48,11 +49,6 @@
 .preset-dialog :is(input, textarea, select) {
   color: var(--preset-text);
   border-color: var(--preset-line);
-}
-.preset-dialog button:focus-visible,
-.preset-dialog :is(input, textarea, select):focus-visible {
-  outline: 2px solid #d1d2d5;
-  outline-offset: 2px;
 }
 .preset-tabs {
   display: flex;
@@ -101,9 +97,13 @@
   border: 0;
   outline: none;
 }
-.preset-search:focus-within { outline: 2px solid #d1d2d5; outline-offset: 2px; }
+.preset-search:focus-within {
+  outline: 1px solid var(--work-focus);
+  outline-offset: -1px;
+}
 .preset-toolbar > :last-child:not(.preset-search) { margin-inline-start: auto; }
 .preset-dialog button.preset-primary {
+  --work-action-focus: currentColor;
   display: inline-flex;
   align-items: center;
   justify-content: center;

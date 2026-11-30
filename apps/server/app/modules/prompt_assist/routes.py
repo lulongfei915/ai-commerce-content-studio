@@ -1,17 +1,20 @@
+from collections import Counter
+from logging import getLogger
 from typing import Literal
 
+import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.adapters.object_storage import get_object_storage
-from app.adapters.vision import suggest
+from app.adapters.vision import AssistanceModelUnconfigured, assistance_model, suggest
 from app.modules.assets.models import PrivateFile
 from app.modules.commerce.models import ModelCall
 from app.modules.creation.batch_domain import override, require_unsubmitted
 from app.modules.creation.references import resolve_reference
 from app.modules.creation.schemas import CreationView, ReferenceInput
-from app.modules.creation.service import get_creation, view
+from app.modules.creation.service import REFERENCE_TAG, get_creation, view
 from app.modules.execution.runner import read_media
 from app.modules.execution.service import lock_budget, require_budget
 from app.modules.identity.domain import Permission
@@ -28,6 +31,7 @@ from app.shared.entitlements import PaidCallBlocked, check_provider_send
 from app.shared.studio_errors import check_version
 
 router = APIRouter(tags=["提示词辅助"])
+logger = getLogger(__name__)
 
 
 class AssistanceInput(VersionInput):
@@ -120,8 +124,8 @@ def assist(
         original=draft.prompt,
         reserved_cents=settings.assistance_ceiling_cents,
         evidence={
-            "model": settings.ark_vision_model,
-            "method_version": "prompt-assist-v1",
+            "model": assistance_model(settings, reference=bool(sources)),
+            "method_version": "prompt-assist-v2",
             "fact_version": product.fact_version,
             "reference": ref.model_dump() if sources else None,
         },
@@ -130,24 +134,44 @@ def assist(
     db.commit()
     try:
         media = read_media(get_object_storage(), sources) if sources else []
-        medium = "商品视频" if draft.purpose == "video" else "商品图"
-        instruction = f"保留当前SKU已核实事实，输出可用于{medium}的中文提示词正文。" + (
-            "只分析参考图构图、光线、背景，不继承参考图商品属性。"
+        medium = "视频" if draft.purpose == "video" else "图片"
+        instruction = (
+            f"为电商商品{medium}输出一份可直接生成的中文提示词，只返回正文。"
+            "保持用户原意和当前SKU已核实事实，不编造商品属性、功效或承诺。"
+            "原样保留 [[ref:...]] 素材标签，不添加或删除标签。"
+            + (
+                "按主体、场景、镜头运动和时间顺序组织画面。"
+                if medium == "视频" else "按主体、构图、光线和背景组织画面。"
+            )
+        ) + (
+            "只借鉴参考图的构图、光线和背景。"
             if sources
-            else "优化原文，不新增商品属性。"
+            else ""
         )
         check_provider_send(settings)
         text, request, usage = suggest(settings, instruction, context, media)
         if len(text) > 6000:
             raise ValueError("suggestion_too_long")
+        if Counter(REFERENCE_TAG.findall(text)) != Counter(REFERENCE_TAG.findall(item.original)):
+            raise ValueError("suggestion_reference_mismatch")
         item.suggestion, item.provider_id, item.status = text, request, "ready"
         item.evidence = {**item.evidence, "usage": usage}
     except PaidCallBlocked as exc:
         item.status, item.reserved_cents = "blocked", 0
         db.commit()
         raise exc.as_http_error() from exc
-    except Exception:
+    except AssistanceModelUnconfigured as exc:
+        item.status, item.reserved_cents = "blocked", 0
+        db.commit()
+        raise HTTPException(503, str(exc)) from exc
+    except Exception as exc:
         item.status = "unverified"
+        logger.warning(
+            "Prompt assistance %s failed (%s, status=%s)",
+            item.id,
+            type(exc).__name__,
+            exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None,
+        )
     db.commit()
     return AssistanceView.model_validate(item, from_attributes=True)
 

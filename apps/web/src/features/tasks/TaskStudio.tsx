@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeftOutlined,
-  PictureOutlined,
   SafetyOutlined,
   RightOutlined,
 } from '@ant-design/icons';
@@ -19,7 +18,6 @@ import { ProductDetails } from '../products/ProductDetails';
 import { ProductEditor } from '../products/ProductEditor';
 import type { Task } from './api';
 import { purposeLabel } from './api';
-import { photoPreviewUrl } from '../products/preview';
 import { StudioResults } from './StudioResults';
 import { quickTaskName, TaskSwitcher } from './TaskSwitcher';
 import { CanvasTaskMode } from './CanvasTaskMode';
@@ -179,8 +177,14 @@ export function TaskStudio({
     }
   }
 
-  const taskActions = canCreate && (
-    <TaskActions task={task} token={token} onAdd={onAddProducts} onChange={onTaskChange} />
+  const taskActions = (canCreate || (quick && product)) && (
+    <TaskActions
+      task={task}
+      token={token}
+      onAdd={canCreate ? onAddProducts : undefined}
+      onChange={onTaskChange}
+      onProductDetails={quick && product ? () => setProductPanel('details') : undefined}
+    />
   );
 
   function optionLabel(productId: string, purpose: Draft['purpose']) {
@@ -209,7 +213,7 @@ export function TaskStudio({
                 />
               ) : quick ? quickTaskName(task.name) : task.name}
             </h2>
-            {!quick && taskActions}
+            {taskActions}
             {canvas && onEntryChange && (
               <CanvasTaskMode canCreate={canCreate} onEntryChange={onEntryChange} />
             )}
@@ -217,20 +221,6 @@ export function TaskStudio({
           {quick && product && (
             <div className="studio-product">
               <span className="studio-context-label" aria-hidden="true">{multiProduct ? '商品与用途' : '用途'}</span>
-              <button
-                type="button"
-                className="studio-product-preview"
-                aria-label={`查看${product.name}实拍与资料`}
-                title="查看商品实拍与资料"
-                aria-haspopup="dialog"
-                onClick={() => setProductPanel('details')}
-              >
-                {product.photos[0] ? (
-                  <img src={photoPreviewUrl(product.id, product.photos[0].file_id)} alt="" />
-                ) : (
-                  <PictureOutlined aria-hidden="true" />
-                )}
-              </button>
               <select
                 aria-label="创作商品与用途"
                 disabled={busy}
@@ -264,7 +254,6 @@ export function TaskStudio({
               </select>
             </div>
           )}
-          {quick && taskActions}
         </div>
         {!canvas && results && onReview && (
           <div className="studio-top-actions">

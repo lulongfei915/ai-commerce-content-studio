@@ -68,7 +68,7 @@
   gap: 8px;
   width: min(342px, 75%);
   padding: 10px;
-  border: 1px solid #aab6ad;
+  border: 1px solid #d8ded9;
   border-radius: 6px;
 }
 .login-backdrop table { width: 100%; min-width: 680px; border-collapse: collapse; text-align: left; }

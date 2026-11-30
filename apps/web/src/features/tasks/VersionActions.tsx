@@ -22,6 +22,7 @@ export function VersionActions({
   onApproved,
   focusRejectionReason = false,
   showVersionTools = false,
+  readOnly = false,
 }: {
   id: string;
   task: Task;
@@ -33,6 +34,7 @@ export function VersionActions({
   onApproved?: () => void;
   focusRejectionReason?: boolean;
   showVersionTools?: boolean;
+  readOnly?: boolean;
 }) {
   const [asset, setAsset] = useState<TaskResult>();
   const [reason, setReason] = useState('');
@@ -107,7 +109,7 @@ export function VersionActions({
       setBusy(false);
     }
   }
-  const canReview = canReviewResult(asset, session);
+  const canReview = !readOnly && canReviewResult(asset, session);
   const isVideo = asset.media === 'video';
   const hasTime = isVideo && timeRange.some(Boolean);
   const start = Number(timeRange[0]);
@@ -258,7 +260,7 @@ export function VersionActions({
         </>
       )}
       {reviewFooter && createPortal(decisionButtons, reviewFooter)}
-      {asset.status === 'approved' && session.permissions.includes('review') && (
+      {!readOnly && asset.status === 'approved' && session.permissions.includes('review') && (
         <details className="review-revocation">
           <summary>撤回批准</summary>
           <div className="review-revocation-fields">
@@ -280,7 +282,7 @@ export function VersionActions({
           </div>
         </details>
       )}
-      {asset.status === 'rejected' && session.permissions.includes('create') && (
+      {!readOnly && asset.status === 'rejected' && session.permissions.includes('create') && (
         <button
           onClick={() =>
             void run(async () => {
@@ -295,7 +297,7 @@ export function VersionActions({
           {isVideo ? '返工整条视频' : '返工该图片'}
         </button>
       )}
-      {pos && (!isVideo || lineage?.storyboard) && asset.status === 'approved' && session.permissions.includes('adopt') && (
+      {!readOnly && pos && (!isVideo || lineage?.storyboard) && asset.status === 'approved' && session.permissions.includes('adopt') && (
         <>
           <button
             onClick={() =>

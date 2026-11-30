@@ -174,10 +174,18 @@ def configure(task_id: str, data: PlanEdit, identity: WriteIdentity, db: Databas
             pos.ratio, pos.resolution, pos.duration = row.ratio, row.resolution, row.duration
             if pos.id and (adoption := db.get(Adoption, pos.id)):
                 if not still_deliverable(db, pos, adoption):
+                    record(
+                        db, identity, "清单调整移除采用",
+                        f"{task.id} · {pos.id} · {adoption.output_id}",
+                    )
                     db.delete(adoption)
                     pos.status = "unfilled"
     for pos in existing.values():
         if adoption := db.get(Adoption, pos.id):
+            record(
+                db, identity, "清单调整移除采用",
+                f"{task.id} · {pos.id} · {adoption.output_id}",
+            )
             db.delete(adoption)
             db.flush()
         db.execute(
@@ -200,7 +208,7 @@ def export(
     task_id: str, identity: ActiveIdentity, db: Database, storage: Storage
 ) -> StreamingResponse:
     require_permission(identity, Permission.DOWNLOAD)
-    task = get_task(db, identity.tenant.id, task_id, lock=True)
+    task = get_task(db, identity.tenant.id, task_id, lock=True, allow_archived=True)
     products = {p.id: p.sku for p in task_view(db, task).products}
     archive = TemporaryFile()
     manifest = []

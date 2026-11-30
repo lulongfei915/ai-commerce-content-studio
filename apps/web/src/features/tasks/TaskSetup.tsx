@@ -19,6 +19,7 @@ import './task-setup.css';
 
 type Props = {
   initial?: Product;
+  initialEntry?: CreationEntry;
   task?: Task;
   categories: Category[];
   token: string;
@@ -26,11 +27,13 @@ type Props = {
   onSave: (task: Task, entry: CreationEntry) => void;
 };
 
-export function TaskSetup({ initial, task, categories, token, onClose, onSave }: Props) {
+export function TaskSetup({
+  initial, initialEntry = 'quick', task, categories, token, onClose, onSave,
+}: Props) {
   const [selected, setSelected] = useState<Product[]>(initial ? [initial] : []);
   const [contents, setContents] = useState<Purpose[]>(task ? [] : ['main']);
   const [name, setName] = useState<string | null>(null);
-  const [entry, setEntry] = useState<CreationEntry>('quick');
+  const [entry, setEntry] = useState<CreationEntry>(initialEntry);
   const [adding, setAdding] = useState(false);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -39,10 +42,10 @@ export function TaskSetup({ initial, task, categories, token, onClose, onSave }:
   const contentsHeading = useId();
   const entryHeading = useId();
   const title = task ? '添加商品到本次制作' : '新建制作';
-  const date = new Intl.DateTimeFormat('sv-SE').format(new Date());
+  const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date());
   const suggested =
-    selected.length && contents.length
-      ? `${selected[0].name}${selected.length > 1 ? `等 ${selected.length} 件` : ''} · ${contents.map((item) => purposeLabel[item]).join('、')} · ${date}`
+    selected.length
+      ? `${selected[0].name}${selected.length > 1 ? `等 ${selected.length} 件` : ''} · ${date}`
       : '';
 
   async function submit() {
@@ -54,7 +57,7 @@ export function TaskSetup({ initial, task, categories, token, onClose, onSave }:
       const result = task
         ? await addTaskProducts(task, product_ids, token)
         : await createTask(
-            { product_ids, contents, name: name?.trim() || suggested || undefined },
+            { product_ids, contents, name: name?.trim() || undefined },
             token,
           );
       onSave(result, entry);
@@ -98,12 +101,13 @@ export function TaskSetup({ initial, task, categories, token, onClose, onSave }:
                 onChange={setSelected}
                 excluded={task?.products.map((product) => product.id)}
                 revision={revision}
+                onCreate={categories.length > 0 && !task ? () => setAdding(true) : undefined}
               />
-              <p className="task-setup-selection" role="status">
-                {selected.length
-                  ? `已选 ${selected.length} 件：${selected.map((product) => product.name).join('、')}`
-                  : '尚未选择商品'}
-              </p>
+              {selected.length > 0 && (
+                <p className="task-setup-selection" role="status">
+                  已选 {selected.length} 件：{selected.map((product) => product.name).join('、')}
+                </p>
+              )}
             </fieldset>
             {!task && (
               <fieldset
@@ -150,6 +154,7 @@ export function TaskSetup({ initial, task, categories, token, onClose, onSave }:
                     aria-label="任务名称"
                     maxLength={200}
                     value={name ?? suggested}
+                    placeholder={suggested}
                     onChange={(event) => setName(event.target.value)}
                   />
                 </details>

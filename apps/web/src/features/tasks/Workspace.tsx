@@ -18,9 +18,11 @@ import type { Category, Product } from '../products/api';
 import { getTask, listTasks } from './api';
 import type { Task } from './api';
 import { TaskList } from './TaskList';
+import { TaskEmpty } from './TaskEmpty';
 import { TaskSetup } from './TaskSetup';
 import { TaskStudio } from './TaskStudio';
 import {
+  forgetTask,
   readEntry,
   readTaskPreference,
   rememberEntry,
@@ -31,7 +33,6 @@ import { useSidebarLayout } from './useSidebarLayout';
 import { SidebarAccount } from './SidebarAccount';
 import studioMark from './studio-mark.svg';
 import './workspace.css';
-import { StudioResults } from './StudioResults';
 import { CompanyResults } from './CompanyResults';
 import { creationEntries, creationModes, navigation, isCreationEntry } from './navigation';
 import { canPreviewVideo } from '../auth/session';
@@ -58,14 +59,18 @@ export function Workspace({
   const { collapsed, mobile, toggle } = useSidebarLayout();
   const toggleLabel = collapsed ? '展开侧栏' : '收起侧栏';
   const [current, setCurrent] = useState<Task>();
+  const [archivedScope, setArchivedScope] = useState(false);
+  const [archivedDelivery, setArchivedDelivery] = useState<Task>();
   const [quickPosition, setQuickPosition] = useState<string>();
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryError, setCategoryError] = useState(false);
   const [categoryRetry, setCategoryRetry] = useState(0);
-  const [setup, setSetup] = useState<{ initial?: Product; task?: Task }>();
+  const [setup, setSetup] = useState<{ initial?: Product; task?: Task; initialEntry?: CreationEntry }>();
   const [editor, setEditor] = useState<{ product?: Product }>();
   const [revision, setRevision] = useState(0);
-  const [taskError, setTaskError] = useState<true | { id: string; destination: View }>();
+  const [taskError, setTaskError] = useState<true | {
+    id: string; destination: View; viewArchive: boolean;
+  }>();
   const [loadingTask, setLoadingTask] = useState(false);
   const taskRequest = useRef<AbortController>();
   const navigationTrigger = useRef<HTMLButtonElement>(null);
@@ -94,7 +99,8 @@ export function Workspace({
     if (current) rememberTask(session, current);
   }, [current, session]);
   useEffect(() => {
-    if (current || (!isCreationEntry(view) && !['cases', 'reviews', 'assets'].includes(view))) return;
+    if (current || archivedDelivery ||
+      (!isCreationEntry(view) && !['cases', 'reviews', 'assets'].includes(view))) return;
     const request = new AbortController();
     taskRequest.current = request;
     setLoadingTask(true);
@@ -103,13 +109,16 @@ export function Workspace({
       const stored = readTaskPreference(session);
       if (stored) {
         try {
-          return await getTask(stored, request.signal);
+          const task = await getTask(stored, request.signal);
+          if (task.status !== 'archived') return task;
         } catch (cause) {
           if (!(cause instanceof ApiError) || ![403, 404].includes(cause.status)) throw cause;
         }
+        if (!request.signal.aborted) forgetTask(session, stored);
       }
       const { items } = await listTasks('', null, request.signal);
-      return items[0] ? getTask(items[0].id, request.signal) : undefined;
+      const task = items[0] ? await getTask(items[0].id, request.signal) : undefined;
+      return task?.status === 'archived' ? undefined : task;
     }
     void loadInitialTask()
       .then((task) => {
@@ -123,7 +132,7 @@ export function Workspace({
         if (!request.signal.aborted) setLoadingTask(false);
       });
     return () => request.abort();
-  }, [view, current, homeRetry, session]);
+  }, [view, current, archivedDelivery, homeRetry, session]);
   useEffect(() => {
     if (!navigationOpen) return;
     if (!mobile) {
@@ -157,7 +166,7 @@ export function Workspace({
   const [referenceDraft, setReferenceDraft] = useState<string>();
   function navigate(next: View, position?: string, draftId?: string) {
     if (next === 'reviews' && !canReview) return;
-    if (view === next) {
+    if (view === next && !archivedDelivery) {
       setNavigationOpen(false);
       return;
     }
@@ -174,10 +183,11 @@ export function Workspace({
     }
     setQuickPosition(next === 'quick' ? position : undefined);
     setReferenceDraft(draftId);
+    setArchivedDelivery(undefined);
     setView(next);
     setNavigationOpen(false);
   }
-  function openTask(id: string, destination: View = entry) {
+  function openTask(id: string, destination: View = entry, viewArchive = false) {
     if (!canLeave()) return;
     taskRequest.current?.abort();
     const request = new AbortController();
@@ -187,6 +197,15 @@ export function Workspace({
     void getTask(id, request.signal)
       .then((task) => {
         if (!request.signal.aborted) {
+          if (task.status === 'archived') {
+            forgetTask(session, id);
+            if (current?.id === id) setCurrent(undefined);
+            setArchivedDelivery(viewArchive ? task : undefined);
+            setView(viewArchive ? 'assets' : 'tasks');
+            setNavigationOpen(false);
+            return;
+          }
+          setArchivedDelivery(undefined);
           setCurrent(task);
           setQuickPosition(undefined);
           setReferenceDraft(undefined);
@@ -195,7 +214,7 @@ export function Workspace({
         }
       })
       .catch(() => {
-        if (!request.signal.aborted) setTaskError({ id, destination });
+        if (!request.signal.aborted) setTaskError({ id, destination, viewArchive });
       })
       .finally(() => {
         if (!request.signal.aborted) setLoadingTask(false);
@@ -326,7 +345,7 @@ export function Workspace({
       <div ref={main} className="work-main">
         {(view === 'tasks' || (workbench && !current)) && (
           <div className="work-row work-title">
-            <h2>{{ quick: '创作工作台', canvas: '画布', batch: '批量制作', tasks: '全部任务' }[view]}</h2>
+            <h2>{view === 'tasks' ? '全部任务' : creationModes[view].label}</h2>
             {canCreate && view === 'tasks' && (
               <button type="button" className="work-primary" onClick={() => setSetup({})}>
                 <PlusOutlined aria-hidden="true" /> 新建制作
@@ -358,32 +377,45 @@ export function Workspace({
           <p role="alert" className="work-error">
             任务未加载，请重试。
             <button type="button" onClick={() => taskError === true
-              ? setHomeRetry((n) => n + 1) : openTask(taskError.id, taskError.destination)}>
+              ? setHomeRetry((n) => n + 1)
+              : openTask(taskError.id, taskError.destination, taskError.viewArchive)}>
               重新加载任务
             </button>
           </p>
         )}
         {workbench && !current && !loadingTask && !taskError && (
-          <>
-            <div>
-              <p className="work-muted">暂无可查看的任务。</p>
-              {canCreate && (
-                <button type="button" onClick={() => navigate('tasks')}>前往全部任务</button>
-              )}
-            </div>
-            {view === 'quick' && <StudioResults results={[]} />}
-          </>
+          <TaskEmpty
+            onCreate={canCreate ? () => setSetup({ initialEntry: view }) : undefined}
+            onBrowse={() => navigate('tasks')}
+          />
         )}
-        {view === 'tasks' && <TaskList action={resumeAction} onOpen={openTask} showProgressTable />}
+        {view === 'tasks' && (
+          <TaskList action={resumeAction} onOpen={openTask} showProgressTable
+            lifecycle={{
+              token: session.csrf_token,
+              archived: archivedScope,
+              onScopeChange: setArchivedScope,
+              onViewArchived: (id) => openTask(id, 'assets', true),
+              onChanged: (id, action) => {
+                if (action === 'restore') return;
+                forgetTask(session, id);
+                if (current?.id === id) {
+                  setCurrent(undefined);
+                  setQuickPosition(undefined);
+                  setReferenceDraft(undefined);
+                }
+              },
+            }} />
+        )}
         {((view === 'reviews' && canReview) || view === 'assets') && (
           <CompanyResults
-            key={view}
+            key={archivedDelivery?.id ?? view}
             review={view === 'reviews'}
             session={session}
-            current={current}
+            current={archivedDelivery ?? current}
             onReturn={() => navigate(entry)}
             onTasks={() => navigate('tasks')}
-            onSelectTask={(id) => openTask(id, 'assets')}
+            onSelectTask={archivedDelivery ? undefined : (id) => openTask(id, 'assets')}
             onCreatePosition={(position) => navigate('quick', position)}
             onTaskChange={setCurrent}
             onReferenced={draft => navigate(draft.entry ?? 'quick', undefined, draft.id)}

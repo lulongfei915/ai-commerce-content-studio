@@ -9,11 +9,12 @@ import type { Task } from './api';
 type Props = {
   task: Task;
   token: string;
-  onAdd: () => void;
+  onAdd?: () => void;
+  onProductDetails?: () => void;
   onChange: (task: Task) => void;
 };
 
-export function TaskActions({ task, token, onAdd, onChange }: Props) {
+export function TaskActions({ task, token, onAdd, onProductDetails, onChange }: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [rename, setRename] = useState(false);
@@ -29,8 +30,11 @@ export function TaskActions({ task, token, onAdd, onChange }: Props) {
         onOpenChange={setOpen}
         menu={{
           items: [
-            { key: 'rename', label: '修改任务名称' },
-            { key: 'add', label: '添加商品到本次制作', disabled: task.products.length >= 50 },
+            ...(onAdd ? [
+              { key: 'rename', label: '修改任务名称' },
+              { key: 'add', label: '添加商品到本次制作', disabled: task.products.length >= 50 },
+            ] : []),
+            ...(onProductDetails ? [{ key: 'product', label: '查看商品资料' }] : []),
           ],
           onClick: ({ key }) => {
             setOpen(false);
@@ -39,7 +43,9 @@ export function TaskActions({ task, token, onAdd, onChange }: Props) {
               setError('');
               setRename(true);
             } else if (key === 'add') {
-              onAdd();
+              onAdd?.();
+            } else if (key === 'product') {
+              onProductDetails?.();
             }
           },
         }}

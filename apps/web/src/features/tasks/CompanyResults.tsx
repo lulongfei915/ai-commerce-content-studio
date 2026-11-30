@@ -57,6 +57,7 @@ export function CompanyResults({
 }) {
   const [library, setLibrary] = useState(false);
   const [libraryHelp, setLibraryHelp] = useState(false);
+  const archived = current?.status === 'archived';
   const delivery = !review && !library;
   const [allTasks, setAllTasks] = useState(!current);
   const [status, setStatus] = useState(review ? 'pending_review' : 'approved');
@@ -156,7 +157,7 @@ export function CompanyResults({
       a &&
       items.some((i) => i.version_id === a.version_id && i.status === 'approved' && i.previewable),
   ).length;
-  const canConfigure = !!onTaskChange && session.permissions.includes('create');
+  const canConfigure = !archived && !!onTaskChange && session.permissions.includes('create');
   return (
     <section className={`resource-section${review ? '' : ' delivery-page'}`}>
       <header className={`resource-heading${library ? ' library-heading' : ''}`}>
@@ -167,7 +168,7 @@ export function CompanyResults({
           ) : library ? (
             <span className="library-scope">公司范围</span>
           ) : (
-            <div className="delivery-context" aria-label="交付任务">
+            <div className="delivery-context" role="group" aria-label="交付任务">
               {onTasks && (
                 <button onClick={onTasks}>
                   <ArrowLeftOutlined aria-hidden="true" /> 全部任务
@@ -179,7 +180,7 @@ export function CompanyResults({
                   <span>{current?.name ?? '选择任务'}</span> <DownOutlined aria-hidden="true" />
                 </button>
               ) : (
-                current && <span>{current.name}</span>
+                current && <span>{current.name}{archived ? ' · 已归档' : ''}</span>
               )}
             </div>
           )}
@@ -188,13 +189,13 @@ export function CompanyResults({
           {current && <button title="返回创作" aria-label="返回创作" onClick={onReturn}><ArrowLeftOutlined /></button>}
           <button title="公司素材使用说明" aria-label="公司素材使用说明" onClick={() => setLibraryHelp(true)}><QuestionCircleOutlined /></button>
         </div>}
-        {current && !library && (
+        {current && !library && !archived && (
           <button onClick={onReturn}>{review || library ? '返回创作' : '返回此任务创作'}</button>
         )}
       </header>
       {!review && (
         <div className="delivery-toolbar">
-          <div className="resource-segments" role="group" aria-label="资产与交付视图">
+          {!archived && <div className="resource-segments" role="group" aria-label="资产与交付视图">
             {['本次交付', '公司素材'].map((label, i) => (
               <button
                 key={label}
@@ -207,7 +208,7 @@ export function CompanyResults({
                 {label}
               </button>
             ))}
-          </div>
+          </div>}
           {library && !isSharedStudio(session) && <small className="library-team">跨任务浏览 · {session.tenant.name}</small>}
           {delivery && current && (
             <div className="delivery-toolbar-actions">
@@ -292,14 +293,14 @@ export function CompanyResults({
             task={current}
             items={items}
             adoptions={adoptions}
-            canAdopt={session.permissions.includes('adopt')}
+            canAdopt={!archived && session.permissions.includes('adopt')}
             canDownload={session.permissions.includes('download')}
             token={session.csrf_token}
             onOpen={(asset, id) => {
               setPositionId(id);
               setSelected(asset);
             }}
-            onCreate={session.permissions.includes('create') ? onCreatePosition : undefined}
+            onCreate={!archived && session.permissions.includes('create') ? onCreatePosition : undefined}
             onRefresh={() => setRevision((n) => n + 1)}
           />
         ) : review ? (
@@ -406,6 +407,7 @@ export function CompanyResults({
                   task={delivery && current ? current : sourceTask}
                   positionId={delivery ? positionId : undefined}
                   session={session}
+                  readOnly={archived}
                   refresh={() => setRevision((n) => n + 1)}
                 />
               </>

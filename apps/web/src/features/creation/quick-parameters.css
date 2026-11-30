@@ -81,9 +81,6 @@
 .workspace .studio-toolbar .quick-parameter-popover button[aria-pressed='true'] {
   border-color: var(--work-focus);
 }
-.workspace .studio-toolbar .quick-parameter-popover button:focus-visible {
-  outline-offset: -2px;
-}
 .quick-ratio-options button {
   display: grid;
   justify-items: center;

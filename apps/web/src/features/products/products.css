@@ -207,10 +207,6 @@
   font: inherit;
   font-size: 13px;
 }
-.product-fields textarea:focus-visible {
-  outline: 2px solid var(--work-focus);
-  outline-offset: 2px;
-}
 .studio-dialog[open]:has(> .product-details) {
   width: min(550px, calc(100% - 24px));
 }
@@ -361,9 +357,9 @@
   background: #f8faf5;
   cursor: pointer;
 }
-.product-upload:focus-within {
-  outline: 2px solid var(--work-focus);
-  outline-offset: 2px;
+.product-upload:has(input:focus-visible) {
+  outline: 1px solid var(--work-focus);
+  outline-offset: -1px;
 }
 .studio-dialog .product-upload input {
   position: absolute;

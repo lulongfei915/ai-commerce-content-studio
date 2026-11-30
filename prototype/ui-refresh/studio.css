@@ -26,9 +26,14 @@ button, a, select { -webkit-tap-highlight-color: transparent; }
 button:not(:disabled), select { cursor: pointer; }
 button, input, select, textarea { border-radius: 6px; }
 button, select { white-space: nowrap; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, label:has(input[type="file"]:focus-visible) {
+button:focus-visible, a:focus-visible, input[type="checkbox"]:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  outline-offset: -2px;
+}
+:is(input:not([type="checkbox"], [type="file"]), select, textarea):focus-visible,
+label:has(input[type="file"]:focus-visible) {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
 }
 input:not([type="checkbox"], [type="file"]), textarea, select {
   min-width: 0;

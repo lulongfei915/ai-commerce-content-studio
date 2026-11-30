@@ -49,6 +49,8 @@ async function checkSelectStyle(select, screenshot, focusColor = 'rgb(82, 126, 6
   await page.keyboard.press('Tab');
   await expect(select).toBeFocused();
   await expect(select).toHaveCSS('outline-color', focusColor);
+  await expect(select).toHaveCSS('outline-width', '1px');
+  await expect(select).toHaveCSS('outline-offset', '-1px');
   await select.click();
   await expect.poll(() => select.evaluate((field) => field.matches(':open'))).toBe(true);
   expect(await select.evaluate((field) =>
@@ -96,10 +98,16 @@ try {
     const templateParameters = { ...parameters, ratio: '9:16', resolution: '2K', count: 2 };
     const page = await browser.newPage({ viewport: { width, height: width === 320 ? 568 : 800 } });
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.addInitScript(() => {
+    const longTask = '这是一个很长的商品制作任务名称，用来核对窄屏下拉选项的省略显示';
+    await page.addInitScript((recentName) => {
       localStorage.setItem('zaowu-studio-entry:studio:user', 'quick');
       localStorage.setItem('zaowu-studio-task:studio:user', 't');
-    });
+      if (recentName) {
+        localStorage.setItem('zaowu-studio-recent-tasks:studio:user', JSON.stringify([
+          { id: 'recent', name: recentName },
+        ]));
+      }
+    }, width === 1600 ? null : longTask);
     await page.route('**/api/v1/**', async (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname.replace('/api/v1', '');
@@ -109,7 +117,11 @@ try {
         tenant: { id: 'studio', slug: 'studio', name: '造物' }, user_id: 'user',
         email: 'test@example.test', csrf_token: 'test', role: 'admin', permissions: ['view', 'create', 'manage'],
       });
-      if (path === '/tasks') return reply({ items: [task], next_cursor: null });
+      if (path === '/tasks') {
+        const ids = new URL(request.url()).searchParams.getAll('ids');
+        const items = ids.includes('recent') ? [{ id: 'recent', name: longTask, status: 'draft' }] : [task];
+        return reply({ items, next_cursor: null });
+      }
       if (path === '/products/categories') return reply([
         { id: 'apparel', label: '鞋服' }, { id: 'beauty', label: '美妆个护' },
       ]);
@@ -233,6 +245,25 @@ try {
 
     await page.goto(origin);
     const editor = page.getByRole('region', { name: '快捷创作' });
+    if (media === 'image') {
+      const taskTrigger = page.getByRole('button', { name: /切换任务，当前/ });
+      const taskMenu = page.locator('.studio-task-menu');
+      await taskTrigger.click();
+      await expect(taskMenu).toBeInViewport({ ratio: 1 });
+      await expect.poll(async () => {
+        const triggerBox = await taskTrigger.boundingBox();
+        const menuBox = await taskMenu.boundingBox();
+        return Math.max(Math.abs(triggerBox.width - menuBox.width), Math.abs(triggerBox.x - menuBox.x));
+      }).toBeLessThanOrEqual(1);
+      if (width !== 1600) {
+        const option = taskMenu.getByText(longTask, { exact: true });
+        await expect(option).toHaveAttribute('title', longTask);
+        await expect(option).toHaveCSS('text-overflow', 'ellipsis');
+        expect(await option.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+      }
+      await page.keyboard.press('Escape');
+      await expect(taskMenu).toBeHidden();
+    }
     const model = editor.getByRole('button', { name: /生成模型/ });
     async function verifyModelMenu() {
       await model.click();
@@ -297,7 +328,7 @@ try {
     expect(shortcuts.width).toBeCloseTo(frame.width);
     if (width >= 1280) {
       expect(resultsBox.width).toBeCloseTo(1000);
-      expect(frame.height).toBeLessThanOrEqual(120);
+      expect(frame.height).toBeLessThanOrEqual(175);
       const generate = await editor.getByRole('button', { name: '生成图片', exact: true }).boundingBox();
       expect(Math.abs(frame.x + frame.width - generate.x - generate.width)).toBeLessThanOrEqual(16);
     }
@@ -307,9 +338,23 @@ try {
     const status = results.locator(':scope > header').getByRole('combobox', { name: '审核状态' });
     await expect(status).toBeVisible();
     await expect(status).toHaveValue('');
+    const purposeSelect = page.getByRole('combobox', { name: '创作商品与用途' });
+    await expect(purposeSelect).toHaveCSS('height', '36px');
+    await expect(purposeSelect).toHaveCSS('appearance', 'base-select');
+    await purposeSelect.click();
+    await expect.poll(() => purposeSelect.evaluate((field) => field.matches(':open'))).toBe(true);
+    await expect(purposeSelect).toHaveCSS('border-top-color', 'rgb(216, 222, 217)');
+    await expect(purposeSelect).toHaveCSS('outline-style', 'none');
+    await page.screenshot({ path: resolve(artifacts, `purpose-open-${width}-${media}.png`) });
+    await page.keyboard.press('Escape');
+    await expect(status).toHaveCSS('height', '36px');
     const tabsBox = await results.locator('.studio-tabs').boundingBox();
     const statusBox = await status.boundingBox();
-    expect(statusBox.y).toBeLessThan(tabsBox.y + tabsBox.height);
+    if (width <= 350) {
+      expect(statusBox.y + statusBox.height).toBeLessThanOrEqual(tabsBox.y);
+    } else {
+      expect(statusBox.y).toBeLessThan(tabsBox.y + tabsBox.height);
+    }
     const firstCardTop = await cards.first().evaluate((card) => card.offsetTop);
     await status.click();
     await expect.poll(() => status.evaluate((field) => field.matches(':open'))).toBe(true);
@@ -333,9 +378,8 @@ try {
     }
     await expect.poll(() => results.locator('.studio-art img')
       .evaluateAll((images) => images.every((image) => image.naturalWidth > 0))).toBe(true);
-    expect(tile.x + tile.width).toBeLessThanOrEqual(input.x);
-    expect(tile.y).toBeLessThan(input.y + input.height);
-    expect(tile.y + tile.height).toBeGreaterThan(input.y);
+    expect(tile.x).toBeCloseTo(input.x);
+    expect(tile.y + tile.height).toBeLessThanOrEqual(input.y);
     const toolbar = editor.locator('.studio-toolbar');
     await expect(toolbar).toHaveCSS('border-top-width', '0px');
     await expect(toolbar).toHaveCSS('column-gap', '4px');
@@ -537,6 +581,18 @@ try {
       if (await openNav.isVisible()) await openNav.click();
       await page.getByRole('navigation', { name: '工作区' }).getByRole('button', { name, exact: true }).click();
     };
+    await nav('全部任务');
+    const taskSearch = page.getByRole('searchbox', { name: '搜索任务、商品或 SKU' });
+    await taskSearch.click();
+    await expect(taskSearch).toBeFocused();
+    await expect(taskSearch).toHaveCSS('outline-width', '1px');
+    await expect(taskSearch).toHaveCSS('outline-offset', '-1px');
+    await page.screenshot({ path: resolve(artifacts, `task-search-${width}-${media}.png`) });
+    await page.keyboard.press('Tab');
+    const searchButton = page.getByRole('button', { name: '搜索', exact: true });
+    await expect(searchButton).toBeFocused();
+    await expect(searchButton).toHaveCSS('outline-style', 'solid');
+    await expect(searchButton).toHaveCSS('outline-offset', '-2px');
     await nav('案例灵感');
     const category = page.getByRole('combobox', { name: '筛选案例品类' });
     await checkSelectStyle(category, `select-cases-${width}-${media}.png`);

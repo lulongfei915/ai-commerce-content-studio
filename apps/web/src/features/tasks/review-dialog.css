@@ -221,10 +221,6 @@
 .review-dialog-form .review-revocation summary:hover {
   background: #eff2ee;
 }
-.review-dialog-form .review-revocation summary:focus-visible {
-  outline: 2px solid var(--work-focus);
-  outline-offset: 2px;
-}
 .review-dialog-form .review-revocation-fields {
   display: flex;
   flex-wrap: wrap;

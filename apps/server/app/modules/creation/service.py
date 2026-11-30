@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from app.modules.products.models import Product
 from app.modules.products.schemas import ProductPhoto
 from app.modules.products.service import get_fact, get_product, require_generation_inputs
-from app.modules.tasks.models import TaskProduct
+from app.modules.tasks.models import Task, TaskProduct
+from app.modules.tasks.service import get_task
 from app.modules.templates.service import find_template, version_content
 from app.shared.config import Settings
 from app.shared.studio_errors import FieldIssue, reject
@@ -34,7 +35,15 @@ def get_creation(db: Session, tenant: str, identifier: str, *, lock: bool = Fals
         Creation.tenant_id == tenant, Creation.id == identifier, Creation.discarded.is_(False)
     )
     if lock:
+        scope = db.scalar(query.with_only_columns(Creation.task_id))
+        if scope is None:
+            raise HTTPException(404, "creation_not_found")
+        get_task(db, tenant, scope, lock=True)
         query = query.with_for_update().execution_options(populate_existing=True)
+    else:
+        query = query.join(Task, Task.id == Creation.task_id).where(
+            Task.tenant_id == tenant, Task.status != "deleted",
+        )
     item = db.scalar(query)
     if item is None:
         raise HTTPException(404, "creation_not_found")

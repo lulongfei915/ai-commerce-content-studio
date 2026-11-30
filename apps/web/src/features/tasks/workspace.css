@@ -36,6 +36,29 @@
   min-width: 0;
   padding: 12px 28px 20px;
 }
+.task-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  min-height: 220px;
+  padding: 24px 12px;
+  border-block: 1px solid var(--work-line);
+  text-align: center;
+}
+.task-empty-icon {
+  color: var(--work-focus);
+  font-size: 24px;
+}
+.task-empty :is(h3, p) {
+  margin: 0;
+}
+.task-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
 .work-sidebar {
   position: sticky;
   top: 0;
@@ -331,11 +354,6 @@
 .studio-dialog button:disabled {
   opacity: 0.55;
   cursor: default;
-}
-.workspace :is(button, input, summary):focus-visible,
-.studio-dialog :is(button, input):focus-visible {
-  outline: 2px solid var(--work-focus);
-  outline-offset: 2px;
 }
 .workspace .work-primary,
 .studio-dialog .work-primary {

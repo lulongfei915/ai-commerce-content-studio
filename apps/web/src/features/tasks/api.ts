@@ -1,8 +1,10 @@
-import { apiFetch } from '../../shared/api/client';
+import { apiFetch, apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
 
 type Schema = components['schemas'];
 export type Task = Schema['TaskResponse'];
+export type TaskListItem = Schema['TaskListItem'];
+export type TaskLifecycleAction = Schema['TaskLifecycleChange']['action'];
 export type Purpose = Schema['PositionResponse']['purpose'];
 export const purposeLabel: Record<Purpose, string> = {
   main: '主图',
@@ -15,6 +17,23 @@ export function listTasks(query: string, cursor: string | null, signal: AbortSig
   const params = new URLSearchParams({ q: query });
   if (cursor) params.set('cursor', cursor);
   return apiFetch<Schema['TaskList']>(`/tasks?${params}`, { signal });
+}
+
+export function listArchivedTasks(query: string, cursor: string | null, signal: AbortSignal) {
+  const params = new URLSearchParams({ q: query, scope: 'archived' });
+  if (cursor) params.set('cursor', cursor);
+  return apiFetch<Schema['TaskList']>(`/tasks?${params}`, { signal });
+}
+
+export function listRecentTasks(ids: string[], signal: AbortSignal) {
+  const params = new URLSearchParams();
+  for (const id of ids) params.append('ids', id);
+  return apiFetch<Schema['TaskList']>(`/tasks?${params}`, { signal });
+}
+
+export function changeTaskLifecycle(task: TaskListItem, action: TaskLifecycleAction, token: string) {
+  const body: Schema['TaskLifecycleChange'] = { action, expected_version: task.version };
+  return apiWrite<void>(`/tasks/${encodeURIComponent(task.id)}/lifecycle`, token, body);
 }
 
 export function getTask(id: string, signal?: AbortSignal) {

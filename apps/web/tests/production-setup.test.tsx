@@ -29,7 +29,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('an empty workbench sends members to all tasks to create their first task', async () => {
+test('an empty workbench starts creation in the selected mode without showing sample results', async () => {
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url) => {
     switch (String(url).split('?')[0]) {
       case '/api/v1/me':
@@ -43,16 +43,29 @@ test('an empty workbench sends members to all tasks to create their first task',
   }));
   render(<App />);
 
-  const toTasks = await screen.findByRole('button', { name: '前往全部任务' });
-  expect(screen.queryByRole('button', { name: '新建制作' })).not.toBeInTheDocument();
-  fireEvent.click(toTasks);
+  const nav = await screen.findByRole('navigation', { name: '工作区' });
+  for (const mode of ['快捷生成', '画布', '批量制作']) {
+    fireEvent.click(within(nav).getByRole('button', { name: mode }));
+    fireEvent.click(await screen.findByRole('button', { name: '新建制作' }));
+    const setup = screen.getByRole('dialog', { name: '新建制作' });
+    expect(within(setup).getByRole('radio', { name: mode })).toBeChecked();
+    expect(within(setup).getByRole('button', { name: `创建并进入${mode}` })).toBeDisabled();
+    expect(await within(setup).findByText('还没有可用商品')).toBeVisible();
+    expect(within(setup).queryByText('尚未选择商品')).not.toBeInTheDocument();
+    fireEvent.click(within(setup).getByRole('button', { name: '取消' }));
+  }
+  expect(screen.queryByText('原型示例')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '查看全部任务' }));
   expect(screen.getByRole('heading', { name: '全部任务' })).toBeVisible();
-  expect(screen.queryByRole('dialog', { name: '新建制作' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '新建制作' }));
-  const setup = screen.getByRole('dialog', { name: '新建制作' });
-  expect(within(setup).getByRole('radio', { name: '快捷生成' })).toBeChecked();
-  fireEvent.click(within(setup).getByRole('radio', { name: '画布' }));
-  expect(within(setup).getByRole('button', { name: '创建并进入画布' })).toBeDisabled();
+  const table = screen.getByRole('table', { name: '任务进度' });
+  expect(within(table).getByRole('columnheader', { name: '交付配齐' })).toBeVisible();
+  expect(await within(table).findByRole('cell', { name: '暂无任务' })).toBeVisible();
+
+  const search = screen.getByRole('searchbox', { name: '搜索任务、商品或 SKU' });
+  fireEvent.change(search, { target: { value: '不存在的 SKU' } });
+  fireEvent.submit(screen.getByRole('search'));
+  expect(await within(table).findByText('未找到匹配的任务')).toBeVisible();
+  expect(within(table).getByRole('columnheader', { name: '交付配齐' })).toBeVisible();
 });
 
 test('starting from a catalog product preselects it and keeps the chosen scope when returning from the editor', async () => {
@@ -104,6 +117,8 @@ test('starting from a catalog product preselects it and keeps the chosen scope w
   fireEvent.click(within(setup).getByRole('checkbox', { name: '商品主图' }));
   fireEvent.click(within(setup).getByRole('radio', { name: '批量制作' }));
   fireEvent.click(within(setup).getByText('制作名称', { exact: true }));
+  expect((within(setup).getByLabelText('任务名称') as HTMLInputElement).value)
+    .toMatch(/^红色帆布鞋 · \d{4}-\d{2}-\d{2}$/);
   fireEvent.change(within(setup).getByLabelText('任务名称'), { target: { value: '上新一组' } });
   fireEvent.click(await within(setup).findByRole('button', { name: '添加新商品' }));
   const editor = await screen.findByRole('dialog', { name: '添加新商品' });

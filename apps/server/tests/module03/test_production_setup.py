@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -47,6 +49,20 @@ def create_product(client: TestClient, csrf: str, sku: str, **extra: object) -> 
     )
     assert response.status_code == 201, response.text
     return response.json()
+
+
+def test_automatic_task_name_does_not_repeat_selected_purposes(client: TestClient) -> None:
+    csrf = login(client)
+    product = create_product(client, csrf, "NAME")
+    result = client.post(
+        f"{API}/tasks",
+        headers={"X-CSRF-Token": csrf},
+        json={"product_ids": [product["id"]], "contents": ["main", "detail", "video"]},
+    )
+    assert result.status_code == 201, result.text
+    task = result.json()
+    assert re.fullmatch(r"帆布鞋 · \d{4}-\d{2}-\d{2}", task["name"])
+    assert len(task["positions"]) == 3
 
 
 def photo(db: Session, file_id: str, tenant: str, user: str, status: str = "ready") -> None:

@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -11,14 +11,20 @@ from app.modules.products.service import product_views
 from .models import DeliveryPosition, Task, TaskProduct
 from .schemas import PositionResponse, TaskCreate, TaskResponse, TaskSummary, TaskUpdate
 
-PURPOSE_LABELS = {"main": "主图", "detail": "详情素材", "video": "带货视频"}
 
-
-def get_task(db: Session, tenant: str, task_id: str, *, lock: bool = False) -> Task:
-    query = select(Task).where(Task.tenant_id == tenant, Task.id == task_id)
-    task = db.scalar(query.with_for_update() if lock else query)
+def get_task(
+    db: Session, tenant: str, task_id: str, *, lock: bool = False, allow_archived: bool = False,
+) -> Task:
+    query = select(Task).where(
+        Task.tenant_id == tenant, Task.id == task_id, Task.status != "deleted",
+    )
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    task = db.scalar(query)
     if task is None:
         raise HTTPException(404, "task_not_found")
+    if lock and task.status == "archived" and not allow_archived:
+        raise HTTPException(409, "task_archived")
     return task
 
 
@@ -104,12 +110,11 @@ def create_task(db: Session, tenant: str, user: str, data: TaskCreate) -> TaskRe
     products = _products(db, tenant, data.product_ids)
     purposes = list(dict.fromkeys(data.contents))
     product_name = products[0].name + (f"等 {len(products)} 件" if len(products) > 1 else "")
-    content_name = "、".join(PURPOSE_LABELS[purpose] for purpose in purposes)
-    today = datetime.now(timezone.utc).date().isoformat()
+    today = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
     task = Task(
         tenant_id=tenant,
         created_by=user,
-        name=data.name or f"{product_name} · {content_name} · {today}",
+        name=data.name or f"{product_name} · {today}",
     )
     db.add(task)
     db.flush()

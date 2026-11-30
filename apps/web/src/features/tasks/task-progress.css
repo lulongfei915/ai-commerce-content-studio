@@ -4,10 +4,34 @@
   color: var(--work-text);
 }
 
+.task-progress-tools,
+.task-progress-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.task-progress-buttons { justify-content: flex-end; }
+.task-progress-notice { margin: 0; color: var(--work-muted); }
+.workspace .task-progress-buttons .task-progress-more {
+  width: 34px;
+  padding-inline: 0;
+  font-size: 16px;
+}
+.studio-dialog .task-lifecycle-name { overflow-wrap: anywhere; }
+.studio-dialog .task-lifecycle-danger {
+  color: #fff;
+  border-color: #a32c24;
+  background: #a32c24;
+}
+.studio-dialog .task-lifecycle-danger:hover:not(:disabled) {
+  border-color: #86241d;
+  background: #86241d;
+}
+
 .workspace .task-progress-search input {
   width: 100%;
   padding-inline-start: 38px;
-  border-color: #aab6ad;
 }
 
 .workspace .task-progress-search button {
@@ -52,6 +76,8 @@
 .task-progress-table h3 { margin: 0 0 4px; font-size: 14px; }
 .task-progress-action { text-align: right; }
 .task-progress-table .task-progress-action button { color: #365c2c; }
+.task-progress-table .task-progress-empty { grid-column: 1 / -1; padding: 0; }
+.task-progress-empty .task-empty { border: 0; }
 .task-progress-label { display: none; }
 
 @media (max-width: 900px) {

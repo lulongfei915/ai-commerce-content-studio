@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import Field
 from sqlalchemy import select
 
-from app.modules.creation.models import CreationOutput
+from app.modules.creation.models import Creation, CreationOutput
 from app.modules.creation.service import get_creation
 from app.modules.delivery.service import has_reservation
 from app.modules.identity.domain import Permission
@@ -91,6 +91,15 @@ def retry(
 ) -> ExecutionState:
     require_permission(identity, Permission.CREATE)
     lock_budget(db, identity.tenant.id)
+    task_id = db.scalar(
+        select(Creation.task_id)
+        .join(Execution, Execution.creation_id == Creation.id)
+        .join(ImageStep, ImageStep.execution_id == Execution.id)
+        .where(ImageStep.output_id == identifier, Execution.tenant_id == identity.tenant.id)
+    )
+    if task_id is None:
+        raise HTTPException(404, "output_not_found")
+    get_task(db, identity.tenant.id, task_id, lock=True)
     step, output, job = lookup(db, identity.tenant.id, identifier)
     following = {"save_failed": "saving", "generation_failed": "queued"}
     if output.status not in following:

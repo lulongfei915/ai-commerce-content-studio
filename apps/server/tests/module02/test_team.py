@@ -10,7 +10,10 @@ def test_team_handover_preserves_authorship(client: TestClient, db: Session) -> 
     token = login(client)
     headers = {"X-CSRF-Token": token}
     task = Task(tenant_id="alpha", created_by="dina", name="秋冬上新")
-    db.add(task)
+    deleted = Task(
+        tenant_id="alpha", created_by="dina", name="已删除草稿", status="deleted",
+    )
+    db.add_all([task, deleted])
     db.commit()
     path = "/api/v1/company/members"
     members = client.get(path)
@@ -61,6 +64,8 @@ def test_team_handover_preserves_authorship(client: TestClient, db: Session) -> 
         ).status_code
         == 204
     )
+    alice = next(member for member in client.get(path).json() if member["id"] == "alice")
+    assert alice["tasks"] == 1
     db.refresh(task)
     assert task.created_by == "dina"
     assert task.owner_id == "alice"

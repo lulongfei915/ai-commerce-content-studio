@@ -119,7 +119,7 @@ test('switching tasks from the workbench keeps the entry and loads only the targ
 
   const chooseRed = async () => {
     fireEvent.click(await menuTrigger(blue.task.name));
-    fireEvent.click(within(await screen.findByRole('menu')).getByText(red.task.name));
+    fireEvent.click(await within(await screen.findByRole('menu')).findByText(red.task.name));
   };
   await chooseRed();
   expect(confirm).toHaveBeenCalledOnce();
@@ -135,7 +135,9 @@ test('switching tasks from the workbench keeps the entry and loads only the targ
   );
   await waitFor(() => expect(screen.getByRole('textbox', { name: '提示词' })).toHaveTextContent(red.draft.prompt));
   expect(screen.getByRole('button', { name: '快捷生成' })).toHaveAttribute('aria-current', 'page');
-  fireEvent.click(screen.getByRole('button', { name: '查看红色帆布鞋实拍与资料' }));
+  expect(screen.queryByRole('button', { name: '查看红色帆布鞋实拍与资料' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '查看商品资料' }));
   const product = screen.getByRole('dialog', { name: '商品资料' });
   expect(within(product).getByRole('heading', { name: '红色帆布鞋' })).toBeVisible();
   expect(within(product).queryByText('蓝色帆布鞋')).not.toBeInTheDocument();
@@ -204,7 +206,10 @@ test('read-only members can view the task without mutation actions', async () =>
   }));
   render(<Workspace session={{ ...session, permissions: ['view'] }} busy={false} error={null} onLogout={vi.fn()} />);
   expect(await screen.findByText(result.label)).toBeVisible();
-  expect(screen.queryByRole('button', { name: '更多任务操作' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }));
+  const menu = await screen.findByRole('menu');
+  await waitFor(() => expect(within(menu).getByRole('menuitem', { name: '查看商品资料' })).toBeVisible());
+  expect(within(menu).queryByRole('menuitem', { name: '修改任务名称' })).not.toBeInTheDocument();
 });
 
 test('canvas can return directly to all tasks and change the creation method without changing task', async () => {

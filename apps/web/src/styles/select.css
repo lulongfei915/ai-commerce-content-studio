@@ -18,12 +18,6 @@
   border-color: var(--work-muted);
 }
 
-:where(.workspace, .studio-dialog) select:focus-visible {
-  border-color: var(--work-focus);
-  outline: 2px solid var(--work-focus);
-  outline-offset: 2px;
-}
-
 :where(.workspace, .studio-dialog) select:disabled {
   opacity: 0.55;
 }
@@ -51,8 +45,8 @@
     transform: translateY(-2px) rotate(45deg);
   }
 
-  :where(.workspace, .studio-dialog) select:not([multiple], [size]):open {
-    border-color: var(--work-focus);
+  :where(.workspace, .studio-dialog) select:open {
+    border-color: var(--work-line);
   }
 
   :where(.workspace, .studio-dialog) select:not([multiple], [size]):open::picker-icon {

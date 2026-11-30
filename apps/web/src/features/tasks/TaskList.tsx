@@ -1,8 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SearchOutlined } from '@ant-design/icons';
 import { SearchBar } from '../../shared/ui/SearchBar';
 import { useSearchPage } from '../../shared/ui/useSearchPage';
-import { listTasks, purposeLabel } from './api';
+import { listArchivedTasks, listTasks, purposeLabel, type TaskLifecycleAction } from './api';
+import { TaskEmpty } from './TaskEmpty';
+import { TaskLifecycleActions } from './TaskLifecycleActions';
 import './task-progress.css';
 
 const columns = ['制作内容', '制作中', '待审核', '已批准', '交付配齐'];
@@ -54,12 +56,25 @@ export function TaskList({
   onOpen,
   action = '继续创作',
   showProgressTable = false,
+  lifecycle,
 }: {
   onOpen: (id: string) => void;
   action?: string;
   showProgressTable?: boolean;
+  lifecycle?: {
+    token: string;
+    archived: boolean;
+    onScopeChange: (archived: boolean) => void;
+    onViewArchived: (id: string) => void;
+    onChanged: (id: string, action: TaskLifecycleAction) => void;
+  };
 }) {
-  const page = useSearchPage(listTasks);
+  const archived = lifecycle?.archived ?? false;
+  const [notice, setNotice] = useState('');
+  const page = useSearchPage(archived ? listArchivedTasks : listTasks);
+  const empty = !page.loading && !page.error && !page.items.length
+    ? <TaskEmpty search={Boolean(page.query)} archived={archived} />
+    : null;
   const rows = page.items.map((task) => {
     const query = page.query.toLocaleLowerCase();
     const products = task.products ?? [];
@@ -75,12 +90,14 @@ export function TaskList({
         {products.length > visible.length ? ` 等 ${products.length} 件` : ''}
       </span>
     );
-    const status = task.status === 'draft' ? '草稿' : task.status;
+    const status = task.status === 'archived' ? '已归档' : task.status === 'draft' ? '草稿' : task.status;
     const contents = task.contents?.map((purpose) => purposeLabel[purpose]).join('、');
     const progress = task.progress;
+    const actionLabel = archived ? '查看交付' : action;
     const open = (
-      <button type="button" onClick={() => onOpen(task.id)} aria-label={`${action}：${task.name}`}>
-        {action}
+      <button type="button" aria-label={`${actionLabel}：${task.name}`}
+        onClick={() => archived ? lifecycle?.onViewArchived(task.id) : onOpen(task.id)}>
+        {actionLabel}
       </button>
     );
 
@@ -102,7 +119,19 @@ export function TaskList({
               <span>{values[index] ?? '—'}</span>
             </td>
           ))}
-          <td className="task-progress-action" role="cell">{open}</td>
+          <td className="task-progress-action" role="cell">
+            <div className="task-progress-buttons">
+              {open}
+              {lifecycle && task.lifecycle_action && (
+                <TaskLifecycleActions task={task} token={lifecycle.token} onRefresh={page.reload}
+                  onChanged={(nextAction, message) => {
+                    lifecycle.onChanged(task.id, nextAction);
+                    setNotice(message);
+                    page.reload();
+                  }} />
+              )}
+            </div>
+          </td>
         </tr>
       );
     }
@@ -132,9 +161,25 @@ export function TaskList({
 
   return (
     <section className="work-form" aria-label="全部任务">
-      {showProgressTable
-        ? <TaskSearch onSearch={page.search} />
-        : <SearchBar label={searchLabel} onSearch={page.search} />}
+      {showProgressTable ? (
+        <div className="task-progress-tools">
+          <TaskSearch onSearch={page.search} />
+          {lifecycle && (
+            <div className="resource-segments" role="group" aria-label="任务范围">
+              {[false, true].map((next) => (
+                <button key={String(next)} type="button" aria-pressed={archived === next}
+                  onClick={() => {
+                    if (archived === next) return;
+                    lifecycle.onScopeChange(next);
+                    setNotice('');
+                    page.reload();
+                  }}>{next ? '已归档' : '未归档'}</button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : <SearchBar label={searchLabel} onSearch={page.search} />}
+      {notice && <p role="status" className="task-progress-notice">{notice}</p>}
       {page.loading && <p role="status">正在加载任务…</p>}
       {page.error && (
         <p role="alert" className="work-error">
@@ -144,10 +189,7 @@ export function TaskList({
           </button>
         </p>
       )}
-      {!page.loading && !page.error && !page.items.length && (
-        <p className="work-muted">{page.query ? '未找到匹配的任务。' : '暂无任务。'}</p>
-      )}
-      {showProgressTable && rows.length > 0 ? (
+      {showProgressTable ? (
         <table className="task-progress-table" role="table" aria-label="任务进度">
           <thead className="task-progress-head" role="rowgroup">
             <tr role="row">
@@ -156,9 +198,18 @@ export function TaskList({
               <th scope="col" role="columnheader" aria-label="操作" />
             </tr>
           </thead>
-          <tbody role="rowgroup">{rows}</tbody>
+          <tbody role="rowgroup">
+            {rows}
+            {empty && (
+              <tr role="row">
+                <td className="task-progress-empty" colSpan={columns.length + 2} role="cell">
+                  {empty}
+                </td>
+              </tr>
+            )}
+          </tbody>
         </table>
-      ) : rows}
+      ) : empty ?? rows}
       <div className="work-actions">
         {page.hasPrevious && (
           <button type="button" disabled={page.loading} onClick={page.first}>

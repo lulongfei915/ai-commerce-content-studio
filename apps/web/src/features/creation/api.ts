@@ -142,6 +142,7 @@ const messages: Record<string, string> = {
   paid_calls_paused: '当前环境已暂停付费模型调用，请联系管理员恢复生成。',
   budget_not_configured: 'Studio 尚未配置调用额度，请联系管理员。',
   budget_unavailable: 'Studio 可用调用额度不足，请联系管理员。',
+  assistance_model_not_configured: '提示词辅助模型尚未配置，请联系管理员。原提示词已保留。',
   video_provider_not_configured: '尚未配置 Seedance API Key，请联系管理员。',
   video_budget_not_configured: '尚未配置视频生成额度，请联系管理员。',
   video_budget_unavailable: '可用视频生成额度不足，请联系管理员。',

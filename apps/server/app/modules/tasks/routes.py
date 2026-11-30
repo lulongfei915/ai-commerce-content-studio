@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
 from sqlalchemy import or_, select
@@ -11,10 +11,19 @@ from app.modules.identity.security import (
     require_permission,
 )
 from app.modules.products.models import Product
+from app.modules.products.schemas import ResourceId
 
+from .lifecycle import available_actions, change_lifecycle
 from .list_summary import list_summaries
 from .models import Task, TaskProduct
-from .schemas import TaskCreate, TaskList, TaskProductAdd, TaskResponse, TaskUpdate
+from .schemas import (
+    TaskCreate,
+    TaskLifecycleChange,
+    TaskList,
+    TaskProductAdd,
+    TaskResponse,
+    TaskUpdate,
+)
 from .service import add_products, create_task, get_task, rename_task, task_view
 
 router = APIRouter(prefix="/tasks", tags=["任务"])
@@ -27,10 +36,17 @@ def list_tasks(
     q: Annotated[str, Query(max_length=100)] = "",
     cursor: Annotated[str | None, Query(max_length=36)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    scope: Literal["active", "archived"] = "active",
+    ids: Annotated[list[ResourceId] | None, Query(max_length=6)] = None,
 ) -> TaskList:
     require_permission(identity, Permission.VIEW)
     tenant = identity.tenant.id
-    query = select(Task).where(Task.tenant_id == tenant)
+    query = select(Task).where(Task.tenant_id == tenant, Task.status != "deleted")
+    query = query.where(
+        Task.status == "archived" if scope == "archived" else Task.status != "archived"
+    )
+    if ids is not None:
+        query = query.where(Task.id.in_(ids))
     if q.strip():
         term = q.strip()
         products = (
@@ -49,10 +65,12 @@ def list_tasks(
     if cursor:
         query = query.where(Task.id > cursor)
     page = list(db.scalars(query.order_by(Task.id).limit(limit + 1)))
-    return TaskList(
-        items=list_summaries(db, tenant, page[:limit]),
-        next_cursor=page[limit - 1].id if len(page) > limit else None,
-    )
+    tasks = page[:limit]
+    items = list_summaries(db, tenant, tasks)
+    actions = available_actions(db, identity, tasks)
+    for item in items:
+        item.lifecycle_action = actions[item.id]
+    return TaskList(items=items, next_cursor=tasks[-1].id if len(page) > limit else None)
 
 
 @router.post("", status_code=201, operation_id="createTask")
@@ -71,6 +89,11 @@ def get(task_id: str, identity: ActiveIdentity, db: Database) -> TaskResponse:
 def update(task_id: str, data: TaskUpdate, identity: WriteIdentity, db: Database) -> TaskResponse:
     require_permission(identity, Permission.CREATE)
     return rename_task(db, get_task(db, identity.tenant.id, task_id, lock=True), data)
+
+
+@router.post("/{task_id}/lifecycle", status_code=204, operation_id="changeTaskLifecycle")
+def change(task_id: str, data: TaskLifecycleChange, identity: WriteIdentity, db: Database) -> None:
+    change_lifecycle(db, identity, task_id, data)
 
 
 @router.post("/{task_id}/products", operation_id="addTaskProducts")

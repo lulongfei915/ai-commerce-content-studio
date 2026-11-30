@@ -33,6 +33,7 @@ export function TemplatePicker({
   const page = useSearchPage(load);
   const [selected, setSelected] = useState<Template>();
   const [action, setAction] = useState<'keep' | 'replace'>(hasPrompt ? 'keep' : 'replace');
+  const empty = !page.loading && !page.error && !page.items.length && !page.hasPrevious;
   return (
     <Modal title="应用公司模板" onClose={onClose} busy={busy}>
       <div className="work-form">
@@ -45,8 +46,8 @@ export function TemplatePicker({
             </button>
           </p>
         )}
-        {!page.loading && !page.error && !page.items.length && (
-          <p className="work-muted">当前用途没有可用的公司模板。</p>
+        {empty && (
+          <p className="work-muted">没有匹配当前品类和用途的已发布模板。</p>
         )}
         {page.items.map((template) => (
           <label className="work-check" key={template.id}>
@@ -70,7 +71,7 @@ export function TemplatePicker({
             下一页
           </button>
         )}
-        {selected && (
+        {selected && !empty && (
           <div className="work-card work-form">
             <p className="creative-prewrap">{selected.content.prompt}</p>
             <p>
@@ -113,16 +114,16 @@ export function TemplatePicker({
               取消应用模板
             </button>
           )}
-          <button
-            type="button"
-            className="work-primary"
-            disabled={busy || !selected}
-            onClick={() => {
-              if (selected) onApply(selected, action);
-            }}
-          >
-            确认应用
-          </button>
+          {empty ? (
+            <button type="button" disabled={busy} onClick={onClose}>返回创作</button>
+          ) : !page.loading && !page.error && page.items.length > 0 && (
+            <button type="button" className="work-primary" disabled={busy || !selected}
+              onClick={() => {
+                if (selected) onApply(selected, action);
+              }}>
+              确认应用
+            </button>
+          )}
         </div>
       </div>
     </Modal>

@@ -12,6 +12,7 @@ type Props = {
   onChange: (products: Product[]) => void;
   excluded?: string[];
   revision?: number;
+  onCreate?: () => void;
 };
 
 export function ProductPicker({
@@ -21,6 +22,7 @@ export function ProductPicker({
   onChange,
   excluded = [],
   revision,
+  onCreate,
 }: Props) {
   const page = useSearchPage(listProducts, revision);
   const [query, setQuery] = useState('');
@@ -35,6 +37,7 @@ export function ProductPicker({
   ];
   const initial = matches.find((product) => product.id === initialId);
   const visible = initial ? [initial, ...matches.filter((product) => product !== initial)] : matches;
+  const emptyCatalog = !term && !page.items.length && !page.hasPrevious && !page.next;
   return (
     <div className="task-product-picker">
       <div className="task-product-search">
@@ -61,7 +64,14 @@ export function ProductPicker({
       )}
       {page.loading && <p role="status">正在加载商品…</p>}
       {!page.loading && !page.error && visible.length === 0 && (
-        <p className="work-muted">没有符合条件的可选商品。</p>
+        <div className="task-product-empty">
+          <p className="work-muted">
+            {term ? '没有匹配的可选商品' : emptyCatalog ? '还没有可用商品' : '本页没有可选商品'}
+          </p>
+          {emptyCatalog && onCreate && (
+            <button type="button" onClick={onCreate}>添加第一个商品</button>
+          )}
+        </div>
       )}
       <div className="task-product-options" role="group" aria-label="可选商品">
         {visible.map((product) => {

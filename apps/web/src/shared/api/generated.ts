@@ -348,6 +348,23 @@ export interface paths {
         patch: operations["updateTask"];
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change */
+        post: operations["changeTaskLifecycle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/products": {
         parameters: {
             query?: never;
@@ -2515,6 +2532,16 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /** TaskLifecycleChange */
+        TaskLifecycleChange: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "delete" | "archive" | "restore";
+            /** Expected Version */
+            expected_version: number;
+        };
         /** TaskList */
         TaskList: {
             /** Items */
@@ -2537,6 +2564,8 @@ export interface components {
             /** Contents */
             contents: ("main" | "detail" | "video")[];
             progress: components["schemas"]["TaskListProgress"];
+            /** Lifecycle Action */
+            lifecycle_action?: ("delete" | "archive" | "restore") | "blocked" | null;
         };
         /** TaskListProduct */
         TaskListProduct: {
@@ -3485,6 +3514,8 @@ export interface operations {
                 q?: string;
                 cursor?: string | null;
                 limit?: number;
+                scope?: "active" | "archived";
+                ids?: string[] | null;
             };
             header?: never;
             path?: never;
@@ -3599,6 +3630,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TaskResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    changeTaskLifecycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskLifecycleChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

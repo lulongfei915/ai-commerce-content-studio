@@ -265,7 +265,7 @@ export function QuickCreation({
   return (
     <section className="studio-quick" aria-label="快捷创作">
       <div className="studio-composer">
-        <div className="studio-editor-row">
+        <div className="studio-material-row">
           <QuickMaterialMenu
             disabled={disabled}
             onPhotos={() => {
@@ -287,28 +287,23 @@ export function QuickCreation({
               if (file) uploadMaterial(file);
             }}
           />
-          <div className="studio-input">
-            {selected && (
-              <SelectedQuickMaterials
-                draft={selected}
-                references={orderedReferences}
-                label={referenceLabel}
-                disabled={disabled}
-                remove={removeMaterial}
-              />
-            )}
-            <CanvasPromptField
-              key={editorId}
-              variant="quick"
-              prompt={value.prompt}
-              video={isVideo}
-              busy={disabled}
-              references={orderedReferences}
-              referenceLabel={referenceLabel}
-              preview={selected ? (ref) => referencePreview(selected, ref) : undefined}
-              onChange={(prompt) => change({ ...value, prompt })}
-            />
-          </div>
+          {selected && (
+            <SelectedQuickMaterials draft={selected} references={orderedReferences}
+              label={referenceLabel} disabled={disabled} remove={removeMaterial} />
+          )}
+        </div>
+        <div className="studio-input">
+          <CanvasPromptField
+            key={editorId}
+            variant="quick"
+            prompt={value.prompt}
+            video={isVideo}
+            busy={disabled}
+            references={orderedReferences}
+            referenceLabel={referenceLabel}
+            preview={selected ? (ref) => referencePreview(selected, ref) : undefined}
+            onChange={(prompt) => change({ ...value, prompt })}
+          />
         </div>
         <div className="studio-toolbar">
           <b>
@@ -427,7 +422,7 @@ export function QuickCreation({
             {busy && !suggestion && <p role="status">正在优化提示词…</p>}
             {editorFeedback?.error && <p role="alert" className="work-error">{editorFeedback.message}</p>}
             {suggestion?.status === 'unverified' && (
-              <p role="alert" className="work-error">辅助调用待核实，请查看调用记录。</p>
+              <p role="alert" className="work-error">暂未收到可用的优化建议，原提示词已保留。</p>
             )}
             {suggestion?.suggestion && <p className="creative-prewrap">{suggestion.suggestion}</p>}
             {suggestion?.status === 'ready' && (

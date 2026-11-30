@@ -5,6 +5,12 @@ from pydantic import BaseModel, Field
 from app.modules.products.schemas import ProductResponse, ResourceId, WriteSchema
 
 Purpose = Literal["main", "detail", "video"]
+TaskLifecycleAction = Literal["delete", "archive", "restore"]
+
+
+class TaskLifecycleChange(WriteSchema):
+    action: TaskLifecycleAction
+    expected_version: int = Field(ge=1)
 
 
 class TaskCreate(WriteSchema):
@@ -63,6 +69,7 @@ class TaskListItem(TaskSummary):
     products: list[TaskListProduct]
     contents: list[Purpose]
     progress: TaskListProgress
+    lifecycle_action: TaskLifecycleAction | Literal["blocked"] | None = None
 
 
 class TaskList(BaseModel):

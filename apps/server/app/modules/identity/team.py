@@ -74,7 +74,7 @@ def members(identity: ActiveIdentity, db: Database) -> list[MemberView]:
     counts = dict(
         db.execute(
             select(func.coalesce(Task.owner_id, Task.created_by), func.count())
-            .where(Task.tenant_id == tenant)
+            .where(Task.tenant_id == tenant, Task.status != "deleted")
             .group_by(func.coalesce(Task.owner_id, Task.created_by))
         ).all()
     )

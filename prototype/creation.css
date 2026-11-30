@@ -39,7 +39,7 @@
 .creation-purpose-options span { display: flex; justify-content: center; align-items: center; gap: 6px; border: 1px solid #e0e5dd; border-radius: 6px; min-height: 38px; padding: 6px; font-size: 12px; color: #53634e; }
 .creation-purpose-options svg { width: 15px; }
 .creation-purpose-options input:checked + span { border-color: #97b77d; background: #f2f7ec; color: #3f642c; }
-.creation-purpose-options input:focus-visible + span { outline: 2px solid #76a64c; outline-offset: 2px; }
+.creation-purpose-options input:focus-visible + span { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .creation-scope-note { font-size: 11px; color: #74806f; line-height: 1.7; margin-top: 8px; }
 .creation-naming { margin-top: 16px; color: #626d66; font-size: 11px; }
 .creation-naming summary { cursor: pointer; line-height: 1.8; }
@@ -56,7 +56,7 @@
 .product-upload strong { display: block; color: #43503f; font-size: 12px; }
 .product-upload small { display: block; margin-top: 6px; font-size: 10px; color: #626d66; line-height: 1.6; }
 .creation-dialog #product-photo { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; }
-.product-upload:focus-within { outline: 2px solid #76a64c; outline-offset: 2px; }
+.product-upload:has(input:focus-visible) { outline: 1px solid var(--ui-focus); outline-offset: -1px; }
 .creation-product-fields > div + div { margin-top: 10px; }
 .creation-product-fields label:not(.checkbox-label) { display: block; margin: 0 0 6px; font-size: 11px; color: #53634e; }
 .creation-product-fields label > span { color: #a45d44; }

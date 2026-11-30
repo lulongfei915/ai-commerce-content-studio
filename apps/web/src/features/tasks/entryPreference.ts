@@ -57,3 +57,14 @@ export function rememberTask(session: Session, { id, name }: RecentTask) {
     // Navigation still works for this session.
   }
 }
+
+export function forgetTask(session: Session, id: string) {
+  try {
+    const current = key(session, 'task');
+    if (localStorage.getItem(current) === id) localStorage.removeItem(current);
+    const recent = readRecentTasks(session).filter((task) => task.id !== id);
+    localStorage.setItem(key(session, 'recent-tasks'), JSON.stringify(recent));
+  } catch {
+    // Navigation still works for this session.
+  }
+}

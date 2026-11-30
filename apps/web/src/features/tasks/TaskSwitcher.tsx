@@ -1,17 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Dropdown } from 'antd';
 import { DownOutlined } from '@ant-design/icons';
 
 import type { Session } from '../auth/session';
-import { purposeLabel, type Task } from './api';
-import { readRecentTasks } from './entryPreference';
+import { listRecentTasks, purposeLabel, type Task } from './api';
+import { forgetTask, readRecentTasks } from './entryPreference';
 
 export function quickTaskName(name: string) {
-  const generated = /^(.+) · ([^·]+) · \d{4}-\d{2}-\d{2}$/.exec(name);
+  const generated = /^(.+) · \d{4}-\d{2}-\d{2}$/.exec(name);
+  if (!generated) return name;
+  const legacy = /^(.+) · ([^·]+)$/.exec(generated[1]);
   const labels = Object.values(purposeLabel);
-  return generated && generated[2].split('、').every((purpose) => labels.includes(purpose))
-    ? generated[1]
-    : name;
+  return legacy && legacy[2].split('、').every((purpose) => labels.includes(purpose))
+    ? legacy[1]
+    : generated[1];
 }
 
 export function TaskSwitcher({ task, session, conciseName = false, onSelect }: {
@@ -21,7 +23,27 @@ export function TaskSwitcher({ task, session, conciseName = false, onSelect }: {
   onSelect: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const recent = [task, ...readRecentTasks(session).filter(({ id }) => id !== task.id)].slice(0, 6);
+  const [verified, setVerified] = useState<ReturnType<typeof readRecentTasks>>([]);
+  useEffect(() => {
+    if (!open) return;
+    const stored = readRecentTasks(session).filter(({ id }) => id !== task.id).slice(0, 5);
+    if (!stored.length) return;
+    const request = new AbortController();
+    void listRecentTasks(stored.map(({ id }) => id), request.signal)
+      .then(({ items }) => {
+        if (request.signal.aborted) return;
+        const byId = new Map(items.map((item) => [item.id, item]));
+        setVerified(stored.flatMap(({ id }) => {
+          const item = byId.get(id);
+          if (item && item.status !== 'archived') return [{ id, name: item.name }];
+          forgetTask(session, id);
+          return [];
+        }));
+      })
+      .catch(() => {}); // Keep the current task available when the recent list cannot load.
+    return () => request.abort();
+  }, [open, session, task.id]);
+  const recent = [task, ...verified];
   const displayName = conciseName ? quickTaskName : (name: string) => name;
   const names = recent.map(({ name }) => displayName(name));
 
@@ -29,10 +51,13 @@ export function TaskSwitcher({ task, session, conciseName = false, onSelect }: {
     <Dropdown
       trigger={['click']}
       placement="bottomLeft"
-      overlayClassName="studio-task-menu"
+      overlayClassName={conciseName ? 'studio-task-menu studio-task-menu-quick' : 'studio-task-menu'}
       autoFocus
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        if (next) setVerified([]);
+        setOpen(next);
+      }}
       menu={{
         selectedKeys: [`task:${task.id}`],
         items: [
