@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.modules.assets.models import PrivateFile
 from app.modules.assets.preview import image_preview
 from app.modules.assets.routes import Storage, stream_private_file
+from app.modules.execution.models import Execution
 from app.modules.identity.domain import Permission
 from app.modules.identity.security import ActiveIdentity, Database, require_permission
 from app.modules.tasks.service import get_task
@@ -74,7 +75,8 @@ def pending_canvas_image(
 
 
 def result_rows(
-    db: Session, tenant: str, task_id: str, *, version_id: str | None = None
+    db: Session, tenant: str, task_id: str, *,
+    version_id: str | None = None, newest_first: bool = False,
 ) -> Sequence[tuple[CreationOutput, Creation, PrivateFile | None]]:
     query = (
         select(CreationOutput, Creation, PrivateFile)
@@ -87,6 +89,11 @@ def result_rows(
     )
     if version_id is not None:
         query = query.where(CreationOutput.id == version_id)
+    if newest_first:
+        query = query.outerjoin(
+            Execution,
+            (Execution.id == CreationOutput.execution_id) & (Execution.tenant_id == tenant),
+        ).order_by(Execution.created_at.desc())
     return [
         (output, owner, file)
         for output, owner, file in db.execute(

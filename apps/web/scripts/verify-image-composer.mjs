@@ -1,4 +1,4 @@
-/* global process, localStorage, document, URL, console */
+/* global process, localStorage, document, URL, console, window, MutationObserver, CustomEvent */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -6,6 +6,8 @@ import { chromium, expect } from '@playwright/test';
 
 const origin = process.env.STUDIO_CANVAS_URL ?? 'http://127.0.0.1:5178';
 const modelsOnly = process.argv.includes('--models-only');
+const visibilityOnly = process.argv.includes('--visibility-only');
+const imageOnly = process.argv.includes('--image-only');
 const artifacts = resolve(import.meta.dirname, '../../../output/playwright/canvas-image');
 const fixturePhoto = resolve(import.meta.dirname, '../../../prototype/assets/sneaker-white.jpg');
 
@@ -112,13 +114,15 @@ const positions = [
   { id: creation.id, x: 300, y: 220 },
   { id: source.id, x: 78, y: 220 },
 ];
+const secondDraft = { ...initialDraft, id: 'd2', prompt: '保留商品颜色。' };
+const secondCreation = { ...creation, id: 'creation:d2', source_id: secondDraft.id };
 const initialCamera = { x: 300, y: 70, zoom: 0.45, version: 1 };
 const writes = [];
 const errors = [];
 await mkdir(artifacts, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
-  for (const width of [1280, 390, 320]) {
+  for (const width of visibilityOnly ? [1280, 390] : [1280, 390, 320]) {
     let empty = true;
     let video = false;
     let quick = false;
@@ -126,7 +130,7 @@ try {
     let imageStatus;
     let failReference = width === 1280;
     let failDraftSave = width === 1280;
-    let draft = { ...initialDraft };
+    let draft = { ...initialDraft, prompt: visibilityOnly ? '保留商品纹理。' : '' };
     const personal = [];
     const recent = [];
     const cards = [
@@ -216,6 +220,7 @@ try {
               ...creation, status: imageStatus === 'queued' || imageStatus === 'generating' ? imageStatus : 'draft',
             },
             source,
+            ...(visibilityOnly ? [secondCreation] : []),
             ...(!video && imageStatus ? [{
               id: 'result:o', kind: 'result', source_id: 'o', source_creation_id: draft.id,
               execution_id: 'job', media: 'image', label: '图片结果', product_id: product.id,
@@ -224,10 +229,13 @@ try {
               file_version: imageStatus === 'pending_review' ? 1 : null,
             }] : []),
           ],
-          creations: empty ? [] : [draft],
-          layout: { positions: empty ? [] : positions, version: 1 },
+          creations: empty ? [] : visibilityOnly ? [draft, secondDraft] : [draft],
+          layout: { positions: empty ? [] : visibilityOnly
+            ? [...positions, { id: secondCreation.id, x: 560, y: 220 }] : positions, version: 1 },
           viewport: width === 1280 ? initialCamera : { ...initialCamera, x: 15 },
-          edges: draft.references.map((ref) => ({
+          edges: visibilityOnly && !empty ? [creation, secondCreation].map(({ id }) => ({
+            id: `reference-${id}`, source: source.id, target: id, usage: 'product',
+          })) : draft.references.map((ref) => ({
             id: ref.id,
             source: source.id,
             target: creation.id,
@@ -331,6 +339,67 @@ try {
       console.error(await page.locator('body').innerText());
       throw error;
     });
+    if (visibilityOnly) {
+      empty = false;
+      await page.reload();
+      const drafts = page.locator('.react-flow__node[data-id^="creation:"]');
+      const edges = page.locator('.react-flow__edge');
+      const composer = page.getByRole('dialog', { name: '图片生成', exact: true });
+      await expect(edges).toHaveCount(2);
+      await page.evaluate(() => {
+        window.hiddenDrafts = [];
+        window.removedEdges = [];
+        const observer = new MutationObserver((records) => {
+          for (const { target, oldValue } of records) {
+            if (target.style.visibility === 'hidden' || oldValue?.includes('visibility: hidden')) {
+              window.hiddenDrafts.push(target.dataset.id);
+            }
+          }
+        });
+        document.querySelectorAll('.react-flow__node[data-id^="creation:"]').forEach((element) => {
+          observer.observe(element, { attributes: true, attributeOldValue: true, attributeFilter: ['style'] });
+        });
+        new MutationObserver((records) => {
+          for (const { removedNodes } of records) {
+            for (const node of removedNodes) {
+              if (node.nodeName.toLowerCase() === 'svg') window.removedEdges.push(node.nodeName);
+            }
+          }
+        }).observe(document.querySelector('.react-flow__edges'), { childList: true });
+      });
+      for (const [index, saved] of [draft, secondDraft].entries()) {
+        await drafts.nth(index).dblclick();
+        await expect(composer.getByRole('textbox', { name: '提示词' })).toHaveText(saved.prompt);
+        await page.keyboard.press('Escape');
+        await expect(composer).toBeHidden();
+        const refresh = page.waitForResponse((response) => response.url().endsWith('/tasks/t/canvas'));
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent('studio-results', { detail: 't' })));
+        await refresh;
+        await expect(drafts.nth(index)).toBeVisible();
+        await expect(edges).toHaveCount(2);
+      }
+      const priorRefresh = page.waitForResponse((response) => response.url().endsWith('/tasks/t/canvas'));
+      imageStatus = 'pending_review';
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('studio-results', { detail: 't' })));
+      await priorRefresh;
+      const first = drafts.first();
+      await expect(first.getByRole('img', { name: '生成图片' })).toBeVisible();
+      await expect(page.locator('.react-flow__node[data-id="result:o"]')).toHaveCount(0);
+      await expect(page.locator('.react-flow__node')).toHaveCount(3);
+      await expect(edges).toHaveCount(2);
+      assert.deepEqual(await page.evaluate(() => window.hiddenDrafts), [], 'Saved drafts must stay visible during refresh');
+      assert.deepEqual(await page.evaluate(() => window.removedEdges), [], 'Saved edges must stay mounted during refresh');
+      await page.reload();
+      await expect(first.getByRole('img', { name: '生成图片' })).toBeVisible();
+      await expect(edges).toHaveCount(2);
+      await expect.poll(() => first.getByRole('img', { name: '生成图片' })
+        .evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+      await page.screenshot({ path: resolve(artifacts, `image-inline-${width}.png`) });
+      assert.deepEqual(writes, [], 'Opening and closing saved drafts must not modify them');
+      await page.close();
+      console.log(`${width}px: saved canvas drafts, prompts and edges remain visible`);
+      continue;
+    }
     const hintBox = await hint.boundingBox();
     for (const entry of await entries.all()) {
       const bounds = await entry.boundingBox();
@@ -516,7 +585,7 @@ try {
     )).toBe(true);
     if (width === 1280) await expect(assetFrame).toBeInViewport({ ratio: 0.999 });
     const link = page.locator('.react-flow__edge.canvas-reference-edge');
-    await expect(link).toHaveAttribute('aria-label', '商品实拍');
+    await expect(link).toHaveAttribute('aria-label', '参考素材连线');
     await expect(link.locator('.react-flow__edge-text')).toBeHidden();
     await expect(link.locator('.react-flow__edge-path')).toHaveCSS('stroke-width', '1.5px');
     const thumb = composer.getByRole('button', { name: '插入参考 1 标签' });
@@ -620,10 +689,9 @@ try {
     await page.keyboard.press('Escape');
     await expect(composer).toHaveCount(0);
     imageStatus = 'pending_review';
-    await expect(imageResult.locator('img')).toBeVisible();
+    await expect(target.getByRole('img', { name: '生成图片' })).toBeVisible();
+    await expect(imageResult).toHaveCount(0);
     await expect(activity).toHaveCount(0);
-    const [resultBounds, nodeBounds] = await Promise.all([imageResult.boundingBox(), target.boundingBox()]);
-    assert(resultBounds.y >= nodeBounds.y + nodeBounds.height);
     await target.click();
     await prompt.focus();
     await prompt.evaluate((field) => {
@@ -719,6 +787,10 @@ try {
       await expect(prompt).toHaveText('已移除的参考 保留主 使用柔和侧光。 体');
     }
     console.log(`${width}px: image node, parameter popovers, save and generation passed.`);
+    if (imageOnly) {
+      await page.close();
+      continue;
+    }
 
     video = true;
     writes.length = 0;

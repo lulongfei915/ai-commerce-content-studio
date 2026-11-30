@@ -312,6 +312,41 @@
   aspect-ratio: 16 / 9;
   background: transparent;
 }
+.canvas-image-node .canvas-inline-result {
+  position: absolute;
+  inset: 0;
+}
+.canvas-inline-controls {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 4px;
+  background: #202023e8;
+  color: #eee;
+  font-size: 12px;
+}
+.canvas-inline-controls button {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.canvas-inline-controls button:is(:hover, :focus-visible) {
+  background: #48484c;
+}
+.canvas-stage[data-reference-mode] .canvas-inline-controls {
+  display: none;
+}
 .canvas-image-node .canvas-node-media:has(.canvas-image-activity) .canvas-media-symbol {
   visibility: hidden;
 }

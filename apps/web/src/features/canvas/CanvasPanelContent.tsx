@@ -16,13 +16,14 @@ import { attachCanvasReference, referenceCandidates } from './referenceCandidate
 import type { CanvasProps } from './CanvasPage';
 import { nodePreview } from './api';
 import type { Canvas } from './api';
-import { allowedUsages } from './graph';
+import { allowedUsages, type FlowNode } from './graph';
 
 export function CanvasPanelContent({
   panel,
   stage,
   sku,
   canvas,
+  boardNodes,
   task,
   categories,
   session,
@@ -43,6 +44,7 @@ export function CanvasPanelContent({
   stage: HTMLElement;
   sku: string;
   canvas: Canvas;
+  boardNodes: FlowNode[];
   addPosition: (id: string, position?: XYPosition) => void;
   onClose: () => void;
   onRefresh: (draft?: Draft) => Promise<void>;
@@ -73,7 +75,10 @@ export function CanvasPanelContent({
       ? node.media === 'video' ? '视频结果预览' : '图片结果预览'
       : '素材预览',
   }[panel.kind];
-  const anchorId = 'id' in panel ? panel.id : undefined;
+  const anchorId = 'id' in panel
+    ? node?.source_creation_id && !boardNodes.some((item) => item.id === node.id)
+      ? `creation:${node.source_creation_id}` : panel.id
+    : undefined;
   const anchor = anchorId && panel.kind !== 'preview'
     ? stage.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(anchorId)}"]`)
     : undefined;
@@ -144,7 +149,7 @@ export function CanvasPanelContent({
           canPlayVideo={session.permissions.includes('download')}
           shownVersions={
             new Set(
-              canvas.nodes.filter((item) => item.kind === 'result').map((item) => item.source_id),
+              boardNodes.filter(({ data }) => data.kind === 'result').map(({ data }) => data.source_id),
             )
           }
           onReference={

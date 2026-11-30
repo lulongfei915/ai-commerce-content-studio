@@ -50,7 +50,7 @@ function Fixture({ initial }: { initial: Draft }) {
   );
 }
 
-function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode[] = []) {
+function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode[] = [], positioned = false) {
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     unobserve() {}
@@ -79,7 +79,8 @@ function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode
         edges: (removed ? [] : saved.references).map((ref) => ({
           id: ref.id, source: source.id, target: target.id, usage: ref.usage,
         })),
-        layout: { version: 1, positions: [] }, viewport: { version: 1, x: 300, y: 200, zoom: 1 },
+        layout: { version: 1, positions: positioned ? extraNodes.map(({ id }) => ({ id, x: 600, y: 200 })) : [] },
+        viewport: { version: 1, x: 300, y: 200, zoom: 1 },
       };
       return Response.json(canvas);
     }
@@ -155,14 +156,15 @@ test('Delete removes the selected generation draft but preserves normal prompt e
   expect(screen.queryByRole('textbox', { name: '提示词' })).not.toBeInTheDocument();
 });
 
-test('a result preview shows the selected file and keeps source metadata collapsed', async () => {
-  const result: CanvasNode = {
+const result: CanvasNode = {
     id: 'result:result-version', source_id: 'result-version', kind: 'result', media: 'image',
     label: 'a73402fd-4e80-4e31-96c8-06c7ea79c9dc.png', product_id: product.id,
     file_version: 2, source_version: 3, source_creation_id: original.id, execution_id: 'run-identifier',
     status: 'approved', previewable: true, referenceable: true,
-  };
-  renderCanvas(original, false, [result]);
+};
+
+test('a result preview shows the selected file and keeps source metadata collapsed', async () => {
+  renderCanvas(original, false, [result], true);
   const resultNode = await screen.findByLabelText(`${result.label} · ${product.sku}`);
   fireEvent.click(resultNode);
 
@@ -181,4 +183,18 @@ test('a result preview shows the selected file and keeps source metadata collaps
 
   fireEvent.keyDown(within(preview).getByRole('button', { name: '关闭画布浮层' }), { key: 'Escape' });
   await waitFor(() => expect(resultNode).toHaveFocus());
+});
+
+test('generated images stay on their source node, with each result available for preview', async () => {
+  const second = { ...result, id: 'result:second', source_id: 'second', label: 'second.png' };
+  renderCanvas({ ...original, prompt: '保留商品纹理。' }, false, [result, second]);
+  await screen.findByText('2 个节点');
+  expect(screen.queryByLabelText(`${result.label} · ${product.sku}`)).not.toBeInTheDocument();
+  const draftNode = screen.getByLabelText(`${target.label} · ${product.sku}`);
+  expect(within(draftNode).getByAltText('生成图片')).toHaveAttribute('src', expect.stringContaining('result-version'));
+  fireEvent.click(within(draftNode).getByLabelText('下一张'));
+  expect(within(draftNode).getByAltText('生成图片')).toHaveAttribute('src', expect.stringContaining('second'));
+  fireEvent.click(within(draftNode).getByLabelText('上一张'));
+  fireEvent.click(within(draftNode).getByLabelText('预览生成图片'));
+  await screen.findByRole('dialog', { name: '图片结果预览' });
 });

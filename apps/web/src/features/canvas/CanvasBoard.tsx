@@ -99,7 +99,8 @@ function Board(props: BoardProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState(modelNodes);
   const editing = panel?.kind === 'edit' ? byId.get(panel.id) : undefined;
   const reference = useCanvasReferenceMode({
-    flow, stage, canvas, editing, drafts: props.drafts, busy, token, onBusy, onSaved: refreshAfter,
+    flow, stage, canvas, boardNodes: modelNodes, editing, drafts: props.drafts, busy, token, onBusy,
+    onSaved: refreshAfter,
   });
   const { active: pickingReference, candidates, source, files } = reference;
   const referenceProduct = reference.draft?.product_id;
@@ -114,8 +115,18 @@ function Board(props: BoardProps) {
     canvasNodes: canvas.nodes, visibleNodes, taskId: task.id, token,
     draft: props.drafts.find((item) => item.id === editing?.source_id),
     actionable: editable && !pickingReference && !busy,
+    openImageResult: (node) => { if (!pickingReference && !busy && !moving) open(node); },
   });
-  useEffect(() => setNodes(modelNodes), [modelNodes, setNodes]);
+  useEffect(() => {
+    setNodes((current) => {
+      // Keep React Flow's measurements so refreshed nodes and their edges stay visible.
+      const measurements = new Map(current.map(({ id, measured }) => [id, measured]));
+      return modelNodes.map((node) => {
+        const measured = measurements.get(node.id);
+        return measured ? { ...node, measured } : node;
+      });
+    });
+  }, [modelNodes, setNodes]);
   useLayoutEffect(() => {
     if (background.current)
       background.current.inert = Boolean(panel && !pickingReference && !addPicker && (panel.kind !== 'edit' || busy));
@@ -184,7 +195,7 @@ function Board(props: BoardProps) {
   }
 
   function addPositions(ids: string[], requested?: XYPosition) {
-    const pending = ids.filter((id) => !positions.has(id) && !byId.has(id));
+    const pending = ids.filter((id) => !positions.has(id) && !modelNodes.some((node) => node.id === id));
     if (!pending.length) return;
     const bounds = stage.current?.getBoundingClientRect();
     const center = bounds
@@ -510,7 +521,7 @@ function Board(props: BoardProps) {
             onRelations={() => setRelations(!relations)}
             onCamera={(action) => void camera(action)}
             onArrange={() => {
-              const arranged = defaultPositions(canvas.nodes);
+              const arranged = defaultPositions(modelNodes.map((node) => node.data));
               layout.save(
                 movePositions(
                   layout.value,
@@ -564,6 +575,7 @@ function Board(props: BoardProps) {
             panel={panel}
             stage={stage.current}
             sku={sku}
+            boardNodes={modelNodes}
             addPosition={addPosition}
             onClose={() => clearPanel()}
             pickingReference={pickingReference}
@@ -577,9 +589,12 @@ function Board(props: BoardProps) {
             }}
             onRefresh={refreshAfter}
             onLocate={(id) => clearPanel(() => {
-              setFocused(id);
+              const sourceId = byId.get(id)?.source_creation_id;
+              const target = sourceId && !modelNodes.some((node) => node.id === id)
+                ? `creation:${sourceId}` : id;
+              setFocused(target);
               setSku('');
-              requestAnimationFrame(() => void camera('focus', id));
+              requestAnimationFrame(() => void camera('focus', target));
             })}
           />
         )}

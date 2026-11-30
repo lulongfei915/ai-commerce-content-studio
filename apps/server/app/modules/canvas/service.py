@@ -49,7 +49,7 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
             .order_by(Creation.id)
         )
     ]
-    outputs = result_rows(db, tenant, task_id)
+    outputs = result_rows(db, tenant, task_id, newest_first=True)
     active_status = {
         output.creation_id: output.status
         for output, owner, _ in outputs

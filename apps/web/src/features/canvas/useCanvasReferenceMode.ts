@@ -9,11 +9,12 @@ import { allowedUsages, type FlowNode } from './graph';
 import { attachCanvasReference, referenceCandidates } from './referenceCandidates';
 
 export function useCanvasReferenceMode({
-  flow, stage, canvas, editing, drafts, busy, token, onBusy, onSaved,
+  flow, stage, canvas, boardNodes, editing, drafts, busy, token, onBusy, onSaved,
 }: {
   flow: ReactFlowInstance<FlowNode>;
   stage: RefObject<HTMLElement>;
   canvas: Canvas;
+  boardNodes: FlowNode[];
   editing?: CanvasNode;
   drafts: Draft[];
   busy: boolean;
@@ -28,8 +29,12 @@ export function useCanvasReferenceMode({
   const draft = target && editing?.id === target ? drafts.find((item) => item.id === editing.source_id) : undefined;
   const active = Boolean(draft);
   const candidates = useMemo(
-    () => new Set(draft ? referenceCandidates(canvas, draft).map((node) => node.id) : []),
-    [canvas, draft],
+    () => {
+      const placed = new Set(boardNodes.map((node) => node.id));
+      return new Set(draft ? referenceCandidates(canvas, draft)
+        .filter((node) => placed.has(node.id)).map((node) => node.id) : []);
+    },
+    [boardNodes, canvas, draft],
   );
   const files = useMemo(() => new Set(draft?.references.map((ref) => ref.file_id)), [draft]);
 

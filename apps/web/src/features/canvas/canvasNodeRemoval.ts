@@ -24,7 +24,7 @@ export function canvasNodeRemoval({
     : undefined;
   const canRemoveAsset = Boolean(
     node && (node.kind === 'case' || node.kind === 'upload' ||
-      (node.kind === 'result' && !node.source_creation_id)) &&
+      (node.kind === 'result' && (!node.source_creation_id || node.media === 'image'))) &&
     layout.value.some((point) => point.id === node.id) &&
     !canvas.edges.some((edge) => edge.source === node.id),
   );

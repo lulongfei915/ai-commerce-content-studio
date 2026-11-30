@@ -12,6 +12,8 @@ export type FlowNode = Node<CanvasNode & {
   purpose?: string;
   preview?: string;
   linkedReference?: boolean;
+  imageResults?: { node: CanvasNode; preview: string }[];
+  openImageResult?: (node: CanvasNode) => void;
   imageJob?: ImageExecution['job'];
   updateImageJob?: ImageExecution['update'];
 }, 'studio'>;
@@ -21,9 +23,28 @@ export function projectNodes(
   positions: Map<string, XYPosition>,
   task: Task,
 ): FlowNode[] {
+  const explicitlyShown = new Set([...positions.keys(), ...canvas.edges.map((edge) => edge.source)]);
+  const imageOwners = new Set(canvas.nodes
+    .filter((node) => node.kind === 'creation' && node.media === 'image')
+    .map((node) => node.source_id));
+  const imageResults = new Map<string, NonNullable<FlowNode['data']['imageResults']>>();
+  const inlineIds = new Set<string>();
+  for (const node of canvas.nodes) {
+    if (node.kind !== 'result' || node.media !== 'image' ||
+      !node.source_creation_id || !imageOwners.has(node.source_creation_id)) continue;
+    if (!explicitlyShown.has(node.id)) inlineIds.add(node.id);
+    if (!node.previewable || !node.file_version) continue;
+    const results = imageResults.get(node.source_creation_id) ?? [];
+    results.push({
+      node,
+      preview: nodePreview(task.id, node.id, node.file_version, node.source_version ?? undefined),
+    });
+    imageResults.set(node.source_creation_id, results);
+  }
   const visible = canvas.nodes.filter((node) => !(
-    node.kind === 'result' && node.media === 'image' && node.source_creation_id &&
-    !node.file_id && (activeImageStatuses.has(node.status) || node.status === 'cancelled')
+    inlineIds.has(node.id) ||
+    (node.kind === 'result' && node.media === 'image' && node.source_creation_id &&
+      !node.file_id && (activeImageStatuses.has(node.status) || node.status === 'cancelled'))
   ));
   const defaults = defaultPositions(visible, positions);
   const purposes = new Map(canvas.creations.map((draft) => [draft.id, purposeLabel[draft.purpose]]));
@@ -38,6 +59,7 @@ export function projectNodes(
       data: {
         ...node,
         sku,
+        imageResults: node.kind === 'creation' ? imageResults.get(node.source_id) : undefined,
         purpose: node.kind === 'creation' ? purposes.get(node.source_id) : undefined,
         preview:
           node.previewable && node.file_version && node.media === 'image'

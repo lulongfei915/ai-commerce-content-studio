@@ -1,9 +1,12 @@
+from datetime import datetime
+
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.assets.models import PrivateFile
 from app.modules.creation.models import Creation, CreationOutput
+from app.modules.execution.models import Execution
 
 from ..module02.conftest import login
 from ..module03.test_production_setup import API, create_product, photo
@@ -178,6 +181,38 @@ def test_quick_and_canvas_keep_separate_drafts_and_read_same_results(
     assert client.get(f"{base}/results").json() == results
     login(client, "bob", "beta")
     assert client.get(f"{base}/results").status_code == 404
+
+
+def test_canvas_lists_newest_generation_first(client: TestClient, db: Session) -> None:
+    headers, product, _, task = setup_task(client, db)
+    draft = create_draft(client, headers, task, product)
+    for identifier, day in [("a-old", 1), ("z-new", 2)]:
+        db.add(
+            Execution(
+                id=identifier,
+                tenant_id="alpha",
+                user_id="alice",
+                creation_id=draft["id"],
+                request_key=identifier,
+                created_at=datetime(2026, 1, day),
+                snapshot={},
+            )
+        )
+        db.add(
+            CreationOutput(
+                id=identifier,
+                creation_id=draft["id"],
+                execution_id=identifier,
+                output_index=0,
+                version=1,
+                status="needs_review",
+            )
+        )
+    db.commit()
+    canvas = client.get(f"{API}/tasks/{task['id']}/canvas").json()
+    assert [node["source_id"] for node in canvas["nodes"] if node["kind"] == "result"] == [
+        "z-new", "a-old",
+    ]
 
 
 def test_legacy_drafts_keep_their_ids_and_positioned_drafts_stay_on_canvas(

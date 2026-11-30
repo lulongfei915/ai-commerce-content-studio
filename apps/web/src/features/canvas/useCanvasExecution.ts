@@ -5,7 +5,7 @@ import type { CanvasNode } from './api';
 import type { FlowNode } from './graph';
 
 export function useCanvasExecution({
-  canvasNodes, visibleNodes, taskId, token, draft, actionable,
+  canvasNodes, visibleNodes, taskId, token, draft, actionable, openImageResult,
 }: {
   canvasNodes: CanvasNode[];
   visibleNodes: FlowNode[];
@@ -13,6 +13,7 @@ export function useCanvasExecution({
   token: string;
   draft?: Draft;
   actionable: boolean;
+  openImageResult: (node: CanvasNode) => void;
 }) {
   const canvasJobs = useMemo(() => {
     const jobs = new Map<string, string>();
@@ -36,6 +37,7 @@ export function useCanvasExecution({
         ...node.data,
         imageJob: !activeId || activeId === job?.id ? job : undefined,
         updateImageJob: actionable ? execution.update : undefined,
+        openImageResult,
       },
     };
   });
