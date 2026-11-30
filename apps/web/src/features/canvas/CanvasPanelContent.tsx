@@ -9,7 +9,6 @@ import type { Draft } from '../creation/api';
 import { CreationEditor } from '../creation/CreationEditor';
 import type { ImageExecution } from '../creation/useImageExecution';
 import { TaskResultPicker } from '../creation/TaskResultPicker';
-import { photoPreviewUrl } from '../products/preview';
 import type { PanelState } from './useCanvasDraftPanel';
 import { CanvasPanel } from './CanvasPanel';
 import { attachCanvasReference, referenceCandidates } from './referenceCandidates';
@@ -35,8 +34,6 @@ export function CanvasPanelContent({
   addPosition,
   onClose,
   onRefresh,
-  onCreate,
-  onActivate,
   onEdit,
   onLocate,
   pickingReference,
@@ -50,14 +47,11 @@ export function CanvasPanelContent({
   addPosition: (id: string, position?: XYPosition) => void;
   onClose: () => void;
   onRefresh: (draft?: Draft) => Promise<void>;
-  onActivate: (draft: Draft) => void;
   onLocate: (id: string) => void;
   pickingReference: boolean;
   execution: ImageExecution;
   onPickReference: () => void;
 }) {
-  const [productId, setProductId] = useState(sku || task.products[0]?.id || '');
-  const [purpose, setPurpose] = useState<'main' | 'detail'>('main');
   const [error, setError] = useState('');
   const token = session.csrf_token;
   const node = 'id' in panel ? canvas.nodes.find((item) => item.id === panel.id) : undefined;
@@ -67,7 +61,7 @@ export function CanvasPanelContent({
     () => panel.kind === 'edit' && draft ? referenceCandidates(canvas, draft) : [],
     [canvas, draft, panel.kind],
   );
-  const product = task.products.find((item) => item.id === (draft?.product_id ?? productId));
+  const product = task.products.find((item) => item.id === draft?.product_id);
   const title = {
     photos: '添加商品素材',
     cases: '加入案例',
@@ -114,94 +108,6 @@ export function CanvasPanelContent({
         <p role="alert" className="work-error">
           {error}
         </p>
-      )}
-      {(panel.kind === 'image' || panel.kind === 'video' || panel.kind === 'photos') && (
-        <div className="work-form">
-          <label>
-            商品 SKU{' '}
-            <select
-              value={productId}
-              disabled={busy}
-              onChange={(event) => setProductId(event.target.value)}
-            >
-              {task.products.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.sku} · {item.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {panel.kind === 'photos' ? (
-            product?.photos.length ? (
-              <div className="canvas-photo-picker">
-                {product.photos.map((photo, index) => {
-                  const id = `upload:${photo.file_id}`;
-                  const added = canvas.nodes.some((item) => item.id === id);
-                  return (
-                    <button
-                      key={photo.file_id}
-                      type="button"
-                      disabled={added || busy}
-                      onClick={() => {
-                        addPosition(id, panel.position);
-                        onClose();
-                      }}
-                    >
-                      <img loading="lazy" src={photoPreviewUrl(product.id, photo.file_id)} alt="" />
-                      <span>
-                        {added ? '已添加' : `实拍 ${index + 1}`} · V{photo.version}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="work-muted">该 SKU 暂无商品实拍。</p>
-            )
-          ) : (
-            <>
-              {panel.kind === 'image' && (
-                <label>
-                  用途{' '}
-                  <select
-                    value={purpose}
-                    onChange={(event) =>
-                      setPurpose(event.target.value === 'detail' ? 'detail' : 'main')
-                    }
-                  >
-                    <option value="main">主图</option>
-                    <option value="detail">详情素材</option>
-                  </select>
-                </label>
-              )}
-              <footer className="work-actions">
-                <button
-                  type="button"
-                  className="work-primary"
-                  disabled={busy || !product}
-                  onClick={() => {
-                    if (!product) return;
-                    const draftPurpose = panel.kind === 'video' ? 'video' : purpose;
-                    const primary = !drafts.some(
-                      (item) =>
-                        item.product_id === product.id &&
-                        item.purpose === draftPurpose &&
-                        item.slot === 'primary',
-                    );
-                    void onCreate(product.id, draftPurpose, primary).then(async (created) => {
-                      if (!created) return;
-                      addPosition(`creation:${created.id}`, panel.position);
-                      await onRefresh();
-                      onActivate(created);
-                    });
-                  }}
-                >
-                  新建{panel.kind === 'video' ? '视频' : '图片'}节点
-                </button>
-              </footer>
-            </>
-          )}
-        </div>
       )}
       {panel.kind === 'cases' && (
         <CaseBrowser

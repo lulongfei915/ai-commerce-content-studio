@@ -5,7 +5,7 @@ import type { CanvasProps } from './CanvasPage';
 import type { AddKind } from './CanvasTools';
 
 export type PanelState =
-  | { kind: AddKind; position?: XYPosition }
+  | { kind: AddKind; position?: XYPosition; point?: XYPosition; origin?: HTMLElement; productId?: string; choosePurpose?: boolean }
   | { kind: 'edit' | 'preview'; id: string };
 
 type PanelMutation = { run: () => Promise<void>; discardEdits?: boolean };
@@ -23,12 +23,12 @@ export function useCanvasDraftPanel(
   const token = session.csrf_token;
 
   const changePanel = useCallback(async (
-    next?: PanelState,
+    next?: PanelState | (() => PanelState | undefined),
     after?: () => void,
     mutation?: PanelMutation,
   ) => {
     if (saving.current) return;
-    const sameDraft = draft && next?.kind === 'edit' && next.id === `creation:${draft.id}`;
+    const sameDraft = draft && typeof next !== 'function' && next?.kind === 'edit' && next.id === `creation:${draft.id}`;
     if (sameDraft && !mutation) return;
     if (draft && busy) return;
     const saveChanges = !sameDraft && !mutation?.discardEdits && draft && changes;
@@ -60,7 +60,7 @@ export function useCanvasDraftPanel(
         onBusy(false);
       }
     }
-    setPanel(next);
+    setPanel(typeof next === 'function' ? next() : next);
     after?.();
   }, [busy, changes, draft, onBusy, onEdit, onError, onSaved, token]);
 

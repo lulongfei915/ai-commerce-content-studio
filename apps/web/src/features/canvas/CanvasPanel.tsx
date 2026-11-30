@@ -1,6 +1,7 @@
 import { CloseOutlined } from '@ant-design/icons';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import type { XYPosition } from '@xyflow/react';
 
 import { ModalContainer } from '../../shared/ui/ModalContainer';
 
@@ -14,6 +15,10 @@ export function CanvasPanel({
   busy,
   editor,
   suspended = false,
+  nonmodal = false,
+  compact = false,
+  point,
+  trigger,
 }: {
   title: string;
   children: ReactNode;
@@ -24,6 +29,10 @@ export function CanvasPanel({
   busy: boolean;
   editor: boolean;
   suspended?: boolean;
+  nonmodal?: boolean;
+  compact?: boolean;
+  point?: XYPosition;
+  trigger?: HTMLElement;
 }) {
   const label = useId();
   const panel = useRef<HTMLElement>(null);
@@ -33,7 +42,18 @@ export function CanvasPanel({
     function place() {
       const bounds = stage.getBoundingClientRect();
       const node = anchor?.getBoundingClientRect();
-      const preferredWidth = Math.min(editor ? 728 : 448, bounds.width - 24);
+      const preferredWidth = Math.max(0, Math.min(editor ? 728 : compact ? 260 : 448, bounds.width - 24));
+      if (nonmodal && point) {
+        const height = panel.current?.offsetHeight ?? 120;
+        const below = point.y + 8;
+        const top = below + height <= bounds.height - 62 ? below : point.y - height - 52;
+        setPosition({
+          left: Math.max(12, Math.min(bounds.width - preferredWidth - 12, point.x - preferredWidth / 2)),
+          top: Math.max(92, Math.min(bounds.height - 120, top)),
+          width: preferredWidth,
+        });
+        return;
+      }
       const nodeLeft = (node?.left ?? bounds.left) - bounds.left;
       const nodeTop = (node?.top ?? bounds.top) - bounds.top;
       const below = (node?.bottom ?? bounds.top) - bounds.top + 12;
@@ -61,6 +81,7 @@ export function CanvasPanel({
     const observer = new ResizeObserver(place);
     observer.observe(stage);
     if (anchor) observer.observe(anchor);
+    if (nonmodal && panel.current) observer.observe(panel.current);
     const changes = new MutationObserver(place);
     if (anchor) {
       changes.observe(anchor, { attributes: true, attributeFilter: ['style'] });
@@ -71,9 +92,10 @@ export function CanvasPanel({
       observer.disconnect();
       changes.disconnect();
     };
-  }, [anchor, editor, stage]);
+  }, [anchor, compact, editor, nonmodal, point, stage]);
   useLayoutEffect(() => {
-    const origin = document.activeElement as HTMLElement | null;
+    const origin = trigger ?? document.activeElement as HTMLElement | null;
+    const element = panel.current;
     function findNode() {
       return returnFocusId
         ? stage.querySelector<HTMLElement>(
@@ -81,11 +103,15 @@ export function CanvasPanel({
           )
         : undefined;
     }
-    ((editor ? findNode() : undefined) ?? close.current)?.focus({ preventScroll: true });
+    const firstChoice = compact ? element?.querySelector<HTMLElement>('[data-canvas-choice]') : undefined;
+    ((editor ? findNode() : firstChoice) ?? close.current)?.focus({ preventScroll: true });
     return () => {
+      const shouldRestore = !nonmodal || element?.contains(document.activeElement) || document.activeElement === document.body;
+      if (!shouldRestore) return;
       function restoreFocus(remaining: number) {
         if (!stage.isConnected || stage.querySelector('.canvas-panel')) return;
-        const target = findNode() ?? origin;
+        const fallback = stage.querySelector<HTMLElement>('.canvas-tools button[aria-label="添加节点"]');
+        const target = findNode() ?? (origin?.isConnected ? origin : fallback);
         if (target?.isConnected && !target.closest('[inert]')) {
           target.focus({ preventScroll: true });
           if (document.activeElement === target) return;
@@ -94,7 +120,15 @@ export function CanvasPanel({
       }
       requestAnimationFrame(() => requestAnimationFrame(() => restoreFocus(8)));
     };
-  }, [editor, returnFocusId, stage]);
+  }, [compact, editor, nonmodal, returnFocusId, stage, trigger, title]);
+  useEffect(() => {
+    if (!nonmodal) return;
+    function dismiss(event: PointerEvent) {
+      if (!busy && event.target instanceof Node && !panel.current?.contains(event.target)) onClose();
+    }
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, [busy, nonmodal, onClose]);
   useEffect(() => {
     if (suspended) return;
     function onEscape(event: KeyboardEvent) {
@@ -117,7 +151,7 @@ export function CanvasPanel({
   } as CSSProperties;
   return (
     <div
-      className={editor ? 'canvas-scrim canvas-editor-layer' : 'canvas-scrim'}
+      className={`canvas-scrim${editor ? ' canvas-editor-layer' : ''}${nonmodal ? ' canvas-picker-layer' : ''}`}
       hidden={suspended}
       onPointerDown={(event) => {
         if (event.currentTarget === event.target && !busy) onClose();
@@ -126,13 +160,22 @@ export function CanvasPanel({
       <section
         ref={panel}
         role="dialog"
-        aria-modal={!editor}
+        aria-modal={!editor && !nonmodal}
         aria-labelledby={label}
         style={style}
-        className={`canvas-panel${editor ? ' canvas-panel-editor canvas-composer-panel' : ''} nodrag nopan nowheel`}
+        className={`canvas-panel${editor ? ' canvas-panel-editor canvas-composer-panel' : ''}${compact ? ' canvas-panel-compact' : ''} nodrag nopan nowheel`}
         onKeyDown={(event) => {
           if (event.target instanceof HTMLElement && !panel.current?.contains(event.target)) return;
-          if (editor || event.key !== 'Tab' || !panel.current) return;
+          if (compact && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+            const choices = Array.from(panel.current?.querySelectorAll<HTMLElement>('[data-canvas-choice]:not(:disabled)') ?? []);
+            const index = choices.findIndex((choice) => choice === document.activeElement);
+            const last = choices.length - 1;
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? last
+              : event.key === 'ArrowDown' ? (index + 1) % choices.length : index <= 0 ? last : index - 1;
+            event.preventDefault();
+            choices[next]?.focus();
+          }
+          if (editor || nonmodal || event.key !== 'Tab' || !panel.current) return;
           const items = Array.from(
             panel.current.querySelectorAll<HTMLElement>(
               'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',

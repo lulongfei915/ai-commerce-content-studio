@@ -1,0 +1,118 @@
+import { useState } from 'react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+import type { Canvas } from '../src/features/canvas/api';
+import { CanvasPage } from '../src/features/canvas/CanvasPage';
+import type { Draft } from '../src/features/creation/api';
+import type { Product } from '../src/features/products/api';
+import type { Task } from '../src/features/tasks/api';
+
+const cup: Product = {
+  id: 'cup', sku: '001', name: '咖啡杯', category: 'home', version: 1,
+  fact_version: 1, facts: {}, photos: [], readiness: {},
+};
+const bottle = { ...cup, id: 'bottle', sku: '002', name: '玻璃瓶' };
+const noop = () => {};
+const emptyCanvas: Canvas = {
+  nodes: [], creations: [], edges: [], layout: { version: 1, positions: [] },
+  viewport: { version: 1, x: 0, y: 0, zoom: 1 },
+};
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  vi.stubGlobal('fetch', async () => Response.json(emptyCanvas));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function fixture(products = [cup], purposes: Draft['purpose'][] = ['detail']) {
+  const onCreate = vi.fn(async () => undefined);
+  const positions = products.flatMap((product) => purposes.map((purpose) => ({
+    id: `${product.id}:${purpose}`, product_id: product.id, purpose,
+  }))) as Task['positions'];
+  function CanvasFixture() {
+    const [busy, setBusy] = useState(false);
+    return (
+      <CanvasPage
+        task={{ id: 'task', name: '新品', status: 'active', version: 1, products, positions }}
+        categories={[]}
+        session={{
+          user_id: 'person', email: 'studio@example.test',
+          tenant: { id: 'company', slug: 'studio', name: 'Studio' },
+          role: 'designer', permissions: ['view', 'create'], csrf_token: 'csrf-test',
+        }}
+        active="" drafts={[]} edits={{}} busy={busy} onBusy={setBusy}
+        canvas={emptyCanvas} reload={async () => emptyCanvas} onReady={noop}
+        onSaved={noop} onSelect={noop} onEdit={noop} onDiscard={noop}
+        onSpatialDirty={noop} onCreate={onCreate}
+      />
+    );
+  }
+  render(<CanvasFixture />);
+  return onCreate;
+}
+
+test('a single SKU is shown as a static label', async () => {
+  fixture();
+  await screen.findByText('001 · 咖啡杯');
+  expect(screen.queryByRole('button', { name: /画布 SKU/ })).not.toBeInTheDocument();
+});
+
+test('an image node inherits the only image purpose in the delivery scope', async () => {
+  const create = fixture();
+  fireEvent.click(await screen.findByRole('button', { name: '图片生成' }));
+  expect(create).toHaveBeenCalledWith(cup.id, 'detail', true);
+});
+
+test('a known SKU creates a video node in one click', async () => {
+  const create = fixture();
+  fireEvent.click(await screen.findByRole('button', { name: '视频生成' }));
+  expect(create).toHaveBeenCalledWith(cup.id, 'video', true);
+});
+
+test('all-SKU view requires an explicit product before creating a video node', async () => {
+  const create = fixture([cup, bottle]);
+  fireEvent.click(await screen.findByRole('button', { name: /画布 SKU/ }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '全部 SKU' }));
+  fireEvent.click(screen.getByRole('button', { name: '视频生成' }));
+  expect(create).not.toHaveBeenCalled();
+  const chooser = await screen.findByRole('dialog', { name: '选择商品 SKU' });
+  fireEvent.click(within(chooser).getByRole('button', { name: '002 · 玻璃瓶' }));
+  expect(create).toHaveBeenCalledWith(bottle.id, 'video', true);
+  expect(screen.getByRole('button', { name: /画布 SKU.*全部 SKU/ })).toBeInTheDocument();
+});
+
+test('two image purposes are chosen before creating the node', async () => {
+  const create = fixture([cup], ['main', 'detail']);
+  fireEvent.click(await screen.findByRole('button', { name: '图片生成' }));
+  expect(create).not.toHaveBeenCalled();
+  const chooser = await screen.findByRole('dialog', { name: '选择图片用途' });
+  fireEvent.click(within(chooser).getByRole('button', { name: '主图' }));
+  expect(create).toHaveBeenCalledWith(cup.id, 'main', true);
+});
+
+test('the add menu can explicitly create an image outside the initial delivery scope', async () => {
+  const create = fixture();
+  fireEvent.click(await screen.findByRole('button', { name: '添加节点' }));
+  fireEvent.click(screen.getByRole('button', { name: '选择图片用途' }));
+  const chooser = await screen.findByRole('dialog', { name: '选择图片用途' });
+  fireEvent.click(within(chooser).getByRole('button', { name: '主图' }));
+  expect(create).toHaveBeenCalledWith(cup.id, 'main', true);
+});
+
+test('the material picker displays product context without repeating the SKU selector', async () => {
+  fixture();
+  fireEvent.click(await screen.findByRole('button', { name: '添加商品素材' }));
+  const picker = await screen.findByRole('dialog', { name: '添加商品素材' });
+  expect(within(picker).getByText('001 · 咖啡杯')).toBeInTheDocument();
+  expect(within(picker).queryByRole('combobox')).not.toBeInTheDocument();
+  expect(picker).toHaveAttribute('aria-modal', 'false');
+});

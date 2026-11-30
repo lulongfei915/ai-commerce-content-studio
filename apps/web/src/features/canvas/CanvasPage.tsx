@@ -30,6 +30,7 @@ export type CanvasProps = {
   onSaved: (draft: Draft) => void;
   onBusy: (busy: boolean) => void;
   onSpatialDirty: (dirty: boolean) => void;
+  onProductDetails?: (productId: string) => void;
 };
 
 type CanvasPageProps = CanvasProps & {

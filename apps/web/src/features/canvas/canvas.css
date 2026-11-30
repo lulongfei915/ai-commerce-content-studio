@@ -45,11 +45,33 @@
   gap: 6px;
   font-weight: 600;
 }
-.workspace .canvas-top select {
-  --select-height: 32px;
-  --select-padding: 8px;
-  padding-block: 4px;
-  max-width: 145px;
+.canvas-sku-label,
+.workspace .canvas-sku-trigger,
+.canvas-sku-trigger {
+  min-width: 0;
+  max-width: 220px;
+  color: inherit;
+}
+.canvas-sku-label,
+.canvas-sku-trigger > span:not(.anticon) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.canvas-sku-label {
+  padding-inline: 4px;
+}
+.workspace .canvas-sku-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border-color: var(--canvas-border);
+  background: transparent;
+}
+.canvas-sku-trigger .anticon {
+  flex: none;
 }
 .canvas-count {
   color: var(--canvas-muted);
@@ -66,6 +88,7 @@
   align-items: center;
   gap: 5px;
   color: var(--canvas-muted);
+  white-space: nowrap;
 }
 .canvas-save-error,
 .canvas-save-conflict {
@@ -407,6 +430,13 @@
   background: #2a2a2a;
   border-color: #505050;
 }
+.workspace .canvas-start-hint button {
+  display: inline-flex;
+  min-height: 28px;
+  margin-left: 4px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
 .canvas-start button .anticon {
   display: grid;
   place-items: center;
@@ -429,10 +459,13 @@
   box-shadow: 0 10px 22px #090a0b66;
 }
 .canvas-add-menu-at-point {
-  top: clamp(8px, var(--menu-y), calc(100% - 232px));
+  top: clamp(8px, var(--menu-y), calc(100% - var(--add-menu-height, 232px)));
   left: clamp(8px, var(--menu-x), calc(100% - 204px));
   bottom: auto;
   max-height: calc(100% - 16px);
+}
+.canvas-add-menu-expanded {
+  --add-menu-height: 264px;
 }
 .canvas-menu-group {
   display: grid;
@@ -473,6 +506,14 @@
   z-index: 20;
   background: #15151733;
 }
+.canvas-picker-layer {
+  z-index: 11;
+  pointer-events: none;
+  background: transparent;
+}
+.canvas-picker-layer .canvas-panel {
+  pointer-events: auto;
+}
 .canvas-panel {
   position: absolute;
   top: var(--panel-top);
@@ -502,6 +543,28 @@
   padding: 10px 12px;
   overflow: auto;
   overscroll-behavior: contain;
+}
+.canvas-panel-compact .canvas-panel-content {
+  padding: 4px;
+}
+.canvas-choice-list {
+  display: grid;
+  gap: 2px;
+}
+.workspace .canvas-choice-list button {
+  min-height: 36px;
+  padding: 5px 8px;
+  border-color: transparent;
+  border-radius: 5px;
+  background: transparent;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.workspace .canvas-choice-list button:hover {
+  background: #414147;
+}
+.canvas-choice-list > p {
+  padding: 8px;
 }
 .canvas-panel-editor .canvas-panel-content {
   display: grid;
@@ -611,19 +674,80 @@
   --select-padding: 8px;
   padding-block: 4px;
 }
-.canvas-photo-picker {
+.canvas-photo-browser {
+  display: grid;
+  gap: 10px;
+}
+.canvas-photo-summary,
+.canvas-photo-empty {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
 }
-.workspace .canvas-photo-picker button {
-  display: grid;
-  gap: 5px;
+.canvas-photo-summary > span {
+  color: var(--canvas-muted);
+  font-size: 12px;
 }
-.canvas-photo-picker img {
-  width: 84px;
-  height: 64px;
+.canvas-photo-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(106px, 1fr));
+  gap: 8px;
+}
+.canvas-photo-tile {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--canvas-border);
+  border-radius: 6px;
+  background: var(--canvas-ground);
+}
+.canvas-photo-thumbnail {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  margin: 4px;
+  border-radius: 4px;
+  background: #303034;
+}
+.canvas-photo-thumbnail > img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
   object-fit: contain;
+}
+.canvas-photo-thumbnail > img[data-loaded='false'] {
+  opacity: 0;
+}
+.workspace .canvas-photo-tile > button {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: end;
+  width: 100%;
+  padding: 5px;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  background: transparent;
+  font-size: 12px;
+}
+.canvas-photo-tile {
+  padding-bottom: 24px;
+}
+.workspace .canvas-photo-tile > button:not(:disabled):is(:hover, [aria-pressed='true']) {
+  border-color: var(--canvas-accent);
+}
+.canvas-photo-thumbnail button {
+  z-index: 1;
+}
+.canvas-photo-mark {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--canvas-panel);
+  color: var(--work-text);
 }
 .canvas-preview :is(img, video) {
   width: 100%;

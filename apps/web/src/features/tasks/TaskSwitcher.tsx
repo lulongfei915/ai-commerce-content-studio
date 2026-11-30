@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dropdown } from 'antd';
-import { DownOutlined } from '@ant-design/icons';
+import { CheckOutlined, DownOutlined } from '@ant-design/icons';
 
 import type { Session } from '../auth/session';
 import { listRecentTasks, purposeLabel, type Task } from './api';
@@ -16,13 +16,15 @@ export function quickTaskName(name: string) {
     : generated[1];
 }
 
-export function TaskSwitcher({ task, session, conciseName = false, onSelect }: {
+export function TaskSwitcher({ task, session, conciseName = false, canvas = false, onSelect }: {
   task: Task;
   session: Session;
   conciseName?: boolean;
+  canvas?: boolean;
   onSelect: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [verified, setVerified] = useState<ReturnType<typeof readRecentTasks>>([]);
   useEffect(() => {
     if (!open) return;
@@ -51,7 +53,7 @@ export function TaskSwitcher({ task, session, conciseName = false, onSelect }: {
     <Dropdown
       trigger={['click']}
       placement="bottomLeft"
-      overlayClassName={conciseName ? 'studio-task-menu studio-task-menu-quick' : 'studio-task-menu'}
+      overlayClassName={`studio-task-menu${conciseName ? ' studio-task-menu-quick' : ''}${canvas ? ' studio-canvas-menu' : ''}`}
       autoFocus
       open={open}
       onOpenChange={(next) => {
@@ -59,6 +61,14 @@ export function TaskSwitcher({ task, session, conciseName = false, onSelect }: {
         setOpen(next);
       }}
       menu={{
+        onKeyDown: (event) => {
+          if (canvas && event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            setOpen(false);
+            requestAnimationFrame(() => trigger.current?.focus());
+          }
+        },
         selectedKeys: [`task:${task.id}`],
         items: [
           {
@@ -67,8 +77,11 @@ export function TaskSwitcher({ task, session, conciseName = false, onSelect }: {
             children: recent.map(({ id, name }, index) => ({
               key: `task:${id}`,
               label: (
-                <span className="studio-task-menu-name" title={name}>
-                  {names.filter((label) => label === names[index]).length > 1 ? name : names[index]}
+                <span className="studio-canvas-menu-row" aria-current={canvas && id === task.id ? 'true' : undefined}>
+                  <span className="studio-task-menu-name" title={name}>
+                    {names.filter((label) => label === names[index]).length > 1 ? name : names[index]}
+                  </span>
+                  {canvas && id === task.id && <CheckOutlined aria-hidden="true" />}
                 </span>
               ),
             })),
@@ -76,12 +89,14 @@ export function TaskSwitcher({ task, session, conciseName = false, onSelect }: {
         ],
         onClick: ({ key }) => {
           setOpen(false);
+          if (canvas) trigger.current?.focus();
           if (key !== `task:${task.id}`) onSelect(key.slice('task:'.length));
         },
       }}
     >
       <button
         type="button"
+        ref={trigger}
         className="studio-task-trigger"
         title={task.name}
         aria-label={`切换任务，当前：${task.name}`}

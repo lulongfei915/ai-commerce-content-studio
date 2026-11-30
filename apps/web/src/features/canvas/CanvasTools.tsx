@@ -11,6 +11,7 @@ import {
   PlusOutlined,
   PictureOutlined,
   SelectOutlined,
+  UnorderedListOutlined,
   UploadOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons';
@@ -44,15 +45,21 @@ export function AddChoices({
   start,
   point,
   onChoose,
+  disabled,
+  empty,
+  onChooseImagePurpose,
 }: {
   start?: boolean;
   point?: XYPosition;
-  onChoose: (kind: AddKind) => void;
+  onChoose: (kind: AddKind, trigger: HTMLElement) => void;
+  disabled?: boolean;
+  empty?: ReactNode;
+  onChooseImagePurpose?: (trigger: HTMLElement) => void;
 }) {
   function option(kind: AddKind) {
     const Symbol = Icon[kind];
     return (
-      <button type="button" key={kind} onClick={() => onChoose(kind)}>
+      <button type="button" key={kind} disabled={disabled} onClick={(event) => onChoose(kind, event.currentTarget)}>
         <Symbol aria-hidden="true" />
         {labels[kind]}
       </button>
@@ -62,8 +69,7 @@ export function AddChoices({
     return (
       <div className="canvas-start" role="group" aria-label="开始创作">
         <div className="canvas-start-hint">
-          <AimOutlined aria-hidden="true" />
-          <span>双击画布，添加节点</span>
+          {empty ?? <><AimOutlined aria-hidden="true" /><span>双击画布，添加节点</span></>}
         </div>
         <div className="canvas-start-choices">
           {(['photos', 'image', 'video'] as const).map(option)}
@@ -73,7 +79,7 @@ export function AddChoices({
   }
   return (
     <div
-      className={`canvas-add-menu${point ? ' canvas-add-menu-at-point' : ''}`}
+      className={`canvas-add-menu${point ? ' canvas-add-menu-at-point' : ''}${onChooseImagePurpose ? ' canvas-add-menu-expanded' : ''}`}
       role="group"
       aria-label="添加节点"
       style={point && ({ '--menu-x': `${point.x}px`, '--menu-y': `${point.y}px` } as CSSProperties)}
@@ -82,6 +88,11 @@ export function AddChoices({
         <span>新建节点</span>
         {option('image')}
         {option('video')}
+        {onChooseImagePurpose && (
+          <button type="button" disabled={disabled} onClick={(event) => onChooseImagePurpose(event.currentTarget)}>
+            <UnorderedListOutlined aria-hidden="true" /> 选择图片用途
+          </button>
+        )}
       </div>
       <div className="canvas-menu-group">
         <span>添加素材</span>

@@ -17,10 +17,11 @@ import '@xyflow/react/dist/style.css';
 import { actionError, removeReference } from '../creation/api';
 import type { Draft } from '../creation/api';
 import type { CanvasProps, SaveQueue } from './CanvasPage';
+import { CanvasAddPicker, type ImagePurpose } from './CanvasAddPicker';
 import { CanvasHeader } from './CanvasHeader';
 import { CanvasPanelContent } from './CanvasPanelContent';
 import { CanvasReferenceMode } from './CanvasReferenceMode';
-import { AddChoices, CanvasTools, ToolButton } from './CanvasTools';
+import { AddChoices, CanvasTools, ToolButton, type AddKind } from './CanvasTools';
 import type { Canvas, CanvasNode, Positions, Viewport } from './api';
 import { canvasNodeRemoval } from './canvasNodeRemoval';
 import {
@@ -37,12 +38,14 @@ import { MediaNode } from './MediaNode';
 import { attachCanvasReference } from './referenceCandidates';
 import { useCanvasCamera, useInitialCanvasViewport } from './useCanvasCamera';
 import { useComposerCamera } from './useComposerCamera';
-import { useCanvasDraftPanel } from './useCanvasDraftPanel';
+import { useCanvasDraftPanel, type PanelState } from './useCanvasDraftPanel';
 import { useCanvasExecution } from './useCanvasExecution';
 import { useCanvasReferenceMode } from './useCanvasReferenceMode';
 import { useVisibleCanvas } from './useVisibleCanvas';
 
 const nodeTypes = { studio: MediaNode };
+const allImagePurposes: ImagePurpose[] = ['main', 'detail'];
+type AddIntent = Extract<PanelState, { kind: AddKind }>;
 
 type BoardProps = CanvasProps & {
   canvas: Canvas;
@@ -79,6 +82,8 @@ function Board(props: BoardProps) {
   const [linking, setLinking] = useState('');
   const [error, setError] = useState('');
   const [panel, setPanel] = useCanvasDraftPanel(props, setError);
+  const addPicker = panel?.kind === 'photos' || panel?.kind === 'image' || panel?.kind === 'video' ? panel : undefined;
+  const pickerProduct = task.products.find(({ id }) => id === addPicker?.productId);
   const editable = session.permissions.includes('create');
   const token = session.csrf_token;
   const edges = useMemo(() => projectEdges(canvas), [canvas]);
@@ -113,8 +118,8 @@ function Board(props: BoardProps) {
   useEffect(() => setNodes(modelNodes), [modelNodes, setNodes]);
   useLayoutEffect(() => {
     if (background.current)
-      background.current.inert = Boolean(panel && !pickingReference && (panel.kind !== 'edit' || busy));
-  }, [panel, busy, pickingReference]);
+      background.current.inert = Boolean(panel && !pickingReference && !addPicker && (panel.kind !== 'edit' || busy));
+  }, [panel, busy, pickingReference, addPicker]);
   useEffect(() => {
     if (!menu) return;
     function dismiss(event: KeyboardEvent) {
@@ -178,8 +183,9 @@ function Board(props: BoardProps) {
     else clearPanel(select);
   }
 
-  function addPosition(id: string, requested?: XYPosition) {
-    if (positions.has(id)) return;
+  function addPositions(ids: string[], requested?: XYPosition) {
+    const pending = ids.filter((id) => !positions.has(id) && !byId.has(id));
+    if (!pending.length) return;
     const bounds = stage.current?.getBoundingClientRect();
     const center = bounds
       ? flow.screenToFlowPosition({
@@ -187,15 +193,93 @@ function Board(props: BoardProps) {
           y: bounds.top + bounds.height / 2,
         })
       : { x: 100, y: 70 };
-    const initialPosition = id.startsWith('creation:')
+    const initialPosition = pending[0].startsWith('creation:')
       ? {
           x: center.x + (nodes.length && bounds && bounds.width > 700 ? 120 : -100),
           y: center.y - 135,
         }
       : { x: center.x - 100, y: center.y - 70 };
-    const next = freePosition(requested ?? initialPosition, nodes);
-    layout.save(movePositions(layout.value, [{ id, ...next }]));
-    setFocused(id);
+    const occupied = nodes.map(({ position }) => ({ position }));
+    const additions = pending.map((id) => {
+      const position = freePosition(requested ?? initialPosition, occupied);
+      occupied.push({ position });
+      return { id, ...position };
+    });
+    layout.save(movePositions(layout.value, additions));
+    setFocused(pending[0]);
+    setRelations(false);
+  }
+
+  function addPosition(id: string, requested?: XYPosition) {
+    addPositions([id], requested);
+  }
+
+  function imagePurposes(productId: string): ImagePurpose[] {
+    const scoped = allImagePurposes.filter((purpose) =>
+      task.positions.some((item) => item.product_id === productId && item.purpose === purpose));
+    return scoped.length ? scoped : allImagePurposes;
+  }
+
+  function createNode(productId: string, purpose: Draft['purpose'], position?: XYPosition) {
+    if (busy || !editable) return;
+    const primary = !props.drafts.some((item) =>
+      item.product_id === productId && item.purpose === purpose && item.slot === 'primary');
+    let created: Draft | undefined;
+    void setPanel(() => created ? { kind: 'edit', id: `creation:${created.id}` } : panel, undefined, {
+      run: async () => {
+        created = await props.onCreate(productId, purpose, primary);
+        if (!created) return;
+        const id = `creation:${created.id}`;
+        addPosition(id, position);
+        setFocused(id);
+        setRelations(false);
+        await refreshAfter();
+      },
+    });
+  }
+
+  function chooseAdd(kind: AddKind, origin: HTMLElement, choosePurpose = false) {
+    if (busy || !editable) return;
+    const bounds = stage.current?.getBoundingClientRect();
+    const button = origin.getBoundingClientRect();
+    const point = menu?.screen ?? (bounds && {
+      x: button.left - bounds.left + button.width / 2,
+      y: button.bottom - bounds.top,
+    });
+    const position = menu?.position;
+    setMenu(undefined);
+    const productId = sku || (task.products.length === 1 ? task.products[0].id : '');
+    openAdd({ kind, point, position, origin, choosePurpose }, productId);
+  }
+
+  function openAdd(
+    intent: AddIntent,
+    productId: string,
+  ) {
+    if (productId && intent.kind === 'video') {
+      createNode(productId, 'video', intent.position);
+      return;
+    }
+    if (productId && intent.kind === 'image' && !intent.choosePurpose) {
+      const purposes = imagePurposes(productId);
+      if (purposes.length === 1) {
+        createNode(productId, purposes[0], intent.position);
+        return;
+      }
+    }
+    void setPanel({ ...intent, productId: productId || undefined });
+  }
+
+  function filterSku(next: string) {
+    if (pickingReference || busy) return;
+    clearPanel(() => {
+      setSku(next);
+      setFocused('');
+      setRelations(false);
+      setSelectedEdge('');
+      setMenu(undefined);
+      requestAnimationFrame(() => void camera('fit'));
+    });
   }
 
   async function refreshAfter(draft?: Draft) {
@@ -241,16 +325,8 @@ function Board(props: BoardProps) {
         viewport={viewport}
         reload={reload}
         onError={setError}
-        onSku={(next) => {
-          if (pickingReference) return;
-          clearPanel(() => {
-            setSku(next);
-            setFocused('');
-            setRelations(false);
-            requestAnimationFrame(() => void camera('fit'));
-          });
-        }}
-        skuLocked={pickingReference}
+        onSku={filterSku}
+        skuLocked={pickingReference || busy}
       />
       <div
         className="canvas-stage"
@@ -263,7 +339,7 @@ function Board(props: BoardProps) {
         }}
         onDoubleClick={(event) => {
           if (
-            !editable ||
+            !editable || busy ||
             moving ||
             panel ||
             !(event.target instanceof HTMLElement) ||
@@ -366,16 +442,22 @@ function Board(props: BoardProps) {
             )}
           </ReactFlow>
           {!visibleIds.size && !menu && editable && (
-            <AddChoices start onChoose={(kind) => setPanel({ kind })} />
+            <AddChoices start onChoose={chooseAdd} disabled={busy}
+              empty={sku && task.products.length > 1 && canvas.nodes.length > 0
+                ? <span>当前 SKU 暂无节点 <button type="button" onClick={() => filterSku('')}>查看全部 SKU</button></span>
+                : undefined}
+            />
           )}
           {!visibleIds.size && !editable && <p className="canvas-empty">当前没有节点</p>}
           {menu && (
             <AddChoices
               point={menu.screen}
-              onChoose={(kind) => {
-                setPanel({ kind, position: menu.position });
-                setMenu(undefined);
-              }}
+              onChoose={chooseAdd}
+              disabled={busy}
+              onChooseImagePurpose={task.products.some(({ id }) =>
+                (!sku || sku === id) && imagePurposes(id).length === 1)
+                ? (origin) => chooseAdd('image', origin, true)
+                : undefined}
             />
           )}
           {editable && edgeDraft && canRemoveEdge && (
@@ -454,7 +536,29 @@ function Board(props: BoardProps) {
             onBusy={onBusy}
           />
         )}
-        {panel && stage.current && (
+        {addPicker && stage.current && (
+          <CanvasAddPicker
+            products={task.products}
+            product={pickerProduct}
+            purposes={addPicker.choosePurpose ? allImagePurposes : pickerProduct ? imagePurposes(pickerProduct.id) : []}
+            photos={addPicker.kind === 'photos'}
+            added={new Set([...byId.keys(), ...positions.keys()])}
+            stage={stage.current}
+            point={addPicker.point}
+            origin={addPicker.origin}
+            busy={busy}
+            onClose={() => clearPanel()}
+            onChooseProduct={(productId) => openAdd(addPicker, productId)}
+            onChoosePurpose={(purpose) => {
+              if (pickerProduct) createNode(pickerProduct.id, purpose, addPicker.position);
+            }}
+            onAddPhotos={(ids) => clearPanel(() => addPositions(ids, addPicker.position))}
+            onProductDetails={pickerProduct && props.onProductDetails
+              ? () => clearPanel(() => props.onProductDetails?.(pickerProduct.id))
+              : undefined}
+          />
+        )}
+        {panel && !addPicker && stage.current && (
           <CanvasPanelContent
             key={panel.kind}
             {...props}
@@ -478,11 +582,6 @@ function Board(props: BoardProps) {
               setSku('');
               requestAnimationFrame(() => void camera('focus', id));
             })}
-            onActivate={(draft) => {
-              setFocused(`creation:${draft.id}`);
-              setSku(draft.product_id);
-              setPanel({ kind: 'edit', id: `creation:${draft.id}` });
-            }}
           />
         )}
       </div>

@@ -1,4 +1,4 @@
-import { EllipsisOutlined } from '@ant-design/icons';
+import { EditOutlined, EllipsisOutlined, PlusOutlined } from '@ant-design/icons';
 import { Dropdown } from 'antd';
 import { useRef, useState } from 'react';
 
@@ -12,9 +12,10 @@ type Props = {
   onAdd?: () => void;
   onProductDetails?: () => void;
   onChange: (task: Task) => void;
+  canvas?: boolean;
 };
 
-export function TaskActions({ task, token, onAdd, onProductDetails, onChange }: Props) {
+export function TaskActions({ task, token, onAdd, onProductDetails, onChange, canvas = false }: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [rename, setRename] = useState(false);
@@ -25,14 +26,23 @@ export function TaskActions({ task, token, onAdd, onProductDetails, onChange }: 
       <Dropdown
         trigger={['click']}
         placement="bottomLeft"
+        overlayClassName={canvas ? 'studio-canvas-menu' : undefined}
         autoFocus
         open={open}
         onOpenChange={setOpen}
         menu={{
+          onKeyDown: (event) => {
+            if (canvas && event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              setOpen(false);
+              requestAnimationFrame(() => trigger.current?.focus());
+            }
+          },
           items: [
             ...(onAdd ? [
-              { key: 'rename', label: '修改任务名称' },
-              { key: 'add', label: '添加商品到本次制作', disabled: task.products.length >= 50 },
+              { key: 'rename', label: canvas ? '重命名' : '修改任务名称', icon: canvas ? <EditOutlined aria-hidden="true" /> : undefined },
+              { key: 'add', label: canvas ? '添加商品到任务' : '添加商品到本次制作', icon: canvas ? <PlusOutlined aria-hidden="true" /> : undefined, disabled: task.products.length >= 50 },
             ] : []),
             ...(onProductDetails ? [{ key: 'product', label: '查看商品资料' }] : []),
           ],

@@ -426,7 +426,6 @@ try {
   await page.getByRole('button', { name: '添加节点', exact: true }).click();
   await shoot('03-add-menu');
   await page.getByRole('button', { name: '图片生成', exact: true }).click();
-  await panel().getByRole('button', { name: '新建图片节点' }).click();
   await expect(panel().getByLabel('提示词')).toBeVisible();
   const prompt = '红帆布鞋棚拍，保留商品实际颜色与鞋型。';
   await panel().getByLabel('提示词').fill(prompt);
@@ -467,7 +466,7 @@ try {
   assert.equal(firstDraft.prompt, prompt);
   await navigateEntry('画布');
   await page.getByRole('button', { name: '适应全部', exact: true }).click();
-  await expect(page.getByText('视口已保存', { exact: true })).toBeVisible();
+  await expect(page.getByText('已保存', { exact: true })).toBeVisible();
   await node(`creation:${firstDraft.id}`).click();
   await expect(panel().getByLabel('提示词')).toHaveText(prompt);
   await page.keyboard.press('Escape');
@@ -494,13 +493,12 @@ try {
   await expect(page.locator('.react-flow__edge')).toHaveCount(0);
   await page.getByRole('button', { name: '添加节点', exact: true }).click();
   await page.getByRole('button', { name: '视频生成', exact: true }).click();
-  await panel().getByRole('button', { name: '新建视频节点' }).click();
   await expect(panel().getByRole('button', { name: '视频参数', exact: true })).toBeVisible();
   await shoot('04-video-editor');
   await page.keyboard.press('Escape');
   await expect(panel()).toHaveCount(0);
 
-  await expect(page.getByText('布局已保存', { exact: true })).toBeVisible();
+  await expect(page.getByText('已保存', { exact: true })).toBeVisible();
   const beforeConflict = await api(canvasPath);
   await api(`${canvasPath}/layout`, 'PUT', {
     expected_version: beforeConflict.layout.version,
@@ -511,7 +509,7 @@ try {
   await page.getByRole('button', { name: '整理节点' }).click();
   await expect(page.getByText('布局版本冲突')).toBeVisible();
   await page.getByRole('button', { name: '载入服务器版本', exact: true }).click();
-  await expect(page.getByText('布局已保存', { exact: true })).toBeVisible();
+  await expect(page.getByText('已保存', { exact: true })).toBeVisible();
   const intercept = '**/canvas/layout';
   await page.route(
     intercept,
@@ -524,13 +522,13 @@ try {
     .locator('.canvas-save-error')
     .getByRole('button', { name: '重试', exact: true })
     .click();
-  await expect(page.getByText('布局已保存', { exact: true })).toBeVisible();
+  await expect(page.getByText('已保存', { exact: true })).toBeVisible();
   const beforeZoom = (await api(canvasPath)).viewport;
   await page.getByRole('button', { name: '缩小', exact: true }).click();
   await expect
     .poll(async () => (await api(canvasPath)).viewport?.zoom)
     .toBeLessThan(beforeZoom.zoom);
-  await expect(page.getByText('视口已保存', { exact: true })).toBeVisible();
+  await expect(page.getByText('已保存', { exact: true })).toBeVisible();
   const restored = await api(canvasPath);
   await page.reload();
   await expect(page.getByRole('heading', { name: scenario.name, exact: true })).toBeVisible();

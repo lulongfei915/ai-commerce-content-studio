@@ -72,6 +72,7 @@ export function TaskStudio({
   const canCreate = session.permissions.includes('create');
   const token = session.csrf_token;
   const [productPanel, setProductPanel] = useState<'details' | 'edit'>();
+  const [canvasProductId, setCanvasProductId] = useState('');
   const [results, setResults] = useState<TaskResult[]>();
   const [resultsError, setResultsError] = useState(false);
   const [resultsRetry, setResultsRetry] = useState(0);
@@ -91,6 +92,7 @@ export function TaskStudio({
   const product = task.products.find(
     (item) => item.id === (selected?.product_id ?? position?.product_id),
   );
+  const panelProduct = canvas ? task.products.find(({ id }) => id === canvasProductId) : product;
   const purpose = selected?.purpose ?? position?.purpose;
   const editorId = selected?.id ?? `new:${position?.id}`;
   const imageExecution = useImageExecution(
@@ -177,6 +179,7 @@ export function TaskStudio({
     <TaskActions
       task={task}
       token={token}
+      canvas={canvas}
       onAdd={canCreate ? onAddProducts : undefined}
       onChange={onTaskChange}
       onProductDetails={quick && product ? () => setProductPanel('details') : undefined}
@@ -205,6 +208,7 @@ export function TaskStudio({
                   task={task}
                   session={session}
                   conciseName={quick}
+                  canvas={canvas}
                   onSelect={onSelectTask}
                 />
               ) : quick ? quickTaskName(task.name) : task.name}
@@ -332,18 +336,18 @@ export function TaskStudio({
           )}
         </>
       )}
-      {product && productPanel === 'details' && (
+      {panelProduct && productPanel === 'details' && (
         <ProductDetails
-          product={product}
-          category={categories.find(({ id }) => id === product.category)}
+          product={panelProduct}
+          category={categories.find(({ id }) => id === panelProduct.category)}
           onClose={() => setProductPanel(undefined)}
           onEdit={canCreate && !busy ? () => setProductPanel('edit') : undefined}
         />
       )}
-      {product && productPanel === 'edit' && canCreate && (
+      {panelProduct && productPanel === 'edit' && canCreate && (
         <ProductEditor
           categories={categories}
-          product={product}
+          product={panelProduct}
           token={token}
           onClose={() => setProductPanel('details')}
           onSave={(saved) => {
@@ -377,6 +381,10 @@ export function TaskStudio({
           onMerge={merge}
           onBusy={setEditing}
           onSpatialDirty={setSpatialDirty}
+          onProductDetails={(productId) => {
+            setCanvasProductId(productId);
+            setProductPanel('details');
+          }}
         />
       )}
     </section>

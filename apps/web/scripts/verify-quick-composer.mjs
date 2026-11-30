@@ -632,9 +632,9 @@ try {
       await page.keyboard.press('Escape');
       await expect(batchSize).toHaveCount(0);
       await nav('画布');
-      const sku = page.getByRole('combobox', { name: '画布 SKU' });
-      await expect(sku).toHaveCSS('background-color', 'rgb(37, 39, 42)');
-      await checkSelectStyle(sku, `select-canvas-${width}.png`, 'rgb(232, 232, 232)');
+      await expect(page.locator('.canvas-sku-label')).toBeVisible();
+      await expect(page.getByRole('button', { name: /画布 SKU/ })).toHaveCount(0);
+      await page.screenshot({ path: resolve(artifacts, `select-canvas-${width}.png`) });
     }
     expect(errors).toEqual([]);
     await page.close();

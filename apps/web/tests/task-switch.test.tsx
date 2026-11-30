@@ -238,11 +238,11 @@ test('canvas can return directly to all tasks and change the creation method wit
   fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }));
   const actions = await screen.findByRole('menu');
   await waitFor(() => {
-    expect(within(actions).getByRole('menuitem', { name: '修改任务名称' })).toBeVisible();
-    expect(within(actions).getByRole('menuitem', { name: '添加商品到本次制作' })).toBeVisible();
+    expect(within(actions).getByRole('menuitem', { name: '重命名' })).toBeVisible();
+    expect(within(actions).getByRole('menuitem', { name: '添加商品到任务' })).toBeVisible();
   });
   expect(within(actions).queryByRole('menuitem', { name: '新建制作' })).not.toBeInTheDocument();
-  fireEvent.click(within(actions).getByRole('menuitem', { name: '添加商品到本次制作' }));
+  fireEvent.click(within(actions).getByRole('menuitem', { name: '添加商品到任务' }));
   fireEvent.click(within(screen.getByRole('dialog', { name: '添加商品到本次制作' }))
     .getByRole('button', { name: '取消' }));
   fireEvent.click(screen.getByRole('button', { name: '切换制作方式，当前：画布' }));

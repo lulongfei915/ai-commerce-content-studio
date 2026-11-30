@@ -83,7 +83,7 @@ export function movePositions(current: Positions, updates: Positions): Positions
   return [...next.values()];
 }
 
-export function freePosition(start: XYPosition, nodes: FlowNode[]): XYPosition {
+export function freePosition(start: XYPosition, nodes: Pick<FlowNode, 'position'>[]): XYPosition {
   const next = { ...start };
   while (
     nodes.some(
