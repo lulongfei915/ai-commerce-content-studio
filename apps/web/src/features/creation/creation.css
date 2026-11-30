@@ -42,14 +42,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.creative-case img,
-.creative-case video {
-  width: 100%;
-  height: 140px;
-  object-fit: contain;
-  border-radius: 6px;
-  background: var(--work-field);
-}
 .creative-references {
   list-style: none;
   padding: 0;

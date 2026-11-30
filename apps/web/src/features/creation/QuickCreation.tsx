@@ -269,14 +269,13 @@ export function QuickCreation({
     <section className="studio-quick" aria-label="快捷创作">
       <div className="studio-composer">
         <div className="studio-material-row">
-          <QuickMaterialMenu
-            disabled={disabled}
-            onPhotos={() => {
-              setFeedback(undefined);
-              setPanel('photos');
-            }}
-            onUpload={openLocalUpload}
-          />
+          <QuickMaterialMenu disabled={disabled} onPhotos={() => {
+            setFeedback(undefined);
+            setPanel('photos');
+          }} onCases={() => {
+            setFeedback(undefined);
+            setPanel('inspiration');
+          }} onUpload={openLocalUpload} />
           <input
             ref={localFile}
             type="file"
@@ -402,12 +401,6 @@ export function QuickCreation({
             / &nbsp;{label}
           </button>
         ))}
-        <button disabled={disabled} onClick={() => {
-          setFeedback(undefined);
-          setPanel('inspiration');
-        }}>
-          更多灵感 ›
-        </button>
       </div>
       {panel === 'photos' && (
         <QuickPhotoPicker
@@ -422,7 +415,7 @@ export function QuickCreation({
         />
       )}
       {panel === 'inspiration' && (
-        <Modal title="更多灵感" busy={disabled} onClose={closePromptTool}>
+        <Modal title="案例灵感" busy={disabled} onClose={closePromptTool}>
           {editorFeedback?.error && <p role="alert" className="work-error">{editorFeedback.message}</p>}
           <CaseBrowser categories={categories} category={product.category} purpose={purpose}
             imageOnly={!isVideo} allowVideo={isVideo} disabled={disabled}

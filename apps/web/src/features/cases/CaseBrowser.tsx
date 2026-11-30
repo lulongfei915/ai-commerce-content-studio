@@ -3,8 +3,9 @@ import { useCallback, useState } from 'react';
 import { SearchBar } from '../../shared/ui/SearchBar';
 import { useSearchPage } from '../../shared/ui/useSearchPage';
 import type { Category } from '../products/api';
-import { casePreview, listCases } from './api';
+import { caseLicensePending, casePreview, listCases } from './api';
 import type { CreativeCase, UsagePurpose } from './api';
+import './case-dialog.css';
 
 type Props = {
   categories: Category[];
@@ -116,7 +117,7 @@ export function CaseBrowser({
               文件 V{item.file_version}
             </p>
             <p>来源 · {item.source}</p>
-            <p className="work-muted">{item.usage_scope || '仅浏览 · 使用范围未确认'}</p>
+            <p className="work-muted">{item.usage_scope || caseLicensePending}</p>
             <div className="work-actions">
               {onEdit && (
                 <button type="button" onClick={() => onEdit(item)}>
@@ -136,7 +137,7 @@ export function CaseBrowser({
                   }
                   onClick={() => onPick(item)}
                 >
-                  {selected?.includes(item.id) ? '移除案例' : '添加为参考'}
+                  {selected?.includes(item.id) ? '移除案例' : item.usage_scope ? '添加为参考' : '暂不可引用'}
                 </button>
               )}
             </div>
