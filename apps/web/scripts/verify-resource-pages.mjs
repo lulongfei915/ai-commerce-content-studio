@@ -156,7 +156,7 @@ try {
     await page.getByRole('button', { name: '关闭', exact: true }).click();
     await expect(page.getByRole('button', { name: /导出.*交付包/ })).toBeVisible();
     await page.getByLabel('交付任务').getByRole('button').last().click();
-    const picker = page.getByRole('dialog', { name: '切换交付任务' });
+    const picker = page.getByRole('region', { name: '切换交付任务' });
     const taskOption = picker.getByRole('button', { name: /^查看交付：/ }).first();
     const taskName = (await taskOption.getAttribute('aria-label')).replace('查看交付：', '');
     await taskOption.click();

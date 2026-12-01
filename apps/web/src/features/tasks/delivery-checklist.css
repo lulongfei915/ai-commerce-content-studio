@@ -17,7 +17,7 @@
   color: var(--work-muted);
 }
 
-.workspace .delivery-context button {
+.workspace .delivery-context > button {
   min-height: 34px;
   padding: 4px 0;
   border: 0;
@@ -25,6 +25,21 @@
   text-align: start;
   overflow-wrap: anywhere;
 }
+
+.workspace .delivery-context > .delivery-task-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.delivery-task-trigger > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.delivery-task-trigger .anticon { flex: none; }
 
 .delivery-page .resource-heading > div {
   min-width: 0;

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   ArrowLeftOutlined,
   ControlOutlined,
-  DownOutlined,
   DownloadOutlined,
   QuestionCircleOutlined,
   SearchOutlined,
@@ -63,7 +62,6 @@ export function CompanyResults({
   const [status, setStatus] = useState(review ? 'pending_review' : 'approved');
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(libraryDefaults);
-  const [taskPicker, setTaskPicker] = useState(false);
   const [requirements, setRequirements] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [items, setItems] = useState<TaskResult[]>([]);
@@ -182,9 +180,10 @@ export function CompanyResults({
               )}
               {onTasks && <span aria-hidden="true">/</span>}
               {onSelectTask ? (
-                <button onClick={() => setTaskPicker(true)}>
-                  <span>{current?.name ?? '选择任务'}</span> <DownOutlined aria-hidden="true" />
-                </button>
+                <DeliveryTaskPicker current={current} onSelect={(id) => {
+                  setMessage('');
+                  onSelectTask(id);
+                }} />
               ) : (
                 current && <span>{current.name}{archived ? ' · 已归档' : ''}</span>
               )}
@@ -403,14 +402,6 @@ export function CompanyResults({
           detailError={detailError} onRetrySource={() => setDetailRevision((value) => value + 1)}
           onClose={() => setSelected(undefined)}
           onRefresh={() => setRevision((n) => n + 1)} />
-      )}
-      {taskPicker && onSelectTask && (
-        <DeliveryTaskPicker currentId={current?.id} onClose={() => setTaskPicker(false)}
-          onSelect={(id) => {
-            setTaskPicker(false);
-            setMessage('');
-            onSelectTask(id);
-          }} />
       )}
       {libraryHelp && (
         <Modal title="公司素材使用说明" onClose={() => setLibraryHelp(false)}>

@@ -1,21 +1,68 @@
-import { CheckOutlined, RightOutlined } from '@ant-design/icons';
-import { Modal } from '../../shared/ui/Modal';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { CheckOutlined, DownOutlined, RightOutlined } from '@ant-design/icons';
+import { Popover } from 'antd';
 import { useSearchPage } from '../../shared/ui/useSearchPage';
 import { listTasks } from './api';
 import { TaskSearch } from './TaskList';
 import './delivery-dialogs.css';
 
-export function DeliveryTaskPicker({ currentId, onClose, onSelect }: {
+export function DeliveryTaskPicker({ current, onSelect }: {
+  current?: { id: string; name: string };
+  onSelect: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  return (
+    <Popover trigger="click" placement="bottomLeft" arrow={false} open={open}
+      onOpenChange={setOpen} destroyOnHidden
+      autoAdjustOverflow={{ shiftX: true, shiftY: true }}
+      getPopupContainer={(element) => element.closest<HTMLElement>('.workspace') ?? document.body}
+      styles={{ body: { padding: 0 } }}
+      content={<>{open && <DeliveryTaskOptions id={id} currentId={current?.id} onClose={close}
+        onSelect={(taskId) => {
+          close();
+          onSelect(taskId);
+        }} />}</>}>
+      <button type="button" className="delivery-task-trigger" ref={trigger}
+        aria-expanded={open} aria-controls={open ? id : undefined}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && open) close();
+        }}>
+        <span>{current?.name ?? '选择任务'}</span> <DownOutlined aria-hidden="true" />
+      </button>
+    </Popover>
+  );
+}
+
+function DeliveryTaskOptions({ id, currentId, onClose, onSelect }: {
+  id: string;
   currentId?: string;
   onClose: () => void;
   onSelect: (id: string) => void;
 }) {
   const page = useSearchPage(listTasks);
+  const panel = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    panel.current?.querySelector<HTMLElement>('[data-initial-focus]')?.focus({ preventScroll: true });
+  }, []);
 
   return (
-    <Modal title="切换交付任务" className="delivery-dialog delivery-task-dialog" onClose={onClose}>
+    <section id={id} ref={panel} className="delivery-task-picker" aria-label="切换交付任务"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }}>
       <div className="delivery-task-search"><TaskSearch onSearch={page.search} inPicker /></div>
-      <div className="delivery-dialog-scroll delivery-task-results" aria-busy={page.loading}>
+      <div className="delivery-task-results" aria-busy={page.loading}>
         {page.loading ? <p role="status">正在加载任务…</p> : page.error ? (
           <div className="delivery-task-feedback">
             <p role="alert" className="work-error">任务未加载</p>
@@ -59,13 +106,13 @@ export function DeliveryTaskPicker({ currentId, onClose, onSelect }: {
         ) : <p role="status">{page.query ? '没有匹配的交付任务' : '暂无交付任务'}</p>}
       </div>
       {(page.hasPrevious || page.next) && (
-        <footer className="delivery-dialog-footer">
+        <footer className="delivery-task-pagination">
           <div className="delivery-footer-actions">
             {page.hasPrevious && <button type="button" disabled={page.loading} onClick={page.first}>回到首页</button>}
             {page.next && <button type="button" disabled={page.loading} onClick={page.more}>下一页</button>}
           </div>
         </footer>
       )}
-    </Modal>
+    </section>
   );
 }

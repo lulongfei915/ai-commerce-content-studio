@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Session } from '../src/features/auth/session';
 import type { TaskResult } from '../src/features/creation/results';
@@ -37,7 +37,8 @@ test('delivery compares V1 images and only changes the receipt after confirmatio
     if (url.includes('/assets?')) return Response.json(conflicted ? [first, third] : [first, second, third]);
     if (url.endsWith('/pos/adoption')) {
       if (init.method === 'PUT') {
-        const { version_id } = JSON.parse(String(init.body));
+        const { version_id, expected_version_id } = JSON.parse(String(init.body));
+        expect(expected_version_id).toBe(adopted);
         if (version_id === second.version_id) {
           conflicted = true;
           return Response.json({ detail: 'version_already_adopted' }, { status: 409 });
@@ -48,7 +49,9 @@ test('delivery compares V1 images and only changes the receipt after confirmatio
     }
     return new Response(null, { status: 404 });
   });
-  render(<CompanyResults current={task} session={session} review={false} onReturn={() => {}} />);
+  await act(async () => {
+    render(<CompanyResults current={task} session={session} review={false} onReturn={() => {}} />);
+  });
   const open = await screen.findByRole('button', { name: '更换版本' });
   const picker = () => within(screen.getByRole('dialog', { name: '选择交付版本' }));
   fireEvent.click(open);
@@ -90,16 +93,25 @@ test('delivery task switch marks the current task and switches to a search resul
   });
   render(<CompanyResults current={task} session={session} review={false}
     onReturn={() => {}} onSelectTask={select} />);
-  fireEvent.click(screen.getByRole('button', { name: task.name }));
-  const picker = within(screen.getByRole('dialog', { name: '切换交付任务' }));
+  const trigger = screen.getByRole('button', { name: task.name });
+  fireEvent.click(trigger);
+  const panel = await screen.findByRole('region', { name: '切换交付任务' });
+  expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  expect(trigger).toHaveAttribute('aria-controls', panel.id);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  fireEvent.keyDown(within(panel).getByRole('searchbox'), { key: 'Escape' });
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  expect(trigger).toHaveFocus();
+  fireEvent.click(trigger);
+  const picker = within(await screen.findByRole('region', { name: '切换交付任务' }));
   const search = picker.getByRole('searchbox');
   expect(search).toHaveFocus();
-  expect(await picker.findByText('当前任务')).toBeVisible();
+  await waitFor(() => expect(picker.getByText('当前任务')).toBeVisible());
   expect(picker.queryByRole('button', { name: `查看交付：${task.name}` })).toBeNull();
   fireEvent.change(search, { target: { value: '新品' } });
   fireEvent.submit(search.closest('form')!);
   await waitFor(() => expect(picker.queryByText(task.name)).not.toBeInTheDocument());
   fireEvent.click(await picker.findByRole('button', { name: '查看交付：新品交付任务' }));
   expect(select).toHaveBeenCalledWith('other');
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
 });
