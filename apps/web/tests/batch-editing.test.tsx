@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, expect, test, vi } from 'vitest';
 import { BatchCreation } from '../src/features/creation/BatchCreation';
 import { defaults, type Draft } from '../src/features/creation/api';
+import type { BatchExecution } from '../src/features/creation/useBatchProgress';
 import type { Session } from '../src/features/auth/session';
 import type { Task } from '../src/features/tasks/api';
 
@@ -28,7 +29,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup(issues: { field: string; code: string }[] = [], item = draft) {
+function setup(issues: { field: string; code: string }[] = [], item = draft, rows: BatchExecution[] = []) {
   const restore = vi.fn(() => Response.json({
     ...item, version: 2, parameters: defaults, batch_overrides: ['prompt'],
   }));
@@ -41,6 +42,7 @@ function setup(issues: { field: string; code: string }[] = [], item = draft) {
     if (url.includes('/creations?entry=batch')) return Response.json([item]);
     if (url.includes('/creations?entry=')) return Response.json([]);
     if (url.endsWith('/batches/image')) return Response.json({ ...defaults, prompt: '公共提示词', version: 1 });
+    if (url.endsWith('/batches/image/executions')) return Response.json(rows);
     if (url.endsWith('/readiness')) return readiness();
     if (url.endsWith('/restore')) {
       expect(JSON.parse(String(init?.body))).toEqual({ expected_version: item.version, field: 'parameters' });
@@ -52,6 +54,27 @@ function setup(issues: { field: string; code: string }[] = [], item = draft) {
     resultsError={false} refreshResults={() => {}} />);
   return { readiness, restore };
 }
+
+test('shows a short reference label in both the batch row and its result heading', async () => {
+  const item = { ...draft, prompt: '主图，[[ref:10122f22-2eaa-4b00-82b3-3a051381598c]]，使用自然光' };
+  setup([], item, [{
+    item_id: item.id,
+    execution: {
+      id: 'job', media: 'image',
+      outputs: [{
+        id: 'output', status: 'queued', fee_state: 'reserved',
+        error: null, provider_id: null, reserved_cents: 0, actual_cents: null,
+      }],
+    },
+  }]);
+
+  const list = within(await screen.findByRole('list', { name: '生成项清单' }));
+  const result = await list.findByRole('button', { name: '结果' });
+  fireEvent.click(result);
+  const title = '主图，参考素材，使用自然光';
+  expect(list.getByTitle(title)).toHaveTextContent(title);
+  expect(screen.getByRole('heading', { name: `01 · ${title}` })).toBeVisible();
+});
 
 test('keeps successful checks silent and moves configuration import to the row menu', async () => {
   const { readiness } = setup();

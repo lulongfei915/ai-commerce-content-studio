@@ -138,8 +138,11 @@
 .batch-submit-region { border-top: 1px solid var(--batch-line); padding-top: 6px; z-index: 2; }
 .batch-submit strong { font-size: 12px; overflow-wrap: anywhere; }
 .workspace .batch-submit button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; white-space: nowrap; }
-.batch-panel {
+.batch-panel, .studio-dialog.batch-drawer[open] {
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
+}
+.batch-panel {
   border: 1px solid var(--batch-line);
   border-radius: 8px;
   background: #fff;
@@ -295,7 +298,7 @@
   border-radius: 0;
   --batch-muted: #56645a;
 }
-.studio-dialog.batch-drawer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.studio-dialog.batch-drawer[open] { display: grid; }
 .studio-dialog.batch-drawer > header button { min-height: 30px; padding: 2px 7px; }
 @media (min-width: 1100px) {
   .batch-creation { height: max(465px, calc(100dvh - 90px)); }

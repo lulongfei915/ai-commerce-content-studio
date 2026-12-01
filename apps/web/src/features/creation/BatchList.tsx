@@ -128,8 +128,10 @@ function BatchItemStatus({ row, invalid }: { row?: BatchExecution; invalid: bool
   const running = outputs.some((output) => activeImageStatuses.has(output.status));
   const failed = row && outputs.some((output) => canRetryExecution(row.execution.media, output)
     || output.status === 'generation_failed');
+  const generating = outputs.some(({ status }) => status === 'generating' || status === 'running');
+  const saving = outputs.some(({ status }) => status === 'saving');
   const status = invalid ? '待完善' : !row ? '未提交' : running
-    ? outputs.every((output) => output.status === 'queued') ? '排队中' : '进行中'
+    ? generating ? '生成中' : saving ? '保存中' : '排队中'
     : failed ? '有失败' : finished === outputs.length ? '已完成' : '已结束';
   return (
     <div className="batch-item-state">
