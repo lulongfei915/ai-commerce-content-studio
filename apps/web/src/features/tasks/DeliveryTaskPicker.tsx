@@ -22,7 +22,7 @@ export function DeliveryTaskPicker({ current, onSelect }: {
   return (
     <Popover trigger="click" placement="bottomLeft" arrow={false} open={open}
       onOpenChange={setOpen} destroyOnHidden
-      autoAdjustOverflow={{ shiftX: true, shiftY: true }}
+      align={{ overflow: { shiftX: true, shiftY: true } }}
       getPopupContainer={(element) => element.closest<HTMLElement>('.workspace') ?? document.body}
       styles={{ body: { padding: 0 } }}
       content={<>{open && <DeliveryTaskOptions id={id} currentId={current?.id} onClose={close}
