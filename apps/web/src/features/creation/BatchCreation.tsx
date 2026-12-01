@@ -192,7 +192,8 @@ export function BatchCreation({
     setError('');
     try {
       await preserveEdits();
-      const next = await createDraft(task.id, target.product_id, target.purpose, token, false, 'batch', position?.id);
+      const next = await createDraft(task.id, target.product_id, target.purpose, token, false, 'batch',
+        media === 'image' ? target.id : position?.id);
       save(next);
       openItem(next, 'edit', trigger);
       revealItem(next.id);

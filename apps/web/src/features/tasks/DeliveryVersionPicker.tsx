@@ -38,11 +38,18 @@ export function DeliveryVersionPicker({
     setError('');
     try {
       const adoption = await apiWrite<Adoption>(
-        `/delivery-positions/${position.id}/adoption`, token, { version_id: choice }, 'PUT',
+        `/delivery-positions/${position.id}/adoption`, token,
+        { version_id: choice, expected_version_id: selectedId ?? null }, 'PUT',
       );
       onSaved(adoption, selectedId ? '交付版本已更换' : '已采用为交付版本');
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) {
+        if (cause.code === 'delivery_version_changed') {
+          setChoice('');
+          setError(actionError(cause));
+          onRefresh();
+          return;
+        }
         setInvalid((previous) => [...previous, choice]);
         setChoice('');
         setError(cause.code === 'version_already_adopted'

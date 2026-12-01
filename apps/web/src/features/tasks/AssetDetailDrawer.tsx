@@ -11,7 +11,7 @@ import { VersionActions } from './VersionActions';
 import './review-dialog.css';
 import './asset-detail-drawer.css';
 
-export function AssetDetailDrawer({ item, task, session, refresh, onClose, showVersionTools, showOriginalName }: {
+export function AssetDetailDrawer({ item, task, session, refresh, onClose, showVersionTools, showOriginalName, positionId }: {
   item: TaskResult;
   task: Task;
   session: Session;
@@ -19,6 +19,7 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
   onClose: () => void;
   showVersionTools?: boolean;
   showOriginalName?: boolean;
+  positionId?: string;
 }) {
   const [asset, setAsset] = useState(item);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
@@ -67,7 +68,7 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
         ) : <p className="work-muted">暂无商品实拍</p>}
         <VersionActions id={asset.version_id} task={task} session={session}
           refresh={refresh} reviewFooter={footer} onAssetChange={setAsset} focusRejectionReason
-          showVersionTools={showVersionTools} />
+          showVersionTools={showVersionTools} positionId={positionId} />
       </div>
       {canReview && <footer className="review-dialog-footer" ref={setFooter} />}
     </Modal>

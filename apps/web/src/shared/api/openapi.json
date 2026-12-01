@@ -5271,6 +5271,19 @@
             "maxLength": 36,
             "minLength": 1,
             "title": "Version Id"
+          },
+          "expected_version_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version Id"
           }
         },
         "additionalProperties": false,

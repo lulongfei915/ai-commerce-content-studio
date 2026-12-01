@@ -90,7 +90,11 @@ def test_three_entries_share_assets_review_and_delivery_without_extra_calls(
     adoption = f"{API}/delivery-positions/{pos['id']}/adoption"
     receipts = []
     for identifier in entries.values():
-        adopted = client.put(adoption, headers=headers, json={"version_id": identifier})
+        current = client.get(adoption).json()
+        adopted = client.put(adoption, headers=headers, json={
+            "version_id": identifier,
+            "expected_version_id": current["version_id"] if current else None,
+        })
         assert adopted.status_code == 200, adopted.text
         receipt = adopted.json()
         receipts.append(receipt)

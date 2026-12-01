@@ -138,6 +138,8 @@ const messages: Record<string, string> = {
   position_unavailable: '该交付位置已变化，请刷新后重新选择。',
   position_already_reserved: '此位置已采用版本或存在制作预留。',
   delivery_spec_mismatch: '生成规格与交付位置不一致。',
+  delivery_version_changed: '当前交付版本已变化，请重新选择并确认。',
+  delivery_replacement_confirmation_required: '此位置已有交付版本，请确认更换后重试。',
   batch_item_submitted: '此项已提交，可在清单中查看进度。',
   paid_calls_paused: '当前环境已暂停付费模型调用，请联系管理员恢复生成。',
   budget_not_configured: 'Studio 尚未配置调用额度，请联系管理员。',

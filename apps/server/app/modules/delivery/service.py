@@ -90,7 +90,7 @@ def fill_open_position(db: Session, position: DeliveryPosition) -> None:
     """Select a unique candidate while the caller holds the position lock."""
     if lock_adoption(db, position.id) is not None:
         return
-    candidates = db.execute(
+    query = (
         select(CreationOutput, PrivateFile)
         .join(Creation, Creation.id == CreationOutput.creation_id)
         .join(PrivateFile, PrivateFile.id == CreationOutput.file_id)
@@ -106,6 +106,9 @@ def fill_open_position(db: Session, position: DeliveryPosition) -> None:
         )
         .with_for_update(of=CreationOutput)
     )
+    if position.purpose != "video":
+        query = query.where(Creation.entry != "batch")
+    candidates = db.execute(query)
     selected: CreationOutput | None = None
     for output, file in candidates:
         if not file_ready(file, output.file_version) or not matches_spec(position, file):

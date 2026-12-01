@@ -56,6 +56,8 @@ def approval_positions(db: Session, job: Execution) -> Sequence[DeliveryPosition
         if error.status_code in (404, 409, 422):
             return None
         raise
+    if draft.entry == "batch" and draft.purpose != "video":
+        return []
     return lock_matching_positions(db, draft)
 
 

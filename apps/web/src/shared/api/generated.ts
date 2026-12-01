@@ -1477,6 +1477,8 @@ export interface components {
         AdoptInput: {
             /** Version Id */
             version_id: string;
+            /** Expected Version Id */
+            expected_version_id?: string | null;
         };
         /** ApplyTemplate */
         ApplyTemplate: {

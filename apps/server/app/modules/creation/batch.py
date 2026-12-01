@@ -196,6 +196,7 @@ def copy_item(
         tenant_id=source.tenant_id, task_id=task_id, product_id=source.product_id,
         purpose=source.purpose, slot=new_id(), entry="batch",
         prompt="", parameters=source.parameters, video_parameters=source.video_parameters,
+        batch_position_id=source.batch_position_id if media == "image" else None,
         batch_overrides=[], version=1,
     )
     db.add(target)

@@ -272,6 +272,7 @@ def submit(
     check_version(draft.version, data.expected_version)
     is_video = draft.purpose == "video"
     old_position = None
+    is_batch_candidate = draft.entry == "batch" and not is_video
     if draft.entry == "batch" and not (batch or parent):
         raise HTTPException(422, "image_entry_required")
     video_params = VideoParameters.model_validate(draft.video_parameters or {})
@@ -371,7 +372,7 @@ def submit(
                 (params.ratio, params.resolution) != (position.ratio, position.resolution)
             ):
                 raise HTTPException(422, "delivery_spec_mismatch")
-            if data.position_id and (
+            if data.position_id and not is_batch_candidate and (
                 has_reservation(db, position.id) or position.status == "adopted"
             ):
                 raise HTTPException(409, "position_already_reserved")
@@ -392,7 +393,8 @@ def submit(
         request_key=data.idempotency_key,
         snapshot=snapshot,
         parent_output=parent.id if parent else None,
-        position_id=position.id if position else None,
+        # Batch image targets determine compatibility, but never reserve a delivery position.
+        position_id=position.id if position and not is_batch_candidate else None,
     )
     db.add(job)
     db.flush()
@@ -428,7 +430,7 @@ def submit(
                 reserved_cents=ceiling,
             )
         )
-    if position and position.status == "unfilled":
+    if position and not is_batch_candidate and position.status == "unfilled":
         position.status = "reserved"
     actor = db.get_one(User, user)
     medium = "视频" if is_video else "图片"

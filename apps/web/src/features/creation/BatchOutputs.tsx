@@ -110,6 +110,7 @@ export function BatchOutputs({
         path={`/tasks/${task.id}/batches/${job.media}/executions/${job.id}/record`}
         onClose={() => setShowRecord(false)} />}
       {selected && <AssetDetailDrawer item={selected} task={task} session={session}
+        positionId={draft.batch_position_id ?? undefined} showVersionTools={job.media === 'image'}
         refresh={refreshResults} onClose={() => setSelected(undefined)} />}
     </>
   );

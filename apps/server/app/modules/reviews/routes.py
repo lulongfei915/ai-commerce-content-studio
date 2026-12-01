@@ -144,7 +144,8 @@ def decide(
     if data.decision == "approved":
         _, draft = version_for(db, identity.tenant.id, identifier)
         get_task(db, identity.tenant.id, draft.task_id, lock=True)
-        positions = list(lock_matching_positions(db, draft))
+        if draft.entry != "batch" or draft.purpose == "video":
+            positions = list(lock_matching_positions(db, draft))
     output, _ = version_for(db, identity.tenant.id, identifier, True)
     check_version(output.version, data.version)
     step = db.get(ImageStep, identifier)

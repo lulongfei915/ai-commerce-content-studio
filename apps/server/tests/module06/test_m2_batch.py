@@ -4,13 +4,79 @@ from PIL import Image
 from sqlalchemy import func, select
 
 from app.adapters.ark_image import ArkImageClient, ImageGenerationResponse
+from app.modules.assets.models import PrivateFile
+from app.modules.creation.models import CreationOutput
+from app.modules.delivery.service import has_reservation
 from app.modules.execution import runner
 from app.modules.execution.models import Execution
 from app.shared.config import get_settings
 
 from ..module02.test_files import MemoryStorage
-from ..module03.test_production_setup import API, create_product
+from ..module03.test_production_setup import API, create_product, photo
 from ..module05.test_canvas import create_draft, setup_task
+
+
+def test_batch_variants_are_candidates_for_the_same_position(client, db, monkeypatch):
+    headers, red, _, task = setup_task(client, db)
+    position = next(p for p in task["positions"] if p["product_id"] == red["id"]
+                    and p["purpose"] == "main")
+    batch = f"{API}/tasks/{task['id']}/batches/image"
+    adoption = f"{API}/delivery-positions/{position['id']}/adoption"
+    settings = get_settings()
+    monkeypatch.setattr(settings, "image_budget_cents", 10)
+    monkeypatch.setattr(settings, "image_ceiling_cents", 1)
+    variants = [
+        create_draft(client, headers, task, red, entry="batch", primary=False, prompt=prompt,
+                     position_id=position["id"])
+        for prompt in ("白底", "黑底", "红底")
+    ]
+
+    def submit(items, key):
+        response = client.post(f"{batch}/executions", headers=headers, json={
+            "idempotency_key": key,
+            "items": [{"id": item["id"], "expected_version": item["version"]} for item in items],
+        })
+        assert response.status_code == 202, response.text
+        return [row["execution"]["outputs"][0]["id"] for row in response.json()]
+
+    def approve(output_id):
+        file_id = f"file-{output_id}"
+        photo(db, file_id, "alpha", "alice")
+        file = db.get_one(PrivateFile, file_id)
+        output = db.get_one(CreationOutput, output_id)
+        output.status, output.file_id, output.file_version = "pending_review", file.id, file.version
+        db.commit()
+        response = client.post(f"{API}/assets/{output_id}/review", headers=headers,
+                               json={"version": 1, "decision": "approved"})
+        assert response.status_code == 200, response.text
+
+    outputs = submit(variants, "three-backgrounds")
+    assert not has_reservation(db, position["id"])
+    for output_id in outputs:
+        approve(output_id)
+        assert client.get(adoption).json() is None
+    first = client.put(adoption, headers=headers, json={"version_id": outputs[0]})
+    assert first.status_code == 200, first.text
+
+    copied = client.post(f"{batch}/items/{variants[0]['id']}/copy", headers=headers, json={
+        "expected_version": variants[0]["version"],
+    })
+    assert copied.status_code == 201, copied.text
+    assert copied.json()["batch_position_id"] == position["id"]
+    [new_output] = submit([copied.json()], "after-adoption")
+    approve(new_output)
+    assert client.get(adoption).json() == first.json()
+    for confirmation in ({}, {"expected_version_id": outputs[1]}):
+        rejected = client.put(
+            adoption, headers=headers, json={"version_id": new_output, **confirmation},
+        )
+        assert rejected.status_code == 409, rejected.text
+        assert client.get(adoption).json() == first.json()
+    replaced = client.put(adoption, headers=headers, json={
+        "version_id": new_output, "expected_version_id": outputs[0],
+    })
+    assert replaced.status_code == 200, replaced.text
+    assert replaced.json()["version_id"] == new_output
 
 
 def test_five_batch_images_use_the_same_text_only_generation_as_quick(client, db, monkeypatch):

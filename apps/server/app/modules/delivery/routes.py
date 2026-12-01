@@ -29,6 +29,7 @@ router = APIRouter(tags=["公司资产与交付"])
 
 class AdoptInput(WriteSchema):
     version_id: ResourceId
+    expected_version_id: ResourceId | None = None
 
 
 @router.get("/assets")
@@ -138,6 +139,13 @@ def adopt(
     if other and other.position_id != identifier:
         raise HTTPException(409, "version_already_adopted")
     item = lock_adoption(db, identifier)
+    current = item.output_id if item else None
+    if "expected_version_id" in data.model_fields_set and data.expected_version_id != current:
+        raise HTTPException(409, "delivery_version_changed")
+    if item and current != data.version_id and data.expected_version_id is None:
+        _, draft = version_for(db, pos.tenant_id, data.version_id)
+        if draft.entry == "batch" and draft.purpose != "video":
+            raise HTTPException(409, "delivery_replacement_confirmation_required")
     if not item:
         item = Adoption(position_id=identifier, output_id=data.version_id, token=new_id())
         db.add(item)

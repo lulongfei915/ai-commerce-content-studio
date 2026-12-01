@@ -117,7 +117,11 @@ export function VersionActions({
     );
   const remove = () => void run(async () => { await apiDelete(adoption, token); setReceipt(''); });
   const adopt = () => void run(async () => {
-    const value = await apiWrite<{ download: string }>(adoption, token, { version_id: id }, 'PUT');
+    const current = await apiFetch<{ version_id: string } | null>(adoption);
+    if (current?.version_id && current.version_id !== id && !window.confirm('确认更换当前交付版本？')) return;
+    const value = await apiWrite<{ download: string }>(adoption, token, {
+      version_id: id, expected_version_id: current?.version_id ?? null,
+    }, 'PUT');
     setReceipt(value.download);
   });
   function closeMenu() {
