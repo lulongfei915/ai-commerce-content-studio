@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Dropdown, Modal } from 'antd';
 import { LogoutOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import { isSharedStudio, roleLabel, studioRoleLabel, type Session } from '../auth/session';
+import { creationModes } from './navigation';
 
 export function SidebarAccount({
   session, busy, onLogout,
@@ -13,7 +14,12 @@ export function SidebarAccount({
   const [guideOpen, setGuideOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const name = session.email.split('@')[0];
-  const role = isSharedStudio(session) && (session.role === 'admin' || session.role === 'designer')
+  const sharedStudio = isSharedStudio(session);
+  const canCreate = session.permissions.includes('create');
+  const canReview = session.permissions.includes('review');
+  const canAdopt = session.permissions.includes('adopt');
+  const canDownload = session.permissions.includes('download');
+  const role = sharedStudio && (session.role === 'admin' || session.role === 'designer')
     ? studioRoleLabel[session.role]
     : roleLabel[session.role];
 
@@ -34,9 +40,9 @@ export function SidebarAccount({
           items: [
             { type: 'group', key: 'identity', label: (
               <div className="work-account-info">
-                {!isSharedStudio(session) && <strong>{session.tenant.name}</strong>}
+                {!sharedStudio && <strong>{session.tenant.name}</strong>}
                 <span>{session.email}</span>
-                <span>原件下载{session.permissions.includes('download') ? '已授权' : '未授权'}</span>
+                <span>原件下载{canDownload ? '已授权' : '未授权'}</span>
               </div>
             ), children: [] },
             { type: 'divider' },
@@ -51,12 +57,42 @@ export function SidebarAccount({
           <span className="work-profile-details"><strong>{name}</strong><small>{role}</small></span>
         </button>
       </Dropdown>
-      <Modal open={guideOpen} title="使用指南" footer={null} onCancel={() => setGuideOpen(false)}>
-        <p><strong>准备商品</strong> 在「商品资料」中核对 SKU 和商品实拍。</p>
-        <p><strong>开始创作</strong> 在「全部任务」中选择任务，按需要使用快捷生成、画布或批量制作。</p>
-        {session.permissions.includes('review') && (
-          <p><strong>审核与交付</strong> 在「审核中心」处理待审素材，在「资产与交付」查看可用成果。</p>
-        )}
+      <Modal open={guideOpen} title="使用指南" footer={null} centered onCancel={() => setGuideOpen(false)}>
+        <ol className="work-guide-steps">
+          <li>
+            <strong>{canCreate ? '新建或继续制作' : '查看任务'}</strong>
+            <p>{canCreate
+              ? '打开「全部任务 → 新建制作」，选择商品、内容和制作方式。缺少商品可直接添加并上传实拍。已有任务可从列表继续。'
+              : '打开「全部任务」，查看商品、制作内容和进度。'}</p>
+          </li>
+          {canCreate && (
+            <li>
+              <strong>生成素材</strong>
+              <p>选定商品和用途，按需添加参考素材，填写提示词后生成。</p>
+              <p>「{creationModes.quick.label}」直接出图或视频，「{creationModes.canvas.label}」用节点组织素材，「{creationModes.batch.label}」一次提交多项。</p>
+            </li>
+          )}
+          {(canCreate || canReview) && (
+            <li>
+              <strong>审核成果</strong>
+              {sharedStudio && canReview ? (
+                <p>在「审核中心」按任务对照商品实拍，逐项退回或通过本轮待审素材。主管自制成果符合条件时自动批准。</p>
+              ) : canReview ? (
+                <p>在「审核中心」对照商品实拍，批准或驳回成果。</p>
+              ) : (
+                <p>{sharedStudio
+                  ? '在「本次交付」选齐成品后，提交任务给运营主管审核。按退回意见替换版本，再提交复审。'
+                  : '成果归档后由有审核权限的成员审核。被驳回时，按审核意见返工。'}</p>
+              )}
+            </li>
+          )}
+          <li>
+            <strong>{canAdopt || canDownload ? '交付素材' : '查看交付进度'}</strong>
+            <p>在「资产与交付 → 本次交付」，按 SKU 查看配齐进度。
+              {sharedStudio ? ' 交付清单全部通过后，运营主管可导出交付包。'
+                : canDownload ? ' 有已采用的版本即可导出交付包。' : ''}</p>
+          </li>
+        </ol>
       </Modal>
     </footer>
   );

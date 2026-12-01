@@ -134,6 +134,16 @@
   opacity: 0.5;
   background: transparent;
 }
+.work-guide-steps {
+  margin: 0;
+  padding-inline-start: 1.4em;
+}
+.work-guide-steps li + li {
+  margin-block-start: 12px;
+}
+.work-guide-steps p {
+  margin: 2px 0 0;
+}
 .workspace .work-sidebar :is(.work-sidebar-nav button, .login-nav-item) {
   display: flex;
   align-items: center;
