@@ -79,7 +79,7 @@ try {
   await expect(publicPanel.getByRole('textbox')).toHaveCount(1);
   await expect(rows.first()).toHaveClass('batch-selected');
   await expect(rows.first()).toContainText(sku.sku);
-  await expect(publicPanel.getByRole('button', { name: '添加参考' })).toBeVisible();
+  await expect(publicPanel.getByRole('button', { name: '参考素材' })).toBeVisible();
   await publicPanel.getByRole('button', { name: /^画面规格/ }).click();
   await expect(publicPanel.getByRole('group', { name: '画面规格' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -117,7 +117,7 @@ try {
   await expect(drawer).toBeVisible();
   const box = await drawer.boundingBox();
   expect(box.y + box.height).toBeCloseTo(600, 0);
-  await expect(drawer.getByLabel('提示词', { exact: true })).toHaveValue('公共商品图正文');
+  await expect(drawer.getByRole('textbox', { name: '提示词', exact: true })).toHaveText('公共商品图正文');
   for (let index = 0; index < 25; index++) {
     await page.keyboard.press('Tab');
     expect(await drawer.evaluate((node) => node.contains(document.activeElement) ||
@@ -129,7 +129,7 @@ try {
   await expect(edit).toBeFocused();
   await page.setViewportSize({ width: 320, height: 600 });
   await edit.click();
-  await expect(drawer.getByRole('button', { name: '添加参考' })).toBeVisible();
+  await expect(drawer.getByRole('button', { name: '参考素材' })).toBeVisible();
   expect(await drawer.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBeTruthy();
   await page.keyboard.press('Escape');
   await page.reload();
@@ -141,22 +141,21 @@ try {
   await add.click();
   await expect(rows).toHaveCount(6);
   const selected = publicPanel.getByRole('textbox', { name: '提示词', exact: true });
-  await expect(selected).toHaveValue('公共商品图正文');
+  await expect(selected).toHaveText('公共商品图正文');
   await expect(rows.last()).toHaveClass(/batch-selected/);
   await selected.fill('单项提示词');
   const count = publicPanel.getByRole('button', { name: /^生成张数/ });
   await count.click();
   await publicPanel.getByRole('group', { name: '生成张数' }).getByRole('button', { name: '2 张' }).click();
   await expect(submit).toHaveAccessibleName(/生成 7 张图片/);
-  await publicPanel.getByRole('button', { name: '管理参考' }).click();
-  await expect(publicPanel.getByText('选择参考', { exact: true })).toBeVisible();
   await expect(publicPanel.getByLabel('上传参考素材'))
     .toHaveAttribute('accept', 'image/jpeg,image/png,image/webp');
-  await expect(publicPanel.getByRole('button', { name: '添加案例参考' })).toBeVisible();
-  await expect(publicPanel.getByRole('heading', { name: '任务作品' })).toBeVisible();
-  await expect(publicPanel).toContainText('暂无任务作品');
-  await publicPanel.getByRole('button', { name: '返回', exact: true }).click();
-  await expect(selected).toHaveValue('单项提示词');
+  await publicPanel.getByRole('button', { name: '参考素材' }).click();
+  await page.getByRole('menuitem', { name: '任务作品' }).click();
+  const taskWorks = page.getByRole('dialog', { name: '任务作品' });
+  await expect(taskWorks).toContainText('暂无任务作品');
+  await taskWorks.getByRole('button', { name: '关闭' }).click();
+  await expect(selected).toHaveText('单项提示词');
   const copied = page.waitForResponse((response) => response.url().endsWith('/copy'));
   await rows.last().getByRole('button', { name: /更多操作/ }).click();
   await page.getByRole('menuitem', { name: '复制生成项' }).click();
@@ -164,7 +163,7 @@ try {
   expect(copyResponse.ok(), `Copy ${copyResponse.status()} ${await copyResponse.text()}`).toBeTruthy();
   await expect(rows).toHaveCount(7);
   await expect(rows.last()).toHaveClass(/batch-selected/);
-  await expect(selected).toHaveValue('单项提示词');
+  await expect(selected).toHaveText('单项提示词');
   await expect(count).toHaveAccessibleName('生成张数，2 张');
   const rowOrder = await rows.evaluateAll((entries) => entries.map((entry) => entry.id));
   await page.getByRole('button', { name: '调整公共设置' }).click();
@@ -319,12 +318,13 @@ try {
   await page.getByRole('button', { name: /返回创作/ }).click();
   await expect(page.getByRole('tab', { name: '批量图片' })).toBeVisible();
   await rows.filter({ hasText: '单项提示词' }).getByRole('button', { name: '编辑' }).click();
-  await drawer.getByRole('button', { name: '管理参考' }).click();
-  const referenceList = drawer.getByRole('list', { name: '任务作品' });
+  await drawer.getByRole('button', { name: '参考素材' }).click();
+  await page.getByRole('menuitem', { name: '任务作品' }).click();
+  const referenceList = taskWorks.getByRole('list', { name: '任务作品' });
   await referenceList.getByRole('button', { name: /already-saved/ }).click();
-  await expect(drawer.getByRole('button', { name: '引用到此项' })).toBeEnabled();
+  await expect(taskWorks.getByRole('button', { name: '引用到此项' })).toBeEnabled();
   await referenceList.getByRole('button', { name: /unrelated/ }).click();
-  await expect(drawer.getByRole('button', { name: '引用到此项' })).toBeDisabled();
+  await expect(taskWorks.getByRole('button', { name: '引用到此项' })).toBeDisabled();
   await page.keyboard.press('Escape');
 
   await page.unroute(`**/tasks/${task.id}/batches/image/executions`);

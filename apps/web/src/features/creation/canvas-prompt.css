@@ -59,7 +59,7 @@
 .canvas-mention-popup p[role='alert'] {
   color: #ffc2bd;
 }
-.workspace .canvas-mention-popup button[role='option'] {
+:is(.workspace, .studio-dialog) .canvas-mention-popup button[role='option'] {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -73,7 +73,7 @@
   text-align: start;
   font-size: 13px;
 }
-.workspace .canvas-mention-popup button[role='option']:is(:hover, [aria-selected='true']) {
+:is(.workspace, .studio-dialog) .canvas-mention-popup button[role='option']:is(:hover, [aria-selected='true']) {
   background: #3a3a3c;
 }
 .canvas-mention-preview {
@@ -96,3 +96,32 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+:is([data-prompt-variant='quick'], [data-prompt-variant='batch']) .canvas-prompt-editor[data-placeholder]::before {
+  color: var(--work-muted);
+}
+:is([data-prompt-variant='quick'], [data-prompt-variant='batch']) .canvas-prompt-reference {
+  border-color: #9db193;
+  background: #edf4e9;
+  color: #32462c;
+}
+:is([data-prompt-variant='quick'], [data-prompt-variant='batch']) .canvas-prompt-reference.ProseMirror-selectednode {
+  outline-color: var(--work-focus);
+}
+:is([data-prompt-variant='quick'], [data-prompt-variant='batch']) .canvas-prompt-reference[data-missing] {
+  border-color: #d3aaa4;
+  background: #f9eae7;
+  color: #843e35;
+}
+.canvas-mention-popup:not([data-variant='canvas']) {
+  background: #f8faf8;
+  border-color: var(--work-line);
+  color: #293a25;
+  box-shadow: 0 8px 24px #25342026;
+}
+:is(.workspace, .studio-dialog) .canvas-mention-popup:not([data-variant='canvas']) button[role='option']:is(:hover, [aria-selected='true']),
+.canvas-mention-popup:not([data-variant='canvas']) .canvas-mention-preview {
+  background: #e5eee1;
+}
+.canvas-mention-popup:not([data-variant='canvas']) .canvas-mention-preview { color: #435c3d; }
+.canvas-mention-popup:not([data-variant='canvas']) p { color: var(--work-muted); }
+.canvas-mention-popup:not([data-variant='canvas']) p[role='alert'] { color: #843e35; }

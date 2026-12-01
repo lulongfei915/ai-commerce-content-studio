@@ -13,7 +13,7 @@ from app.shared.config import get_settings
 
 from ..module02.test_files import MemoryStorage
 from ..module03.test_production_setup import API, create_product, photo
-from ..module05.test_canvas import create_draft, setup_task
+from ..module05.test_canvas import add_product_photo_reference, create_draft, setup_task
 
 
 def test_batch_variants_are_candidates_for_the_same_position(client, db, monkeypatch):
@@ -77,6 +77,27 @@ def test_batch_variants_are_candidates_for_the_same_position(client, db, monkeyp
     })
     assert replaced.status_code == 200, replaced.text
     assert replaced.json()["version_id"] == new_output
+
+
+def test_using_public_parameters_keeps_the_prompt_and_references(client, db):
+    headers, red, _, task = setup_task(client, db)
+    batch = f"{API}/tasks/{task['id']}/batches/image"
+    assert client.put(batch, headers=headers, json={
+        "expected_version": 0, "prompt": "公共提示词", "count": 3,
+        "ratio": "3:4", "resolution": "2K",
+    }).status_code == 200
+    draft = create_draft(client, headers, task, red, entry="batch", prompt="独立提示词",
+                         parameters={"count": 2, "ratio": "1:1", "resolution": "1K"})
+    draft = add_product_photo_reference(client, headers, draft, red["photos"][0])
+    response = client.post(f"{batch}/items/{draft['id']}/restore", headers=headers, json={
+        "expected_version": draft["version"], "field": "parameters",
+    })
+    assert response.status_code == 200, response.text
+    item = response.json()
+    assert item["prompt"] == draft["prompt"]
+    assert item["references"] == draft["references"]
+    assert [item["parameters"][key] for key in ("count", "ratio", "resolution")] == [3, "3:4", "2K"]
+    assert set(item["batch_overrides"]).isdisjoint({"count", "ratio", "resolution"})
 
 
 def test_five_batch_images_use_the_same_text_only_generation_as_quick(client, db, monkeypatch):

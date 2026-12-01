@@ -1968,7 +1968,7 @@ export interface components {
             /** Expected Version */
             expected_version: number;
             /** Field */
-            field?: ("prompt" | "count" | "size") | null;
+            field?: ("prompt" | "count" | "size" | "parameters") | null;
         };
         /** ItemScope */
         ItemScope: {

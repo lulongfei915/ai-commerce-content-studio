@@ -218,33 +218,6 @@
 .studio-composer:has(.studio-input .canvas-prompt-editor:focus) {
   border-color: var(--work-focus);
 }
-.studio-material-row {
-  --studio-material-size: 56px;
-  display: flex;
-  align-items: start;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-.workspace .studio-reference {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--studio-material-size);
-  height: var(--studio-material-size);
-  padding: 0;
-  border: 1px solid #e0e7df;
-  border-radius: 6px;
-  background: #f0f4ef;
-  color: #4a6842;
-}
-.workspace .studio-reference:is([aria-expanded='true'], :hover:not(:disabled)) {
-  background: #e5eee1;
-  border-color: #b6c8b1;
-}
-.studio-reference .anticon {
-  position: relative;
-  font-size: 16px;
-}
 .workspace .studio-input .canvas-prompt-editor {
   display: block;
   width: 100%;
@@ -259,47 +232,6 @@
   font-size: 15px;
   line-height: 1.5;
   background: transparent;
-}
-.studio-input .canvas-prompt-editor[data-placeholder]::before {
-  color: var(--work-muted);
-}
-.studio-input .canvas-prompt-reference {
-  border-color: #9db193;
-  background: #edf4e9;
-  color: #32462c;
-}
-.studio-input .canvas-prompt-reference.ProseMirror-selectednode {
-  outline-color: var(--work-focus);
-}
-.studio-input .canvas-prompt-reference[data-missing] {
-  border-color: #d3aaa4;
-  background: #f9eae7;
-  color: #843e35;
-}
-.studio-input .canvas-mention-popup[data-variant='quick'] {
-  background: #f8faf8;
-  border-color: var(--work-line);
-  color: #293a25;
-  box-shadow: 0 8px 24px #25342026;
-}
-.studio-input .canvas-mention-popup[data-variant='quick'] button[role='option']:is(:hover, [aria-selected='true']) {
-  background: #e5eee1;
-}
-.studio-input .canvas-mention-popup[data-variant='quick'] .canvas-mention-preview {
-  background: #e5eee1;
-  color: #435c3d;
-}
-.studio-input .canvas-mention-popup[data-variant='quick'] p {
-  color: var(--work-muted);
-}
-.studio-input .canvas-mention-popup[data-variant='quick'] p[role='alert'] {
-  color: #843e35;
-}
-.studio-material-menu .ant-dropdown-menu {
-  min-width: 156px;
-}
-.studio-material-menu .ant-dropdown-menu .ant-dropdown-menu-item {
-  min-height: 36px;
 }
 .studio-dialog.studio-photo-dialog {
   width: min(480px, calc(100vw - 24px));
@@ -345,49 +277,6 @@
   object-fit: contain;
   background: #f5f6f4;
   border-radius: 4px;
-}
-.studio-materials {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  min-width: 0;
-  padding: 0;
-  list-style: none;
-}
-.studio-materials li {
-  display: grid;
-  position: relative;
-  width: var(--studio-material-size);
-  height: var(--studio-material-size);
-  padding: 2px;
-  border: 1px solid var(--work-line);
-  border-radius: 6px;
-}
-.studio-materials :is(img, .studio-material-icon) {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  object-fit: contain;
-  border-radius: 4px;
-  background: #eaf0e8;
-}
-.studio-material-icon {
-  display: grid;
-  place-items: center;
-}
-.workspace .studio-materials button {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 24px;
-  min-height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: #20271ed9;
-  color: white;
-  font-size: 10px;
 }
 .studio-toolbar,
 .studio-shortcuts {
@@ -741,6 +630,7 @@
     padding: 8px 10px;
   }
   .workspace .studio-input .canvas-prompt-editor {
+    min-height: calc(3em + 6px);
     font-size: 16px;
   }
   .studio-toolbar {

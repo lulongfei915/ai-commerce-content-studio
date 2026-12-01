@@ -1,32 +1,27 @@
 import { useRef, useState, type ReactNode } from 'react';
 import {
   AppstoreOutlined,
-  CameraOutlined,
   CloseCircleOutlined,
   DownOutlined,
   EditOutlined,
   FolderOpenOutlined,
-  PictureOutlined,
-  PlusOutlined,
   ThunderboltFilled,
   VideoCameraOutlined,
 } from '@ant-design/icons';
 import { Dropdown } from 'antd';
 import { Modal } from '../../shared/ui/Modal';
 import { apiWrite } from '../../shared/api/client';
-import type { Product } from '../products/api';
-import { photoPreviewUrl } from '../products/preview';
 import type { Draft, DraftEdits } from './api';
 import { CompanyAssetDialog } from './CompanyAssetPicker';
 import { ImageExecutionStatus } from './ImageExecutionStatus';
 import { PromptPresetLibrary, type PromptPreset } from './PromptPresetLibrary';
+import { QuickMaterialMenu } from './QuickMaterials';
 import { QuickParameters } from './QuickParameters';
 import type { ImageExecution } from './useImageExecution';
 import './canvas-composer.css';
 
 type Props = {
   draft: Draft;
-  product: Product;
   token: string;
   execution: ImageExecution;
   values: DraftEdits;
@@ -45,25 +40,23 @@ type Props = {
   onTemplate: () => void;
   onClearTemplate: () => void;
   onCase: () => void;
-  onUpload: (file?: File) => void;
-  onPickPhoto: (photo: Product['photos'][number]) => void;
+  onUpload: () => void;
+  onPhotos: () => void;
   onResetParameters: () => void;
   onGenerate: (submit: (draft: Draft) => Promise<void>) => Promise<void>;
 };
 
 export function CanvasComposer(props: Props) {
-  const { draft, product, token, values, busy, execution } = props;
-  const [section, setSection] = useState<'photos' | 'specs' | 'presets' | 'assets'>();
+  const { draft, token, values, busy, execution } = props;
+  const [section, setSection] = useState<'specs' | 'presets' | 'assets'>();
   const [materialsOpen, setMaterialsOpen] = useState(false);
   const [failedHistory, setFailedHistory] = useState<PromptPreset>();
   const [recording, setRecording] = useState(false);
   const historyAttempt = useRef(0);
   const [historyRevision, setHistoryRevision] = useState(0);
-  const upload = useRef<HTMLInputElement>(null);
   const isVideo = draft.purpose === 'video';
   const parameters = values.parameters;
   const video = values.video;
-  const photo = product.photos[0];
   const generating = execution.inProgress;
   const templateLabel = draft.template_version
     ? `切换模板 · V${draft.template_version}`
@@ -87,22 +80,8 @@ export function CanvasComposer(props: Props) {
     <div className="canvas-composer" data-media={isVideo ? 'video' : 'image'}>
       <div className="composer-writing-surface">
         <div className="composer-prompt-actions" role="group" aria-label="编辑工具">
-          <button type="button" disabled={busy} aria-label={isVideo ? '上传参考素材' : '上传参考图'}
-            onClick={() => upload.current?.click()}>
-            <PlusOutlined aria-hidden="true" /> 上传
-          </button>
-          <input
-            type="file"
-            hidden
-            ref={upload}
-            aria-label={isVideo ? '上传参考素材' : '上传参考图'}
-            accept={`image/jpeg,image/png,image/webp${isVideo ? ',video/mp4' : ''}`}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              props.onUpload(file);
-            }}
-          />
+          <QuickMaterialMenu canvas={isVideo ? 'video' : 'image'} disabled={busy}
+            onPhotos={props.onPhotos} onCases={props.onCase} onUpload={props.onUpload} />
           {props.canvasReference}
           <button type="button" disabled={busy} onPointerDown={props.onRememberCaret} onClick={() => setSection('presets')}>
             <EditOutlined aria-hidden="true" /> 预设提示词
@@ -111,8 +90,6 @@ export function CanvasComposer(props: Props) {
             open={materialsOpen} onOpenChange={setMaterialsOpen}
             overlayClassName="composer-material-menu"
             menu={{ onClick: () => setMaterialsOpen(false), items: [
-              { key: 'photos', label: '商品实拍', icon: <CameraOutlined aria-hidden="true" />, onClick: () => setSection('photos') },
-              { key: 'case', label: '添加案例', icon: <PictureOutlined aria-hidden="true" />, onClick: props.onCase },
               { key: 'assets', label: '公司资产', icon: <FolderOpenOutlined aria-hidden="true" />, onClick: () => setSection('assets') },
               { type: 'divider' },
               { key: 'template', label: templateLabel, icon: <AppstoreOutlined aria-hidden="true" />, onClick: props.onTemplate },
@@ -175,40 +152,6 @@ export function CanvasComposer(props: Props) {
           </div>
         </footer>
       </div>
-      {section === 'photos' && (
-        <Modal title="商品实拍" onClose={() => setSection(undefined)}>
-          <p>
-            {product.name} · {product.sku}
-          </p>
-          <div className="composer-bound-photos">
-            {product.photos.map((item, index) => {
-              const added = draft.references.some((ref) => ref.file_id === item.file_id);
-              return (
-                <figure key={item.file_id}>
-                  <img
-                    src={photoPreviewUrl(product.id, item.file_id)}
-                    alt={`${product.name}实拍 ${index + 1}`}
-                  />
-                  <figcaption>
-                    实拍 {index + 1} · V{item.version}
-                  </figcaption>
-                  <button
-                    type="button"
-                    disabled={busy || added}
-                    onClick={() => {
-                      setSection(undefined);
-                      props.onPickPhoto(item);
-                    }}
-                  >
-                    {added ? `已添加实拍 ${index + 1}` : `添加实拍 ${index + 1}`}
-                  </button>
-                </figure>
-              );
-            })}
-          </div>
-          {!photo && <p>此商品暂无实拍。</p>}
-        </Modal>
-      )}
       {section === 'specs' && (
         <Modal title="视频参数" onClose={() => setSection(undefined)}>
           {props.settings}

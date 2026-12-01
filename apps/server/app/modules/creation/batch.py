@@ -82,7 +82,7 @@ class ItemScope(VersionInput):
 
 
 class ItemRestore(VersionInput):
-    field: Literal["prompt", "count", "size"] | None = None
+    field: Literal["prompt", "count", "size", "parameters"] | None = None
 
 
 def config_view(config: BatchConfig | None) -> PublicState:
@@ -213,7 +213,10 @@ def restore_item(
     defaults = (VideoParameters() if media == "video" else ImageParameters()).model_dump()
     public = {"prompt": "", **defaults, **(config.values if config else {})}
     if data.field:
-        keys = ("ratio", "resolution") if data.field == "size" else (data.field,)
+        keys = {
+            "size": ("ratio", "resolution"),
+            "parameters": ("count", "ratio", "resolution") if media == "image" else ("count",),
+        }.get(data.field, (data.field,))
         overrides = item.batch_overrides
         if overrides is None:
             overrides = list(public)

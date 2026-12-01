@@ -1,0 +1,22 @@
+.creative-references {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.creative-references > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border-bottom: 1px solid var(--work-line);
+}
+.creative-references li small {
+  display: block;
+}
+.creative-references .reference-thumbnail > img {
+  object-fit: contain;
+}
+.creative-references li button {
+  margin-left: auto;
+}

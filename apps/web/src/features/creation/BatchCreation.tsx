@@ -4,7 +4,7 @@ import { ApiError, apiFetch, apiWrite } from '../../shared/api/client';
 import type { Session } from '../auth/session';
 import type { Category } from '../products/api';
 import { purposeLabel, type Task } from '../tasks/api';
-import { actionError, createDraft, draftWrite, listDrafts, saveDraftInputs } from './api';
+import { actionError, createDraft, listDrafts, saveDraftInputs } from './api';
 import type { Draft, DraftEdits } from './api';
 import { BatchEditor } from './BatchEditor';
 import { BatchReadiness, BatchSubmit } from './BatchProgress';
@@ -17,7 +17,6 @@ import { BatchList, BatchListHeader } from './BatchList';
 import { BatchTabs, type BatchMedia } from './BatchTabs';
 import { batchItemTitle } from './batch-labels';
 import { ReuseConfiguration } from './ReuseBatchConfiguration';
-import { TaskResultPicker } from './TaskResultPicker';
 import type { TaskResult } from './results';
 import './batch-creation.css';
 
@@ -47,10 +46,11 @@ export function BatchCreation({
   const [selection, setSelection] = useState(initialDraft ?? '');
   const [edits, setEdits] = useState<DraftEdits>();
   const [busy, setBusy] = useState(false);
-  const [panel, setPanel] = useState<'edit' | 'scope' | 'reuse' | 'outputs' | 'reference' | 'public'>();
+  const [panel, setPanel] = useState<'edit' | 'scope' | 'reuse' | 'outputs' | 'public'>();
   const [config, setConfig] = useState<BatchConfig>();
   const [publicEdits, setPublicEdits] = useState<BatchConfig>();
   const [invalid, setInvalid] = useState<string>();
+  const [submitError, setSubmitError] = useState('');
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -131,11 +131,12 @@ export function BatchCreation({
 
   useLayoutEffect(() => {
     if (panel === 'edit' && invalid === selection && !busy) {
-      document.querySelector<HTMLTextAreaElement>('.batch-composer textarea')?.focus({ preventScroll: true });
+      document.querySelector<HTMLElement>('.batch-composer [role="textbox"]')?.focus({ preventScroll: true });
     }
   }, [busy, invalid, panel, selection]);
 
   function save(updated: Draft) {
+    if (invalid === updated.id) setSubmitError('');
     setInvalid((previous) => previous === updated.id ? undefined : previous);
     setItems((current) => {
       const previous = current ?? [];
@@ -165,7 +166,7 @@ export function BatchCreation({
       .finally(() => setBusy(false));
   }
 
-  function openItem(item: Draft, next: 'edit' | 'outputs', trigger?: HTMLElement) {
+  function openItem(item: Draft, next: 'edit' | 'outputs' | 'reuse', trigger?: HTMLElement) {
     returnFocus.current = trigger ?? document.getElementById(`batch-open-${item.id}`);
     setSelection(item.id);
     setPanel(next);
@@ -217,31 +218,11 @@ export function BatchCreation({
     });
   }
 
-  async function reference(result: TaskResult) {
-    if (!draft || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      save(
-        await draftWrite(draft, token, '/references', {
-          kind: 'result',
-          source_id: result.version_id,
-          file_version: result.file_version,
-          source_version: result.version,
-        }),
-      );
-      setPanel('edit');
-    } catch (cause) {
-      setError(actionError(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function submit() {
     if (busy || !pending.length || !progress.rows) return;
     setBusy(true);
     setError('');
+    setSubmitError('');
     setInvalid(undefined);
     try {
       const saved = await preserveEdits();
@@ -258,7 +239,7 @@ export function BatchCreation({
         openItem(pending.find((item) => item.id === selection) ?? pending[0], 'outputs');
       } else dismiss();
     } catch (cause) {
-      setError(actionError(cause));
+      setSubmitError(actionError(cause));
       if (cause instanceof ApiError && cause.itemId) {
         setInvalid(cause.itemId);
         const invalidItem = pending.find((item) => item.id === cause.itemId);
@@ -339,6 +320,7 @@ export function BatchCreation({
       const index = current.indexOf(item);
       const next = current[index + 1] ?? current[index - 1];
       setItems((previous) => previous?.filter((entry) => entry.id !== item.id));
+      if (invalid === item.id) setSubmitError('');
       setInvalid((previous) => previous === item.id ? undefined : previous);
       if (selection === item.id) {
         setSelection('');
@@ -358,10 +340,12 @@ export function BatchCreation({
   }
 
   const itemTitle = draft ? batchItemTitle(draft, current.indexOf(draft)) : '';
-  const subview = panel === 'scope' ? '商品与用途' : panel === 'reference' ? '选择参考'
-    : panel === 'reuse' ? '复用草稿' : panel === 'outputs' ? '生成结果' : undefined;
+  const invalidIndex = current.findIndex((item) => item.id === invalid);
+  const editorSubmitError = panel === 'edit' && invalid === selection && Boolean(draft) ? submitError : '';
+  const subview = panel === 'scope' ? '商品与用途'
+    : panel === 'reuse' ? '导入已有配置' : panel === 'outputs' ? '生成结果' : undefined;
   const panelTitle = panel === 'public' ? '公共设置' : itemTitle;
-  const canGoBack = panel === 'scope' || panel === 'reference' || panel === 'reuse';
+  const canGoBack = panel === 'scope' || panel === 'reuse';
   const alert = error && (
     <p role="alert" className="work-error batch-error">
       {error}
@@ -383,6 +367,7 @@ export function BatchCreation({
           setPanel(undefined);
           setPublicEdits(undefined);
           setInvalid(undefined);
+          setSubmitError('');
           setMedia(next);
           setError('');
         });
@@ -401,6 +386,7 @@ export function BatchCreation({
             selection={panel && panel !== 'public' ? selection : undefined}
             invalid={invalid} busy={busy} canCreate={canCreate}
             onOpen={(item, trigger, row) => navigate(() => openItem(item, row ? 'outputs' : 'edit', trigger))}
+            onImport={(item, trigger) => navigate(() => openItem(item, 'reuse', trigger))}
             onCopy={(item, trigger) => void copy(item, trigger)} onRemove={(item) => void remove(item)} />
         ) : !error && <p role="status">正在读取批量清单…</p>}
       </div>
@@ -408,13 +394,11 @@ export function BatchCreation({
         <BatchPanel title={panelTitle} subtitle={subview} busy={busy} onClose={close}
           onBack={canGoBack ? () => setPanel('edit') : undefined}>
           {alert}
-      {(panel === 'edit' || panel === 'scope' || panel === 'reference') && draft && product && progress.rows && !outputRow && canCreate && (
+      {(panel === 'edit' || panel === 'scope') && draft && product && progress.rows && !outputRow && canCreate && (
         <div className="batch-editor" key={draft.id}>
-          {panel !== 'reference' && <BatchItemScope
+          {panel === 'scope' && <BatchItemScope
             draft={draft} task={task} path={batchPath} token={token}
             busy={busy || Boolean(edits)} onBusy={setBusy} onSaved={save}
-            showScope={panel === 'scope'}
-            onReuse={() => setPanel('reuse')}
           />}
           {panel !== 'scope' && <BatchEditor
             draft={draft}
@@ -428,16 +412,15 @@ export function BatchCreation({
             busy={busy}
             purpose={task.positions.find((item) => item.id === draft.batch_position_id)?.module || purposeLabel[draft.purpose]}
             onScope={() => navigate(() => setPanel('scope'))}
-            onReferences={() => navigate(() => setPanel('reference'))}
-            references={panel === 'reference' && <section className="batch-reference-group" aria-label="任务作品">
-              <h3>任务作品</h3>
-              <TaskResultPicker task={task} sku={draft.product_id} busy={busy} showThumbnails
-                shownVersions={new Set(draft.references.filter((ref) => ref.kind === 'result').map((ref) => ref.source_id))}
-                canPlayVideo={session.permissions.includes('download')}
-                referenceLabel="引用到此项" onReference={(result) => void reference(result)} />
-            </section>}
+            restoreParameters={(expected_version) => apiWrite<Draft>(`${batchPath}/items/${draft.id}/restore`, token, {
+              expected_version, field: 'parameters',
+            })}
+            readiness={editorSubmitError && !edits
+              ? <p role="alert" className="work-error batch-readiness">{editorSubmitError.replace(/^[\w.]+ · /, '')}</p>
+              : <BatchReadiness key={draft.version} draft={draft} hidden={Boolean(edits)} />}
+            task={task}
+            canPlayVideo={session.permissions.includes('download')}
           />}
-          {panel === 'edit' && <BatchReadiness key={draft.version} draft={draft} />}
         </div>
       )}
       {panel === 'public' && config && (
@@ -478,6 +461,10 @@ export function BatchCreation({
       )}
       </div>
       {canCreate && <BatchSubmit pending={pending} total={total} image={media === 'image'}
+        issue={submitError && !editorSubmitError && <p role="alert" className="work-error batch-error">
+          {invalidIndex >= 0 && `${batchItemTitle(current[invalidIndex], invalidIndex)}：`}
+          {submitError.replace(/^[\w.]+ · /, '')}
+        </p>}
         disabled={busy || panel === 'public'} onSubmit={() => void submit()} />}
     </section>
   );

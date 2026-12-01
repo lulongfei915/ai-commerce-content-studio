@@ -43,6 +43,13 @@
 .quick-parameter-popover[data-width='wide'] {
   width: min(306px, calc(100vw - 24px));
 }
+.quick-parameter-popover[data-width='count'] {
+  width: min(180px, calc(100vw - 24px));
+  padding: 8px;
+}
+.quick-parameter-popover[data-width='count'] .quick-value-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .quick-parameter-popover[data-width='compact'] {
   grid-template-columns: minmax(0, 1fr);
   width: max-content;

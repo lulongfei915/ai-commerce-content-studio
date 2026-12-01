@@ -239,7 +239,8 @@ export function QuickParameters({
             onChange={(duration) => { onChange({ ...value, video: { ...video, duration } }); close(); }} />}
         </QuickParameterPopover>
       )}
-      {!canvas && <QuickParameterPopover label={video ? '生成条数' : '生成张数'} value={countLabel(count)} {...popover('count')}>
+      {!canvas && <QuickParameterPopover label={video ? '生成条数' : '生成张数'} value={countLabel(count)}
+        width="count" {...popover('count')}>
         {(close) => <ChoiceOptions options={counts}
           value={count} caption={countLabel} onChange={(next) => {
             onChange(video ? { ...value, video: { ...video, count: next } }

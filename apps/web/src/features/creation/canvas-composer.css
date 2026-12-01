@@ -155,6 +155,16 @@
 .composer-material-menu .ant-dropdown-menu .ant-dropdown-menu-item-active {
   background: #3c3d41;
 }
+.composer-upload-menu .ant-dropdown-menu {
+  min-width: 168px;
+}
+.composer-upload-menu .ant-dropdown-menu .ant-dropdown-menu-item {
+  min-height: 36px;
+}
+.workspace .composer-prompt-actions button[data-material-open] {
+  background: #39393d;
+  color: #fff;
+}
 .workspace .composer-writing-surface button:not(:disabled):hover {
   background: #39393d;
   color: white;
@@ -318,22 +328,18 @@
 .composer-feedback :is(p, ul) {
   margin: 0;
 }
-.composer-bound-photos {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-  gap: 8px;
-}
-.composer-bound-photos figure {
-  margin: 0;
-}
 .studio-dialog .canvas-photo-picker button[aria-pressed='true'] {
   border-color: var(--work-focus);
 }
-.composer-bound-photos img {
-  width: 100%;
-  height: 140px;
-  object-fit: contain;
-  background: #1e1e20;
+.studio-photo-dialog.studio-dialog-in-canvas .studio-material-choices button[aria-pressed='true'] {
+  background: var(--work-field);
+}
+.studio-photo-dialog.studio-dialog-in-canvas .studio-photo-check {
+  background: var(--canvas-accent);
+  color: var(--canvas-on-accent);
+}
+.studio-photo-dialog.studio-dialog-in-canvas .studio-material-choices img {
+  background: var(--canvas-ground);
 }
 .workspace .canvas-composer .canvas-reference-strip {
   max-width: 100%;

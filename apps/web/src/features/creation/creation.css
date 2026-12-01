@@ -42,28 +42,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.creative-references {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-.creative-references li {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 6px;
-  border-bottom: 1px solid var(--work-line);
-}
-.creative-references li small {
-  display: block;
-}
-.creative-references .reference-thumbnail > img {
-  object-fit: contain;
-}
-.creative-references li button {
-  margin-left: auto;
-}
 .creative-upload {
   max-width: 220px;
 }

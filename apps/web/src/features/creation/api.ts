@@ -192,8 +192,9 @@ const messages: Record<string, string> = {
   version_conflict: '此记录已更新。请先复制当前编辑内容，再重新打开。',
   draft_incompatible: '请选择同用途的快捷或画布草稿。',
 };
-export function issueText(issue: Issue) {
-  return `${issue.field} · ${messages[issue.code] ?? '请核对该字段。'}`;
+export function issueText(issue: Issue, includeField = true) {
+  const message = messages[issue.code] ?? '请核对该字段。';
+  return includeField ? `${issue.field} · ${message}` : message;
 }
 export function actionError(error: unknown) {
   if (error instanceof ApiError && error.code)

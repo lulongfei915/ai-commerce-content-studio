@@ -1,4 +1,4 @@
-/* global process, localStorage, document, URL, console, window, MutationObserver, CustomEvent */
+/* global process, localStorage, document, URL, console, window, MutationObserver, CustomEvent, Buffer */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -8,8 +8,12 @@ const origin = process.env.STUDIO_CANVAS_URL ?? 'http://127.0.0.1:5178';
 const modelsOnly = process.argv.includes('--models-only');
 const visibilityOnly = process.argv.includes('--visibility-only');
 const imageOnly = process.argv.includes('--image-only');
+const materialsOnly = process.argv.includes('--materials-only');
+const previewLayout = process.argv.includes('--preview-layout');
+const previewOnly = previewLayout || process.argv.includes('--preview-only');
 const artifacts = resolve(import.meta.dirname, '../../../output/playwright/canvas-image');
 const fixturePhoto = resolve(import.meta.dirname, '../../../prototype/assets/sneaker-white.jpg');
+const portraitPhoto = resolve(import.meta.dirname, '../../../prototype/assets/jacket.jpg');
 
 async function placeCaret(prompt, offset) {
   await prompt.focus();
@@ -110,6 +114,12 @@ const source = {
   previewable: true,
   status: 'ready',
 };
+const sidePhoto = { file_id: 'side-photo', version: 2 };
+const inspiration = {
+  id: 'case-one', name: '侧光构图案例', source: '工作室', category: product.category,
+  media: 'image', file_id: 'case-file', file_version: 1, version: 1,
+  usage_scope: '内部使用', usage_purposes: ['main'],
+};
 const positions = [
   { id: creation.id, x: 300, y: 220 },
   { id: source.id, x: 78, y: 220 },
@@ -122,14 +132,16 @@ const errors = [];
 await mkdir(artifacts, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
-  for (const width of visibilityOnly ? [1280, 390] : [1280, 390, 320]) {
-    let empty = true;
+  for (const width of visibilityOnly || previewOnly ? [1280, 390] : [1280, 390, 320]) {
+    const touch = previewOnly && width === 390;
+    let empty = !previewOnly;
     let video = false;
     let quick = false;
     let videoReady = false;
-    let imageStatus;
+    let imageStatus = previewOnly ? 'pending_review' : undefined;
     let failReference = width === 1280;
     let failDraftSave = width === 1280;
+    let failSidePhoto = materialsOnly && width === 1280;
     let draft = { ...initialDraft, prompt: visibilityOnly ? '保留商品纹理。' : '' };
     const personal = [];
     const recent = [];
@@ -142,15 +154,20 @@ try {
       })),
     ];
     writes.length = 0;
-    const page = await browser.newPage({ viewport: { width, height: width === 320 ? 568 : 800 } });
+    const page = await browser.newPage({
+      viewport: { width, height: width === 320 ? 568 : 800 },
+      hasTouch: touch,
+      isMobile: touch,
+    });
     page.on('pageerror', (e) => {
       errors.push(e.message);
       console.error(e);
     });
-    await page.addInitScript(() => {
+    await page.addInitScript((restoreTask) => {
       const key = 'zaowu-studio-entry:studio:user';
       if (!localStorage.getItem(key)) localStorage.setItem(key, 'canvas');
-    });
+      if (restoreTask) localStorage.setItem('zaowu-studio-task:studio:user', 't');
+    }, previewOnly);
     await page.route('**/api/v1/**', async (route) => {
       const req = route.request();
       const path = new URL(req.url()).pathname.replace('/api/v1', '');
@@ -167,7 +184,9 @@ try {
         });
       if (path === '/tasks') return ok({ items: [task], next_cursor: null });
       if (path === '/tasks/t')
-        return ok(quick ? {
+        return ok(materialsOnly ? {
+          ...task, products: [{ ...product, photos: [...product.photos, sidePhoto] }],
+        } : quick ? {
           ...task,
           positions: [{ ...task.positions[0], purpose: 'video' }],
         } : task);
@@ -186,7 +205,15 @@ try {
       }
       if (path === '/templates')
         return ok({ items: video ? [videoTemplate] : [], next_cursor: null });
-      if (path === '/cases') return ok({ items: [], next_cursor: null });
+      if (path === '/cases') {
+        if (!materialsOnly) return ok({ items: [], next_cursor: null });
+        const search = new URL(req.url()).searchParams;
+        assert.equal(search.get('category'), product.category);
+        assert.equal(search.get('media'), video ? null : 'image');
+        return ok({ items: [inspiration, {
+          ...inspiration, id: 'restricted', name: '待授权案例', usage_scope: null,
+        }], next_cursor: null });
+      }
       if (method === 'GET' && path === '/prompt-cards') return ok(cards);
       if (method === 'GET' && path === '/prompt-presets') return ok(personal);
       if (method === 'GET' && path === '/prompt-presets/recent') return ok(recent);
@@ -211,15 +238,22 @@ try {
         recent.unshift({ ...items.find((item) => item.id === id), source });
         return route.fulfill({ status: 204 });
       }
+      if (path.includes('/square/preview')) return route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384"><rect width="384" height="384" fill="#888"/></svg>',
+      });
       if (path.includes('/preview'))
-        return route.fulfill({ path: fixturePhoto, contentType: 'image/jpeg' });
+        return route.fulfill({
+          path: path.includes('/portrait/preview') ? portraitPhoto : fixturePhoto,
+          contentType: 'image/jpeg',
+        });
       if (path === '/tasks/t/canvas')
         return ok({
           nodes: empty ? [] : [
             video ? { ...creation, label: '视频生成', media: 'video' } : {
               ...creation, status: imageStatus === 'queued' || imageStatus === 'generating' ? imageStatus : 'draft',
             },
-            source,
+            previewOnly ? { ...source, width: 1100, height: 880 } : source,
             ...(visibilityOnly ? [secondCreation] : []),
             ...(!video && imageStatus ? [{
               id: 'result:o', kind: 'result', source_id: 'o', source_creation_id: draft.id,
@@ -227,13 +261,35 @@ try {
               status: imageStatus, previewable: imageStatus === 'pending_review',
               file_id: imageStatus === 'pending_review' ? 'generated-image' : null,
               file_version: imageStatus === 'pending_review' ? 1 : null,
+              ...(previewOnly ? { width: 1100, height: 880 } : {}),
             }] : []),
+            ...(previewOnly ? [{
+              id: 'result:portrait', kind: 'result', source_id: 'portrait', source_creation_id: draft.id,
+              execution_id: 'job', media: 'image', label: '竖版作品', product_id: product.id,
+              status: 'pending_review', previewable: true, file_id: 'portrait',
+              file_version: 1, width: 1100, height: 1650,
+            }] : []),
+            ...(previewLayout ? [
+              { ...source, id: 'upload:legacy', source_id: 'legacy', file_id: 'legacy' },
+              {
+                id: 'result:square', kind: 'result', source_id: 'square', source_creation_id: draft.id,
+                execution_id: 'job', media: 'image', label: '方形作品', product_id: product.id,
+                status: 'pending_review', previewable: true, file_id: 'square',
+                file_version: 1, width: 2048, height: 2048,
+              },
+            ] : []),
           ],
           creations: empty ? [] : visibilityOnly ? [draft, secondDraft] : [draft],
           layout: { positions: empty ? [] : visibilityOnly
-            ? [...positions, { id: secondCreation.id, x: 560, y: 220 }] : positions, version: 1 },
-          viewport: width === 1280 ? initialCamera : { ...initialCamera, x: 15 },
-          edges: visibilityOnly && !empty ? [creation, secondCreation].map(({ id }) => ({
+            ? [...positions, { id: secondCreation.id, x: 560, y: 220 }]
+            : previewLayout ? [positions[1], positions[0], { id: 'upload:legacy', x: 78, y: 400 }]
+              : positions, version: 1 },
+          viewport: previewOnly
+            ? { ...initialCamera, x: touch ? 8 : 300, zoom: touch ? 0.75 : 1 }
+            : width === 1280 ? initialCamera : { ...initialCamera, x: 15 },
+          edges: previewOnly ? [{
+            id: 'reference-preview', source: source.id, target: creation.id, usage: 'product',
+          }] : visibilityOnly && !empty ? [creation, secondCreation].map(({ id }) => ({
             id: `reference-${id}`, source: source.id, target: id, usage: 'product',
           })) : draft.references.map((ref) => ({
             id: ref.id,
@@ -268,6 +324,38 @@ try {
         return ok({ x, y, zoom, version: expected_version + 1 });
       }
       if (method === 'GET') return ok([]);
+      if (materialsOnly) {
+        if (path === '/files/uploads') {
+          const body = req.postDataJSON();
+          assert.equal(body.content_type, video ? 'video/mp4' : 'image/jpeg');
+          assert(body.size_bytes > 0);
+          return ok({ id: 'local-file', upload_path: '/api/v1/files/local-file/content' });
+        }
+        if (path === '/files/local-file/content' && method === 'PUT') {
+          assert(req.postDataBuffer()?.length > 0);
+          return route.fulfill({ status: 204 });
+        }
+        if (path === '/files/local-file/complete') return ok({ id: 'local-file' });
+        if (path === '/creations/d/references') {
+          const body = req.postDataJSON();
+          const { kind, source_id, file_version } = body;
+          assert.equal(body.expected_version, draft.version);
+          writes.push(body);
+          if (source_id === sidePhoto.file_id && failSidePhoto) {
+            failSidePhoto = false;
+            return route.fulfill({ status: 503, json: { detail: 'unavailable' } });
+          }
+          const ref = {
+            id: `ref-${source_id}`, kind, source_id, file_version: file_version ?? 1,
+            file_id: kind === 'case' ? inspiration.file_id : source_id,
+            label: kind === 'case' ? inspiration.name : source_id, origin: 'independent',
+            media: video && source_id === 'local-file' ? 'video' : 'image',
+            usage: body.usage ?? 'expression',
+          };
+          draft = { ...draft, version: draft.version + 1, references: [...draft.references, ref] };
+          return ok(draft);
+        }
+      }
       if (path === '/creations/d/references' && failReference) {
         failReference = false;
         return route.fulfill({ status: 503, json: { detail: 'unavailable' } });
@@ -332,6 +420,104 @@ try {
     });
 
     await page.goto(origin);
+    if (previewOnly) {
+      await page.waitForLoadState('networkidle');
+      const target = page.locator('.react-flow__node[data-id="creation:d"]');
+      const frame = target.locator('.canvas-node-media');
+      const picture = frame.getByRole('img', { name: '生成图片' });
+      const button = frame.getByRole('button', { name: '预览生成图片' });
+      const preview = page.getByRole('dialog', { name: '图片结果预览' });
+      await expect.poll(() => picture.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+      const aspect = (element) => element.evaluate((el) => el.clientWidth / el.clientHeight);
+      if (previewLayout) {
+        const upload = page.locator('.react-flow__node[data-id="upload:photo"]');
+        const legacy = page.locator('.react-flow__node[data-id="upload:legacy"]');
+        await expect(upload.locator('.canvas-node-heading')).toHaveText('图片11100 × 880');
+        await expect(target.locator('.canvas-node-heading')).toHaveText('图片21100 × 880');
+        await expect(legacy.locator('.canvas-node-heading')).toHaveText('图片3');
+        await expect.poll(() => aspect(legacy.locator('.canvas-node-media'))).toBeCloseTo(1100 / 880, 1);
+        await expect.poll(() => aspect(upload.locator('.canvas-node-media'))).toBeCloseTo(1100 / 880, 1);
+        await expect.poll(() => aspect(frame)).toBeCloseTo(1100 / 880, 1);
+      }
+      await expect(frame).toBeInViewport({ ratio: 0.99 });
+      if (touch) {
+        await expect(button).toHaveCSS('opacity', '1');
+        await expect(button).toHaveCSS('min-height', '40px');
+      } else {
+        await expect(button).toHaveCSS('opacity', '0');
+        await expect(button).toHaveCSS('pointer-events', 'none');
+        await frame.hover({ position: { x: 5, y: 48 } });
+        await expect(button).toHaveCSS('opacity', '1');
+        await expect(button).toHaveCSS('width', '32px');
+        await expect(button).toHaveCSS('height', '32px');
+        await button.hover();
+        await expect(button).toHaveCSS('opacity', '1');
+        await page.mouse.move(width - 1, 120);
+        await expect(button).toHaveCSS('opacity', '0');
+        await frame.hover();
+        await button.hover();
+      }
+      const [frameBox, buttonBox, portBox] = await Promise.all([
+        frame.boundingBox(), button.boundingBox(),
+        target.locator('[data-handleid="output"]').boundingBox(),
+      ]);
+      const inset = touch ? 6 : 8;
+      assert(Math.abs(buttonBox.y - frameBox.y - inset) < 1);
+      assert(Math.abs(frameBox.x + frameBox.width - buttonBox.x - buttonBox.width - inset) < 1);
+      assert(buttonBox.x + buttonBox.width < portBox.x, 'Preview must clear the output port');
+      await page.screenshot({ path: resolve(artifacts, `image-preview-${width}.png`) });
+      if (touch) {
+        await button.tap();
+      } else {
+        await button.click();
+        await expect(preview).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(preview).toBeHidden();
+        await page.mouse.move(width - 1, 120);
+        await target.focus();
+        await expect(button).toHaveCSS('opacity', '0');
+        await page.keyboard.press('Tab');
+        await expect(button).toBeFocused();
+        await expect(button).toHaveCSS('opacity', '1');
+        await expect(button).toHaveCSS('outline-style', 'solid');
+        await page.keyboard.press('Enter');
+      }
+      await expect(preview).toBeVisible();
+      await expect(preview.locator('img')).toBeVisible();
+      await page.keyboard.press('Escape');
+      const edge = page.locator('.react-flow__edge-path');
+      const initialEdge = await edge.getAttribute('d');
+      const name = await target.locator('.canvas-node-heading b').textContent();
+      if (!touch) await frame.hover();
+      await target.getByRole('button', { name: '下一张' }).click();
+      await expect(target.locator('.canvas-node-heading b')).toHaveText(name);
+      await expect.poll(() => picture.evaluate((img) => img.naturalHeight)).toBe(1650);
+      if (previewLayout) {
+        await expect(target.locator('.canvas-node-heading')).toContainText('1100 × 1650');
+        await expect.poll(() => aspect(frame)).toBeCloseTo(1100 / 1650, 1);
+        // The right port must follow the narrower portrait frame.
+        const portraitFrame = await frame.boundingBox();
+        const portraitPort = await target.locator('[data-handleid="output"]').boundingBox();
+        assert(portraitPort.x - portraitFrame.x - portraitFrame.width < 16);
+        await expect(edge).not.toHaveAttribute('d', initialEdge);
+        await page.mouse.move(width - 1, 120);
+        await target.getByRole('button', { name: '下一张' }).blur();
+        await page.screenshot({ path: resolve(artifacts, `image-proportions-${width}.png`) });
+        if (!touch) await frame.hover();
+        await target.getByRole('button', { name: '下一张' }).click();
+        await expect(target.locator('.canvas-node-heading')).toContainText('2048 × 2048');
+        await expect.poll(() => aspect(frame)).toBeCloseTo(1, 2);
+        if (!touch) await frame.hover();
+        await target.getByRole('button', { name: '上一张' }).click();
+      }
+      if (!touch) await frame.hover();
+      await target.getByRole('button', { name: '上一张' }).click();
+      if (previewLayout) await expect(target.locator('.canvas-node-heading')).toContainText('1100 × 880');
+      await expect(edge).toHaveAttribute('d', initialEdge);
+      await page.close();
+      console.log(`${width}px: inline image preview passed`);
+      continue;
+    }
     const start = page.getByRole('group', { name: '开始创作' });
     const hint = start.getByText('双击画布，添加节点');
     const entries = start.getByRole('button');
@@ -339,6 +525,82 @@ try {
       console.error(await page.locator('body').innerText());
       throw error;
     });
+    if (materialsOnly) {
+      empty = false;
+      await page.reload();
+      const target = page.locator('.react-flow__node[data-id="creation:d"]');
+      await target.click();
+      const editor = page.getByRole('dialog', { name: '图片生成', exact: true });
+      const upload = editor.getByRole('button', { name: '上传参考图' });
+      const menu = page.getByRole('menu', { name: '添加素材' });
+      const prompt = editor.getByRole('textbox', { name: '提示词' });
+      await prompt.fill('保留手写提示词。');
+      await upload.click();
+      await expect(menu.getByRole('menuitem')).toHaveText(['选择商品实拍', '从案例灵感选取', '本地上传']);
+      await expect(menu).toHaveCSS('background-color', 'rgb(40, 41, 44)');
+      await expect(menu).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: resolve(artifacts, `materials-${width}.png`), animations: 'disabled' });
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden();
+      await expect(upload).toBeFocused();
+      await expect(editor).toBeVisible();
+
+      await upload.click();
+      await prompt.click({ position: { x: 220, y: 12 } });
+      await expect(menu).toBeHidden();
+      await expect(editor).toBeVisible();
+
+      await upload.click();
+      await menu.getByRole('menuitem', { name: '选择商品实拍' }).click();
+      const photos = page.getByRole('dialog', { name: '选择商品实拍' });
+      await photos.getByRole('button', { name: '实拍 1', exact: true }).click();
+      await photos.getByRole('button', { name: '实拍 2', exact: true }).click();
+      await photos.getByRole('button', { name: '添加 2 张' }).click();
+      if (width === 1280) {
+        await expect(photos.getByRole('alert')).toBeVisible();
+        await expect(photos.getByRole('button', { name: /实拍 1.*已添加/ })).toBeDisabled();
+        await photos.getByRole('button', { name: '添加 1 张' }).click();
+      }
+      await expect(photos).toBeHidden();
+      assert.deepEqual(writes.map(({ source_id, expected_version }) => [source_id, expected_version]),
+        width === 1280 ? [['photo', 1], ['side-photo', 2], ['side-photo', 2]] : [['photo', 1], ['side-photo', 2]]);
+
+      await upload.click();
+      await menu.getByRole('menuitem', { name: '从案例灵感选取' }).click();
+      const cases = page.getByRole('dialog', { name: '添加案例参考' });
+      await expect(cases.getByRole('button', { name: '暂不可引用' })).toBeDisabled();
+      await cases.getByRole('button', { name: '添加为参考' }).click();
+      await expect(cases).toBeHidden();
+      assert.equal(writes.at(-1).source_id, inspiration.id);
+      assert.equal(writes.at(-1).kind, 'case');
+
+      await upload.click();
+      const file = page.waitForEvent('filechooser');
+      await menu.getByRole('menuitem', { name: '本地上传' }).click();
+      const chooser = await file;
+      assert.equal(await chooser.element().getAttribute('accept'), 'image/jpeg,image/png,image/webp');
+      await chooser.setFiles(fixturePhoto);
+      await expect(editor.getByRole('list', { name: '参考素材' }).getByRole('listitem')).toHaveCount(4);
+      await expect(prompt).toHaveText('保留手写提示词。');
+      assert.equal(writes.at(-1).source_id, 'local-file');
+
+      video = true;
+      draft = { ...initialDraft, purpose: 'video', video_parameters: defaultVideo };
+      await page.reload();
+      await target.click();
+      const videoEditor = page.getByRole('dialog', { name: '视频生成', exact: true });
+      await videoEditor.getByRole('button', { name: '上传参考素材' }).click();
+      await expect(menu.getByRole('menuitem')).toHaveCount(3);
+      const videoFile = page.waitForEvent('filechooser');
+      await menu.getByRole('menuitem', { name: '本地上传' }).click();
+      const videoChooser = await videoFile;
+      assert.match(await videoChooser.element().getAttribute('accept'), /video\/mp4/);
+      await videoChooser.setFiles({ name: 'clip.mp4', mimeType: 'video/mp4', buffer: Buffer.from('fixture') });
+      await expect(videoEditor.getByRole('button', { name: '插入参考 1 标签' })).toBeVisible();
+      await page.close();
+      console.log(`${width}px: canvas photo, case and local upload sources passed`);
+      continue;
+    }
     if (visibilityOnly) {
       empty = false;
       await page.reload();
@@ -530,15 +792,8 @@ try {
       preview.y + preview.height < panel.y,
       'Editor should leave the selected preview visible',
     );
-    await sources.click();
-    await page.getByRole('menuitem', { name: '商品实拍', exact: true }).click();
-    await expect(
-      page.getByRole('dialog', { name: '商品实拍' }).getByText('实拍 1 · V1'),
-    ).toBeVisible();
-    await page.keyboard.press('Escape');
     for (const [name, title] of [
       ['应用模板', '应用公司模板'],
-      ['添加案例', '添加案例参考'],
       ['公司资产', '引用公司资产'],
     ]) {
       await sources.click();

@@ -11,7 +11,7 @@ export function QuickParameterPopover({
   value?: string;
   open: boolean;
   disabled: boolean;
-  width?: 'wide' | 'compact';
+  width?: 'wide' | 'compact' | 'count';
   anchored?: boolean;
   icon?: ReactNode;
   triggerContent?: ReactNode;

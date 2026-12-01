@@ -8,6 +8,7 @@ import { TemplatePicker } from '../templates/TemplatePicker';
 import { ParametersFields } from './ParametersFields';
 import { ReferenceStrip } from './ReferenceStrip';
 import { CanvasComposer } from './CanvasComposer';
+import { QuickPhotoPicker } from './QuickMaterials';
 import { CanvasPromptField, DraftPromptField, type CanvasMentionMaterial } from './CanvasPromptField';
 import { promptLimit, referencePattern, referenceTag } from './canvasPromptReferences';
 import type { CanvasPromptHandle } from './useCanvasPromptEditor';
@@ -75,7 +76,8 @@ export function CreationEditor({
   const video = values.video ?? savedVideo;
   const canvasPrompt = useRef<CanvasPromptHandle>(null);
   const text = useRef<HTMLTextAreaElement>(null);
-  const [picker, setPicker] = useState<'case' | 'template'>();
+  const localFile = useRef<HTMLInputElement>(null);
+  const [picker, setPicker] = useState<'case' | 'template' | 'photos'>();
   const [working, setBusy] = useState(false);
   const busy = working || externalBusy;
   const [error, setError] = useState('');
@@ -191,6 +193,28 @@ export function CreationEditor({
     }
     run(() => uploadReference(draft, token, file), 'references');
   }
+  function openCanvasUpload() {
+    setPicker(undefined);
+    setError('');
+    localFile.current?.click();
+  }
+
+  function addPhotos(photos: Product['photos']) {
+    run(async () => {
+      let updated = draft;
+      try {
+        for (const photo of photos) {
+          if (updated.references.some((ref) => ref.file_id === photo.file_id)) continue;
+          updated = await addProductPhotoReference(updated, token, photo);
+        }
+      } catch (cause) {
+        if (updated !== draft) onSaved(updated);
+        throw cause;
+      }
+      return updated;
+    }, 'references');
+  }
+
   const feedback = (
     <>
       {dangling && (
@@ -367,11 +391,25 @@ export function CreationEditor({
       className={`work-form creative-editor${inCanvas ? ' creative-in-canvas' : ' work-card'}`}
       aria-label="创作编辑器"
     >
+      {inCanvas && imageExecution && (
+        <input
+          ref={localFile}
+          type="file"
+          hidden
+          disabled={busy}
+          aria-label="本地上传文件"
+          accept={`image/jpeg,image/png,image/webp${isVideo ? ',video/mp4' : ''}`}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            upload(file);
+          }}
+        />
+      )}
       {inCanvas && imageExecution ? (
         <CanvasComposer
           execution={imageExecution}
           draft={draft}
-          product={product}
           token={token}
           values={{ ...values, video }}
           busy={busy}
@@ -387,14 +425,18 @@ export function CreationEditor({
           onRememberCaret={() => canvasPrompt.current?.rememberCaret()}
           onChangeParameters={edit}
           onTemplate={() => setPicker('template')}
-          onCase={() => setPicker('case')}
+          onCase={() => {
+            setError('');
+            setPicker('case');
+          }}
           onClearTemplate={() =>
             run(() => draftWrite(draft, token, '/template/clear', {}), 'references')
           }
-          onUpload={upload}
-          onPickPhoto={(photo) =>
-            run(() => addProductPhotoReference(draft, token, photo), 'references')
-          }
+          onUpload={openCanvasUpload}
+          onPhotos={() => {
+            setError('');
+            setPicker('photos');
+          }}
           onResetParameters={resetParameters}
           onGenerate={async (submit) => {
             start();
@@ -431,6 +473,20 @@ export function CreationEditor({
           )}
           <footer className="work-actions creative-footer">{storyboard}{draftActions}</footer>
         </>
+      )}
+      {picker === 'photos' && (
+        <QuickPhotoPicker
+          product={product}
+          references={draft.references}
+          busy={busy}
+          error={error}
+          onClose={() => {
+            setError('');
+            setPicker(undefined);
+          }}
+          onAdd={addPhotos}
+          onUpload={openCanvasUpload}
+        />
       )}
       {picker === 'case' && (
         <Modal title="添加案例参考" onClose={() => setPicker(undefined)} busy={busy}>

@@ -19,6 +19,12 @@ export type CanvasMentionMaterial = Material & {
 type Choice = Material & { reference?: Reference; attach?: CanvasMentionMaterial['attach'] };
 type Mention = { start: number; end: number; query: string };
 
+const mentionLabels = {
+  quick: { hint: '输入 @ 引用已添加的图片', list: '已添加图片', empty: '没有匹配的图片' },
+  canvas: { hint: '输入 @ 引用画布素材', list: '画布素材', empty: '没有匹配的画布素材' },
+  batch: { hint: '输入 @ 引用此项已添加的参考素材', list: '此项已添加的参考素材', empty: '没有匹配的参考素材' },
+};
+
 function mentionAt(view: EditorView): Mention | undefined {
   const { empty, $from } = view.state.selection;
   const before = $from.nodeBefore?.text;
@@ -63,7 +69,7 @@ export function CanvasPromptField({
   materials?: CanvasMentionMaterial[];
   preview?: (ref: Reference) => string | undefined;
   onAttach?: (attach: CanvasMentionMaterial['attach']) => ReturnType<CanvasMentionMaterial['attach']>;
-  variant?: 'canvas' | 'quick';
+  variant?: keyof typeof mentionLabels;
   referenceLabel?: (ref: Reference) => string;
 }) {
   const id = useId();
@@ -77,8 +83,10 @@ export function CanvasPromptField({
   const query = mention?.query.toLocaleLowerCase() ?? '';
   const matches = (label: string) => label.toLocaleLowerCase().includes(query);
   const quick = variant === 'quick';
+  const canvas = variant === 'canvas';
+  const labels = mentionLabels[variant];
   const linked: Choice[] = mention ? references
-    .filter((ref) => !quick || ref.media === 'image')
+    .filter((ref) => (!quick && video) || canvas || ref.media === 'image')
     .map((ref) => ({
       id: ref.id, media: ref.media, label: referenceLabel?.(ref) ?? ref.label,
       preview: preview?.(ref), reference: ref,
@@ -88,7 +96,8 @@ export function CanvasPromptField({
   const choices = [...linked, ...available];
   const active = Math.min(index, choices.length - 1);
   const open = Boolean(mention);
-  const placeholder = video ? '描述商品视频的场景、动作和镜头运动…' : '描述你想生成的商品画面，例如背景、光线和构图…';
+  const guidance = video ? '描述场景、动作和镜头' : '描述画面、光线和构图';
+  const placeholder = `${guidance}，${labels.hint}`;
   const editor = useCanvasPromptEditor(mount, {
     prompt,
     readOnly: busy || pending,
@@ -99,6 +108,7 @@ export function CanvasPromptField({
       class: 'canvas-prompt-editor',
       role: 'textbox',
       'aria-label': '提示词',
+      'aria-placeholder': placeholder,
       'aria-multiline': 'true',
       'aria-autocomplete': 'list',
       'aria-readonly': String(busy || pending),
@@ -154,7 +164,7 @@ export function CanvasPromptField({
       const above = bounds.top - top - 14;
       const below = bottom - bounds.bottom - 14;
       const preferredHeight = Math.min(menu.scrollHeight, 220);
-      const flip = (!quick || below < preferredHeight) && (above >= preferredHeight || above > below);
+      const flip = (canvas || below < preferredHeight) && (above >= preferredHeight || above > below);
       menu.style.maxHeight = `${Math.max(0, Math.min(220, flip ? above : below))}px`;
       menu.style.top = `${flip ? bounds.top - menu.offsetHeight - 6 : bounds.bottom + 6}px`;
       menu.style.left = `${Math.max(8, Math.min(bounds.left, document.documentElement.clientWidth - menu.offsetWidth - 8))}px`;
@@ -170,7 +180,7 @@ export function CanvasPromptField({
       window.visualViewport?.removeEventListener('resize', place);
       window.visualViewport?.removeEventListener('scroll', place);
     };
-  }, [choices.length, editor.view, error, open, quick]);
+  }, [canvas, choices.length, editor.view, error, open]);
 
   useLayoutEffect(() => {
     const menu = popup.current;
@@ -240,13 +250,14 @@ export function CanvasPromptField({
   }
 
   return (
-    <div className="work-form creative-prompt" data-reference-mention-open={open || undefined}>
+    <div className="work-form creative-prompt" data-prompt-variant={variant}
+      data-reference-mention-open={open || undefined}>
       <div ref={mount} />
       {open && (
         <div className="canvas-mention-popup" data-variant={variant} ref={popup}>
-          <div id={id} role="listbox" aria-label={quick ? '已添加图片' : '画布素材'} aria-busy={pending}>
-            {quick && rows(linked, 0)}
-            {!quick && !!linked.length && (
+          <div id={id} role="listbox" aria-label={labels.list} aria-busy={pending}>
+            {!canvas && rows(linked, 0)}
+            {canvas && !!linked.length && (
               <div role="group" aria-label="已引用">
                 <div className="canvas-mention-caption" aria-hidden="true">已引用</div>
                 {rows(linked, 0)}
@@ -259,7 +270,7 @@ export function CanvasPromptField({
               </div>
             )}
           </div>
-          {!choices.length && <p role="status">{quick ? '没有匹配的图片' : '没有匹配的画布素材'}</p>}
+          {!choices.length && <p role="status">{labels.empty}</p>}
           {error && <p role="alert">{error}</p>}
         </div>
       )}

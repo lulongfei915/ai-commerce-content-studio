@@ -5,6 +5,7 @@ import { chromium, expect } from '@playwright/test';
 
 const origin = process.env.STUDIO_QUICK_URL ?? 'http://127.0.0.1:5179';
 const modelsOnly = process.argv.includes('--models-only');
+const countsOnly = process.argv.includes('--counts-only');
 const artifacts = resolve(import.meta.dirname, '../../../output/playwright/quick-composer');
 const fixtureAssets = resolve(import.meta.dirname, '../../../prototype/assets');
 const fixturePhoto = resolve(fixtureAssets, 'sneaker-white.jpg');
@@ -95,7 +96,7 @@ try {
     };
     const writes = [];
     const errors = [];
-    let draftCreated = modelsOnly || width !== 1600;
+    let draftCreated = modelsOnly || countsOnly || width !== 1600;
     let job;
     let originalPrompt;
     const optimizedPrompt = '柔和自然光，突出帆布鞋的纹理与轮廓。';
@@ -261,6 +262,30 @@ try {
 
     await page.goto(origin);
     const editor = page.getByRole('region', { name: '快捷创作' });
+    async function verifyCountGrid() {
+      const countLabel = media === 'image' ? '生成张数' : '生成条数';
+      const count = editor.getByRole('button', { name: new RegExp(countLabel) });
+      await count.click();
+      const options = editor.getByRole('group', { name: countLabel });
+      await expect(options).toBeInViewport({ ratio: 1 });
+      const buttons = options.getByRole('button');
+      await expect(buttons).toHaveCount(6);
+      const boxes = await Promise.all((await buttons.all()).map((option) => option.boundingBox()));
+      expect(boxes.slice(0, 3).map((box) => box.y)).toEqual(Array(3).fill(boxes[0].y));
+      expect(boxes.slice(3).map((box) => box.y)).toEqual(Array(3).fill(boxes[3].y));
+      expect(boxes[3].y).toBeGreaterThan(boxes[0].y);
+      await page.screenshot({ path: resolve(artifacts, `${media}-${width}-count.png`) });
+      const label = media === 'image' ? '2 张' : '2 条';
+      await options.getByRole('button', { name: label, exact: true }).click();
+      await expect(count).toHaveText(label);
+    }
+    if (countsOnly) {
+      await verifyCountGrid();
+      expect(errors).toEqual([]);
+      await page.close();
+      console.log(`${width}px ${media}: count grid passed`);
+      continue;
+    }
     if (media === 'image') {
       const taskTrigger = page.getByRole('button', { name: /切换任务，当前/ });
       const taskMenu = page.locator('.studio-task-menu');
@@ -407,7 +432,6 @@ try {
     await expect(applyTemplate).toBeVisible();
     await page.screenshot({ path: resolve(artifacts, `${media}-${width}-composer.png`) });
     const specs = editor.getByRole('button', { name: /画面规格/ });
-    const count = editor.getByRole('button', { name: /生成张数|生成条数/ });
     await expect(editor.getByRole('button', { name: '创作设置', exact: true })).toHaveCount(0);
     await verifyModelMenu();
     if (media === 'video') {
@@ -430,9 +454,7 @@ try {
     await page.keyboard.press('Escape');
     await expect(dimensions).toHaveCount(0);
     await expect(specs).toBeFocused();
-    await count.click();
-    await editor.getByRole('button', { name: media === 'image' ? '2 张' : '2 条', exact: true }).click();
-    await expect(count).toHaveText(media === 'image' ? '2 张' : '2 条');
+    await verifyCountGrid();
     expect(writes).toEqual([]);
     await specs.click();
     await prompt.click();

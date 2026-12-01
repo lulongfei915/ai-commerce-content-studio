@@ -4,15 +4,20 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const origin = process.env.STUDIO_PREVIEW_URL ?? 'http://127.0.0.1:5173';
+const batchEditingOnly = process.argv.includes('--batch-editing-only');
 const output = resolve(import.meta.dirname, '../../../output/playwright/workspace-styles');
 const photo = resolve(import.meta.dirname, '../../../prototype/assets/sneaker-white.jpg');
+const uploadName = '微信图片_20261129175037_251_60_reference.jpg';
 const product = {
   id: 'product', sku: 'CUP-01', name: '咖啡杯', category: 'apparel', version: 1,
-  facts: {}, photos: [{ file_id: 'unavailable', version: 1 }, { file_id: 'available', version: 1 }],
+  facts: {}, photos: [{ file_id: 'available', version: 1 }, { file_id: 'detail-photo', version: 1 }],
 };
 const task = {
   id: 'task', name: '咖啡杯制作', version: 1, status: 'draft', products: [product],
-  positions: [{ id: 'position', product_id: product.id, purpose: 'main', status: 'unfilled' }],
+  positions: [
+    { id: 'position', product_id: product.id, purpose: 'main', status: 'unfilled' },
+    { id: 'video-position', product_id: product.id, purpose: 'video', status: 'unfilled' },
+  ],
 };
 const parameters = { model: 'seedream-5.5', ratio: '1:1', resolution: '1K', count: 1 };
 
@@ -20,7 +25,8 @@ await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
   for (const width of [1280, 390, 320]) {
-    const page = await browser.newPage({ viewport: { width, height: 800 } });
+    const hasTouch = width < 700;
+    const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch });
     const errors = [];
     const sources = [];
     let showTaskResults = false;
@@ -28,6 +34,7 @@ try {
       id, task_id: task.id, product_id: product.id, entry: 'batch', purpose: 'main',
       batch_position_id: 'position', version: 1, references: [], prompt: index ? '展示商品细节' : '',
       parameters: index ? { ...parameters, ratio: '16:9', count: 2 } : parameters,
+      batch_overrides: index ? ['prompt', 'count', 'ratio', 'resolution'] : [],
     }));
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript(() => {
@@ -53,7 +60,19 @@ try {
       }
       if (path === '/tasks/task') return json(task);
       if (path === '/tasks/task/batches/image') return json({ ...parameters, prompt: '', version: 0 });
-      if (path === '/tasks/task/creations') return json(drafts);
+      if (batchEditingOnly && path === '/tasks/task/creations') {
+        return json(new URL(route.request().url()).searchParams.get('entry') === 'batch' ? drafts : []);
+      }
+      if (path === '/tasks/task/batches/image/items/second/restore') {
+        expect(route.request().postDataJSON()).toEqual({ expected_version: 1, field: 'parameters' });
+        drafts[1] = { ...drafts[1], parameters, version: 2, batch_overrides: ['prompt'] };
+        return json(drafts[1]);
+      }
+      if (path === '/creations/second/readiness') return json({ issues: [] });
+      if (path === '/tasks/task/creations') return json([...drafts, {
+        ...drafts[1], id: 'video', purpose: 'video', batch_position_id: 'video-position', prompt: '展示商品全貌',
+        video_parameters: { model: 'seedance-2.0', ratio: '16:9', resolution: '720p', duration: 5, count: 1 },
+      }]);
       if (path === '/templates') return json({ items: [{
         id: 'template', published_version: 1,
         content: { name: '商品棚拍', purpose: 'main', prompt: '柔和侧光', parameters },
@@ -88,35 +107,73 @@ try {
       }
       if (path === '/tasks/task/results' && showTaskResults) return json([{
         asset_id: 'result', version_id: 'v1', label: '咖啡杯主图', product_id: product.id,
-        media: 'image', status: 'approved', version: 1, file_version: 1, previewable: true,
+        media: 'image', status: 'approved', version: 1, file_version: 1, previewable: true, referenceable: true,
       }]);
       if (path === '/creations/first/readiness') return json({ blockers: [], warnings: [], ready: true });
-      if (path.endsWith('/unavailable/preview')) return route.fulfill({ status: 404 });
       if (path.endsWith('/preview')) return route.fulfill({ path: photo, contentType: 'image/jpeg' });
       if (path === '/files/uploads') return json({ id: 'upload', upload_path: '/api/v1/test-upload' });
       if (path === '/test-upload') return route.fulfill({ status: 204 });
       if (path === '/files/upload/complete') return json({ id: 'upload' });
+      if (path === '/creations/first/references/upload') {
+        const method = route.request().method();
+        const { expected_version, usage } = method === 'PATCH' ? route.request().postDataJSON()
+          : { expected_version: Number(new URL(route.request().url()).searchParams.get('expected_version')) };
+        expect(expected_version).toBe(drafts[0].version);
+        drafts[0] = {
+          ...drafts[0], version: drafts[0].version + 1,
+          references: method === 'DELETE' ? drafts[0].references.filter(({ id }) => id !== 'upload')
+            : drafts[0].references.map((ref) => ref.id === 'upload' ? { ...ref, usage } : ref),
+          prompt: method === 'DELETE' ? drafts[0].prompt.replaceAll('[[ref:upload]]', '') : drafts[0].prompt,
+        };
+        return json(drafts[0]);
+      }
       if (path === '/creations/first/references') {
         const input = route.request().postDataJSON();
         sources.push(input.source_id);
+        const label = input.source_id === 'upload' ? uploadName
+          : input.source_id === 'case' ? '自然光案例' : '商品实拍';
         drafts[0] = {
           ...drafts[0], version: drafts[0].version + 1,
           references: [...drafts[0].references, {
             id: input.source_id, ...input, origin: 'independent', file_id: input.source_id,
-            file_version: 1, media: 'image', label: input.source_id === 'upload' ? 'reference.jpg' : '商品实拍',
+            file_version: 1, media: 'image', label,
           }],
         };
         return json(drafts[0]);
       }
       return json([]);
     });
-    await page.goto(origin);
+    await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await expect(page.locator('.workspace')).toBeVisible();
     const nav = async (name) => {
       const open = page.getByRole('button', { name: '打开工作区导航' });
       if (await open.isVisible()) await open.click();
       await page.getByRole('navigation', { name: '工作区' }).getByRole('button', { name, exact: true }).click();
     };
+    if (batchEditingOnly) {
+      await nav('批量制作');
+      const list = page.getByRole('list', { name: '生成项清单' });
+      const editor = page.locator('.batch-editor');
+      await list.getByRole('button', { name: '编辑', exact: true }).last().click();
+      await expect(editor.getByRole('textbox', { name: '提示词' })).toHaveText('展示商品细节');
+      await expect(editor.getByText('输入已核对')).toHaveCount(0);
+      await expect(editor.getByLabel('更多操作', { exact: true })).toHaveCount(0);
+      await expect(editor.getByRole('button', { name: '参考素材' })).toBeVisible();
+      await expect(editor.getByRole('button', { name: '使用公共设置' })).toBeVisible();
+      await page.screenshot({ path: resolve(output, `batch-editing-${width}.png`) });
+      await editor.getByRole('button', { name: '使用公共设置' }).click();
+      await expect(editor.getByRole('button', { name: '使用公共设置' })).toHaveCount(0);
+      await expect(editor.getByRole('textbox', { name: '提示词' })).toHaveText('展示商品细节');
+      if (width < 1100) await page.getByRole('dialog').getByRole('button', { name: '关闭' }).click();
+      await list.getByRole('button', { name: '第 02 项更多操作' }).click();
+      await expect(page.getByRole('menuitem', { name: '复制生成项' })).toBeVisible();
+      await page.getByRole('menuitem', { name: '导入已有配置' }).click();
+      await expect(page.getByText('暂无同用途的来源草稿')).toBeVisible();
+      expect(errors).toEqual([]);
+      await page.close();
+      console.log(`${width}px batch editing passed`);
+      continue;
+    }
     for (const [key, view, searchName] of [
       ['cases', '案例灵感', '搜索案例'], ['review', '审核中心', '搜索资产'],
       ['library', '资产与交付', '搜索资产'],
@@ -174,23 +231,23 @@ try {
     await templates.getByRole('button', { name: '确认应用' }).click();
     await expect(page.getByRole('button', { name: '切换模板 · V1' })).toBeVisible();
     const prompt = page.getByRole('textbox', { name: '提示词', exact: true });
-    await expect(prompt).toHaveValue('柔和侧光');
+    await expect(prompt).toHaveText('柔和侧光');
     const shortcut = page.getByRole('button', { name: '快捷词', exact: true });
     await shortcut.click();
     const cards = page.getByRole('group', { name: '快捷词' });
     await cards.getByRole('button', { name: '自然质感' }).click();
     await expect(shortcut).toBeFocused();
-    await expect(prompt).toHaveValue('柔和侧光\n保留商品的自然质感。');
+    await expect(prompt).toHaveText('柔和侧光\n保留商品的自然质感。');
     const inspiration = page.getByRole('dialog', { name: '案例灵感' });
     await page.getByRole('button', { name: '更多灵感' }).click();
     await expect(inspiration.getByRole('searchbox', { name: '搜索案例名称或来源' })).toBeVisible();
     await inspiration.getByRole('button', { name: '添加为参考' }).click();
     await expect(inspiration).toHaveCount(0);
-    await expect(prompt).toHaveValue('柔和侧光\n保留商品的自然质感。');
-    const material = page.getByRole('button', { name: '添加参考' });
+    await expect(prompt).toHaveText('柔和侧光\n保留商品的自然质感。');
+    const material = page.getByRole('button', { name: '参考素材', exact: true });
     await material.click();
     const materialMenu = page.getByRole('menu', { name: '添加素材' });
-    await expect(materialMenu.getByRole('menuitem')).toHaveText(['选择商品实拍', '从案例灵感选取', '本地上传']);
+    await expect(materialMenu.getByRole('menuitem')).toHaveText(['选择商品实拍', '从案例灵感选取', '本地上传', '任务作品']);
     await materialMenu.getByRole('menuitem', { name: '从案例灵感选取' }).click();
     await expect(inspiration).toBeVisible();
     await page.keyboard.press('Escape');
@@ -198,33 +255,64 @@ try {
     await material.click();
     await materialMenu.getByRole('menuitem', { name: '选择商品实拍' }).click();
     const photos = page.getByRole('dialog', { name: '选择商品实拍' });
-    await photos.getByRole('button', { name: '实拍 2' }).click();
+    await photos.getByRole('button', { name: '实拍 1' }).click();
     await photos.getByRole('button', { name: '添加 1 张' }).click();
     await expect(photos).toHaveCount(0);
     await material.click();
     const chooser = page.waitForEvent('filechooser');
     await materialMenu.getByRole('menuitem', { name: '本地上传' }).click();
-    await (await chooser).setFiles({ name: 'reference.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('fixture') });
-    await expect(page.getByRole('button', { name: '管理参考' })).toContainText('参考 · 3');
-    const openReference = () => page.getByRole('button', { name: '管理参考' }).click();
-    await openReference();
-    await expect(page.getByRole('button', { name: '实拍 1 · 预览不可用', exact: true })).toBeVisible();
-    const available = page.getByRole('button', { name: '实拍 2 · 已添加', exact: true });
-    await expect.poll(() => available.locator('img').evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
-    await expect(available).toBeDisabled();
-    await expect(page.getByText('暂无任务作品', { exact: true })).toBeVisible();
+    await (await chooser).setFiles({ name: uploadName, mimeType: 'image/jpeg', buffer: Buffer.from('fixture') });
+    const attachments = page.getByRole('list', { name: '本次生成素材' });
+    await expect(attachments.getByRole('listitem')).toHaveCount(3);
+    await expect(page.getByRole('button', { name: '管理参考' })).toHaveCount(0);
+    const uploaded = attachments.getByRole('listitem', { name: uploadName, exact: true });
+    await expect(uploaded.getByRole('button', { name: /^移除图片/ })).toBeVisible();
+    await expect.poll(() => uploaded.locator('img').evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+    await prompt.fill('参考@微信');
+    await page.getByRole('option', { name: uploadName }).click();
+    await expect(prompt.locator('[data-prompt-reference="upload"]')).toBeVisible();
+    await expect(materialMenu).toBeHidden();
+    const [tile, field] = await Promise.all([uploaded.boundingBox(), prompt.boundingBox()]);
+    expect(tile.y + tile.height).toBeLessThanOrEqual(field.y);
     await expect(page.locator('input[type=file]')).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await page.screenshot({ path: resolve(output, `batch-${width}.png`) });
-    await expect(page.getByRole('region', { name: '已添加参考' })).toContainText('reference.jpg');
+    if (hasTouch) expect((await material.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: resolve(output, `batch-${width}.png`), animations: 'disabled' });
+    if (width === 1280) {
+      await page.locator('.batch-panel').screenshot({ path: resolve(output, 'batch-reference-panel.png') });
+    }
     expect(sources).toEqual(['case', 'available', 'upload']);
-    await page.getByRole('button', { name: '添加案例参考' }).click();
-    await expect(page.getByRole('searchbox', { name: '搜索案例名称或来源' })).toBeVisible();
+    await uploaded.getByRole('button', { name: /^图片 \d+ 用途$/ }).click();
+    await page.getByRole('menuitem', { name: '构图参考' }).click();
+    await expect.poll(() => drafts[0].references.find(({ id }) => id === 'upload')?.usage).toBe('composition');
+    await expect(uploaded.getByRole('button', { name: /^图片 \d+ 用途$/ }))
+      .toHaveAttribute('title', '构图参考');
+    await uploaded.getByRole('button', { name: /^移除图片/ }).click();
+    await expect(attachments.getByRole('listitem')).toHaveCount(2);
+    await expect(prompt.locator('[data-prompt-reference="upload"]')).toHaveCount(0);
+    const openResults = async () => {
+      await material.click();
+      await materialMenu.getByRole('menuitem', { name: '任务作品' }).click();
+      return page.getByRole('dialog', { name: '任务作品' });
+    };
+    const emptyResults = await openResults();
+    await expect(emptyResults.getByText('暂无任务作品', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
     showTaskResults = true;
-    await page.getByRole('button', { name: '返回', exact: true }).click();
-    await openReference();
-    const taskResult = page.getByRole('button', { name: /咖啡杯主图/ });
+    const results = await openResults();
+    const taskResult = results.getByRole('button', { name: /咖啡杯主图/ });
     await expect.poll(() => taskResult.locator('img').evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+    await taskResult.click();
+    await results.getByRole('button', { name: '引用到此项' }).click();
+    await expect(results).toHaveCount(0);
+    await expect(attachments.getByRole('listitem')).toHaveCount(3);
+    expect(sources).toEqual(['case', 'available', 'upload', 'v1']);
+    await page.getByRole('button', { name: '关闭', exact: true }).click();
+    await page.getByRole('tab', { name: '批量视频' }).click();
+    await list.getByRole('button', { name: '编辑', exact: true }).click();
+    await expect(material).toBeVisible();
+    await expect(page.getByRole('button', { name: /^视频时长/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^生成条数/ })).toBeVisible();
     expect(errors).toEqual([]);
     await page.close();
     console.log(`${width}px search and batch styles passed`);
