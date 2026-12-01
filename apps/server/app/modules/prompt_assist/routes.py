@@ -98,7 +98,7 @@ def assist(
     require_permission(identity, Permission.CREATE)
     tenant = identity.tenant.id
     lock_budget(db, tenant)
-    draft = get_creation(db, tenant, identifier, lock=True)
+    draft = get_creation(db, tenant, identifier, user=identity.user.id, lock=True)
     require_unsubmitted(db, draft)
     check_version(draft.version, data.expected_version)
     product = get_product(db, tenant, draft.product_id)
@@ -216,7 +216,7 @@ def assist(
 @router.get("/creations/{identifier}/assistances")
 def recent(identifier: str, identity: ActiveIdentity, db: Database) -> list[AssistanceView]:
     require_permission(identity, Permission.CREATE)
-    get_creation(db, identity.tenant.id, identifier)
+    get_creation(db, identity.tenant.id, identifier, user=identity.user.id)
     records = db.scalars(
         select(ModelCall)
         .where(
@@ -257,7 +257,7 @@ def read(identifier: str, identity: ActiveIdentity, db: Database) -> AssistanceV
 def change(identifier: str, identity: WriteIdentity, db: Database, undo: bool) -> CreationView:
     require_permission(identity, Permission.CREATE)
     item = own(db, identity.tenant.id, identity.user.id, identifier)
-    draft = get_creation(db, identity.tenant.id, item.creation_id, lock=True)
+    draft = get_creation(db, identity.tenant.id, item.creation_id, user=identity.user.id, lock=True)
     require_unsubmitted(db, draft)
     if not item.suggestion or item.status != ("applied" if undo else "ready"):
         raise HTTPException(409, "assistance_unavailable")

@@ -53,6 +53,7 @@ from .service import (
     build_input_snapshot,
     get_creation,
     member_product,
+    personal_quick_slot,
     readiness,
     reuse_configuration,
     save,
@@ -64,9 +65,16 @@ router = APIRouter(tags=["共用创作草稿"])
 
 
 def entry_filter(entry: CreationEntry) -> ColumnElement[bool]:
+    match = Creation.entry == entry
     if entry == "quick":
-        return or_(Creation.entry == entry, Creation.entry.is_(None))
-    return (Creation.entry == entry) & Creation.discarded.is_(False)
+        match = or_(match, Creation.entry.is_(None))
+    return match & Creation.discarded.is_(False)
+
+
+def primary_slots(entry: CreationEntry, user: str) -> tuple[str, ...]:
+    return ("primary", f"{entry}-primary", personal_quick_slot(user)) if entry == "quick" else (
+        "primary", f"{entry}-primary"
+    )
 
 
 @router.get("/creation-capabilities")
@@ -96,8 +104,10 @@ def list_creations(
         Creation.id > cursor,
         entry_filter(entry),
     )
+    if entry == "quick":
+        query = query.where(Creation.owner_id == identity.user.id)
     if primary:
-        query = query.where(Creation.slot.in_(("primary", f"{entry}-primary")))
+        query = query.where(Creation.slot.in_(primary_slots(entry, identity.user.id)))
     return [view(item) for item in db.scalars(query.order_by(Creation.id).limit(100))]
 
 
@@ -107,6 +117,7 @@ def create_creation(
 ) -> CreationView:
     require_permission(identity, Permission.CREATE)
     tenant = identity.tenant.id
+    owner = identity.user.id if data.entry == "quick" else None
     get_task(db, tenant, task_id, lock=True)
     product = member_product(db, tenant, task_id, data.product_id)
     position = None
@@ -120,18 +131,17 @@ def create_creation(
         if data.entry != "batch" or not position:
             raise HTTPException(422, "position_unavailable")
     if data.primary:
-        existing = db.scalar(
-            select(Creation)
-            .where(
-                Creation.tenant_id == tenant,
-                Creation.task_id == task_id,
-                Creation.product_id == product.id,
-                Creation.purpose == data.purpose,
-                Creation.slot.in_(("primary", f"{data.entry}-primary")),
-                entry_filter(data.entry),
-            )
-            .with_for_update()
+        query = select(Creation).where(
+            Creation.tenant_id == tenant,
+            Creation.task_id == task_id,
+            Creation.product_id == product.id,
+            Creation.purpose == data.purpose,
+            Creation.slot.in_(primary_slots(data.entry, identity.user.id)),
+            entry_filter(data.entry),
         )
+        if owner:
+            query = query.where(Creation.owner_id == owner)
+        existing = db.scalar(query.with_for_update())
         if existing is not None:
             return view(existing)
     if data.purpose != "video":
@@ -146,6 +156,7 @@ def create_creation(
     item = Creation(
         tenant_id=tenant,
         task_id=task_id,
+        owner_id=owner,
         product_id=product.id,
         purpose=data.purpose,
         prompt=data.prompt,
@@ -153,7 +164,7 @@ def create_creation(
         video_parameters=(data.video_parameters or VideoParameters()).model_dump()
         if data.purpose == "video"
         else None,
-        slot=f"{data.entry}-primary" if data.primary else new_id(),
+        slot=primary_slots(data.entry, identity.user.id)[-1] if data.primary else new_id(),
         entry=data.entry,
         batch_position_id=data.position_id,
     )
@@ -180,12 +191,12 @@ def create_creation(
 @router.get("/creations/{creation_id}")
 def read_creation(creation_id: str, identity: ActiveIdentity, db: Database) -> CreationView:
     require_permission(identity, Permission.VIEW)
-    return view(get_creation(db, identity.tenant.id, creation_id))
+    return view(get_creation(db, identity.tenant.id, creation_id, user=identity.user.id))
 
 
 def editable(db: Database, identity: WriteIdentity, identifier: str, expected: int) -> Creation:
     require_permission(identity, Permission.CREATE)
-    item = get_creation(db, identity.tenant.id, identifier, lock=True)
+    item = get_creation(db, identity.tenant.id, identifier, user=identity.user.id, lock=True)
     check_version(item.version, expected)
     require_unsubmitted(db, item)
     return item
@@ -197,14 +208,14 @@ def reuse_draft(
 ) -> CreationView:
     require_permission(identity, Permission.CREATE)
     tenant = identity.tenant.id
-    target = get_creation(db, tenant, creation_id)
+    target = get_creation(db, tenant, creation_id, user=identity.user.id)
     get_task(db, tenant, target.task_id, lock=True)
     db.expire(target)
     target = editable(db, identity, creation_id, data.expected_version)
-    source = get_creation(db, tenant, data.source_id)
+    source = get_creation(db, tenant, data.source_id, user=identity.user.id)
     if source.task_id != target.task_id:
         raise HTTPException(404, "creation_not_found")
-    source = get_creation(db, tenant, data.source_id, lock=True)
+    source = get_creation(db, tenant, data.source_id, user=identity.user.id, lock=True)
     if source.entry == "batch":
         reject("source_id", "draft_incompatible")
     check_version(source.version, data.source_version)
@@ -260,13 +271,15 @@ def apply_creation_template(
 @router.get("/creations/{creation_id}/readiness")
 def creation_readiness(creation_id: str, identity: ActiveIdentity, db: Database) -> Readiness:
     require_permission(identity, Permission.VIEW)
-    return Readiness(issues=readiness(db, get_creation(db, identity.tenant.id, creation_id)))
+    item = get_creation(db, identity.tenant.id, creation_id, user=identity.user.id)
+    return Readiness(issues=readiness(db, item))
 
 
 @router.get("/creations/{creation_id}/input-snapshot")
 def input_snapshot(creation_id: str, identity: ActiveIdentity, db: Database) -> InputSnapshot:
     require_permission(identity, Permission.VIEW)
-    return build_input_snapshot(db, get_creation(db, identity.tenant.id, creation_id))
+    item = get_creation(db, identity.tenant.id, creation_id, user=identity.user.id)
+    return build_input_snapshot(db, item)
 
 
 @router.post("/creations/{creation_id}/references")
@@ -274,7 +287,7 @@ def add_creation_reference(
     creation_id: str, data: ReferenceCreate, identity: WriteIdentity, db: Database
 ) -> CreationView:
     require_permission(identity, Permission.CREATE)
-    target = get_creation(db, identity.tenant.id, creation_id)
+    target = get_creation(db, identity.tenant.id, creation_id, user=identity.user.id)
     get_task(db, target.tenant_id, target.task_id, lock=True)
     db.expire(target)
     item = editable(db, identity, creation_id, data.expected_version)
@@ -319,7 +332,7 @@ def preview_creation_reference(
     creation_id: str, reference_id: str, identity: ActiveIdentity, db: Database, storage: Storage
 ) -> Response:
     require_permission(identity, Permission.VIEW)
-    item = get_creation(db, identity.tenant.id, creation_id)
+    item = get_creation(db, identity.tenant.id, creation_id, user=identity.user.id)
     ref = next((ref for ref in view(item).references if ref.id == reference_id), None)
     if ref is None or ref.media != "image":
         raise HTTPException(404, "reference_not_found")
@@ -342,7 +355,7 @@ def edit_creation_reference(
     creation_id: str, reference_id: str, data: ReferenceEdit, identity: WriteIdentity, db: Database
 ) -> CreationView:
     require_permission(identity, Permission.CREATE)
-    target = get_creation(db, identity.tenant.id, creation_id)
+    target = get_creation(db, identity.tenant.id, creation_id, user=identity.user.id)
     get_task(db, target.tenant_id, target.task_id, lock=True)
     db.expire(target)
     item = editable(db, identity, creation_id, data.expected_version)

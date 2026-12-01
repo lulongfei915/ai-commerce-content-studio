@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch, apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
+import type { Session } from '../auth/session';
 import { statusLabel } from '../canvas/status';
 import type { Draft } from './api';
 
@@ -17,7 +18,7 @@ const videoErrors: Record<string, string> = {
   video_provider_expired: 'Seedance 任务已过期',
 };
 
-export function executionStatus(media: Job['media'], output: Output) {
+export function executionStatus(media: Job['media'], output: Pick<Output, 'status' | 'error' | 'result_size'>) {
   if (output.error === 'result_size_mismatch')
     return `尺寸不符${output.result_size ? `（${output.result_size.replace('x', '×')}）` : ''}`;
   if (media === 'image' && output.error === 'provider_timeout')
@@ -34,6 +35,12 @@ export function canRetryExecution(media: Job['media'], output: Output) {
     output.status === 'save_failed' ||
     (output.status === 'generation_failed' &&
       (media !== 'video' || (!output.provider_id && output.actual_cents === 0)))
+  );
+}
+
+export function canControlExecution(session: Session, job: Job) {
+  return session.permissions.includes('create') && (
+    session.permissions.includes('manage') || job.submitted_by === session.user_id
   );
 }
 

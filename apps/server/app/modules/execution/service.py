@@ -48,6 +48,7 @@ class OutputState(BaseModel):
 
 class ExecutionState(BaseModel):
     id: str
+    submitted_by: str
     media: Literal["image", "video"] = "image"
     outputs: list[OutputState]
 
@@ -61,6 +62,7 @@ def state(db: Session, job: Execution) -> ExecutionState:
     )
     return ExecutionState(
         id=job.id,
+        submitted_by=job.user_id,
         media="video" if job.snapshot.get("media") == "video" else "image",
         outputs=[
             OutputState(
@@ -233,9 +235,11 @@ def submit(
     batch: bool = False,
 ) -> ExecutionState:
     lock_budget(db, tenant)
-    scope = get_creation(db, tenant, identifier)
+    # Rework is authorized by the shared output and uses its submitted snapshot.
+    draft_user = user if parent is None else None
+    scope = get_creation(db, tenant, identifier, user=draft_user)
     get_task(db, tenant, scope.task_id, lock=True)
-    draft = get_creation(db, tenant, identifier, lock=True)
+    draft = get_creation(db, tenant, identifier, user=draft_user, lock=True)
     prior = db.scalar(
         select(Execution)
         .where(Execution.tenant_id == tenant, Execution.request_key == data.idempotency_key)

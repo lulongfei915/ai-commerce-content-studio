@@ -21,6 +21,7 @@ from app.modules.identity.team import record
 from app.modules.products.schemas import WriteSchema
 from app.modules.tasks.service import get_task
 
+from .access import can_control_execution
 from .models import Execution, ImageStep
 from .service import (
     ExecutionState,
@@ -102,6 +103,8 @@ def retry(
         raise HTTPException(404, "output_not_found")
     get_task(db, identity.tenant.id, task_id, lock=True)
     step, output, job = lookup(db, identity.tenant.id, identifier)
+    if not can_control_execution(identity, job.user_id):
+        raise HTTPException(403, "permission_denied")
     following = {"save_failed": "saving", "generation_failed": "queued"}
     if output.status not in following:
         raise HTTPException(409, "retry_unavailable")
@@ -140,13 +143,13 @@ def retry(
 @router.get("/creations/{creation_id}/executions")
 def history(creation_id: str, identity: ActiveIdentity, db: Database) -> list[ExecutionState]:
     require_permission(identity, Permission.VIEW)
-    get_creation(db, identity.tenant.id, creation_id)
-    jobs = db.scalars(
-        select(Execution)
-        .where(Execution.creation_id == creation_id, Execution.tenant_id == identity.tenant.id)
-        .order_by(Execution.created_at.desc())
-        .limit(10)
+    draft = get_creation(db, identity.tenant.id, creation_id, user=identity.user.id)
+    query = select(Execution).where(
+        Execution.creation_id == creation_id, Execution.tenant_id == identity.tenant.id,
     )
+    if draft.entry in (None, "quick"):
+        query = query.where(Execution.user_id == identity.user.id)
+    jobs = db.scalars(query.order_by(Execution.created_at.desc(), Execution.id.desc()).limit(10))
     return [state(db, job) for job in jobs]
 
 
@@ -178,7 +181,9 @@ def cancel(execution_id: str, identity: WriteIdentity, db: Database) -> Executio
     require_permission(identity, Permission.CREATE)
     lock_budget(db, identity.tenant.id)
     job = job_for(db, identity.tenant.id, execution_id)
-    draft = get_creation(db, identity.tenant.id, job.creation_id)
+    if not can_control_execution(identity, job.user_id):
+        raise HTTPException(403, "permission_denied")
+    draft = get_creation(db, identity.tenant.id, job.creation_id, user=None)
     get_task(db, identity.tenant.id, draft.task_id, lock=True)
     position = position_for(db, draft, job.position_id) if job.position_id else None
     for output, step in db.execute(

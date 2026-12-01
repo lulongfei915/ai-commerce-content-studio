@@ -1,11 +1,118 @@
+from uuid import uuid4
+
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
+
+from app.modules.creation.models import Creation, CreationOutput
 
 from ..module03.test_production_setup import create_product, photo
 from .conftest import login
 
 API = "/api/v1"
 PARAMS = {"model": "seedream-5.5", "ratio": "1:1", "resolution": "1K", "count": 1}
+
+
+def test_quick_creations_are_personal_on_the_same_company_task(
+    client: TestClient, db: Session
+) -> None:
+    csrf = login(client)
+    headers = {"X-CSRF-Token": csrf}
+    product = create_product(client, csrf, "PERSONAL-QUICK")
+    task = client.post(
+        f"{API}/tasks", headers=headers, json={"product_ids": [product["id"]], "contents": ["main"]}
+    ).json()
+    root = f"{API}/tasks/{task['id']}/creations"
+    body = {"product_id": product["id"], "purpose": "main"}
+    mine = client.post(root, headers=headers, json={**body, "prompt": "Member A prompt"}).json()
+    url = f"{API}/creations/{mine['id']}"
+    photo(db, "personal-reference", "alpha", "alice")
+    updated = client.post(
+        f"{url}/references", headers=headers,
+        json={"kind": "upload", "source_id": "personal-reference", "expected_version": 1},
+    )
+    assert updated.status_code == 200, updated.text
+    saved = updated.json()
+    assert len(saved["references"]) == 1
+    canvas = client.post(root, headers=headers, json={**body, "entry": "canvas"}).json()
+    photo(db, "shared-result-image", "alpha", "alice")
+    db.add(CreationOutput(
+        id="shared-result", creation_id=canvas["id"], execution_id="legacy", output_index=0,
+        version=1, status="approved", file_id="shared-result-image", file_version=2,
+    ))
+    db.commit()
+
+    headers = {"X-CSRF-Token": login(client, "dina")}
+    assert client.get(f"{API}/tasks/{task['id']}").status_code == 200
+    assert client.get(f"{root}?entry=canvas").json() == [canvas]
+    assert client.get(f"{root}?entry=quick&primary=false").json() == []
+    for suffix in (
+        "", "/readiness", "/input-snapshot", "/executions", "/assistances",
+        f"/references/{saved['references'][0]['id']}/preview",
+    ):
+        assert client.get(f"{url}{suffix}").status_code == 404
+    assert client.patch(
+        url, headers=headers, json={"expected_version": saved["version"], "prompt": "Changed"},
+    ).status_code == 404
+    assert client.post(
+        f"{url}/executions", headers=headers,
+        json={"expected_version": saved["version"], "idempotency_key": "other-member"},
+    ).status_code == 404
+    created = client.post(root, headers=headers, json=body)
+    assert created.status_code == 201, created.text
+    theirs = created.json()
+    assert theirs["id"] != mine["id"]
+    assert theirs["prompt"] == "" and theirs["references"] == []
+    assert client.get(root).json() == [theirs]
+    assert client.post(root, headers=headers, json=body).json() == theirs
+
+    asset = f"{API}/assets/shared-result"
+    targets = f"{asset}/reference-targets"
+    assert client.get(targets, params={"task_id": task["id"]}).json() == [theirs]
+    request = {
+        "request_id": str(uuid4()), "task_id": task["id"], "expected_version": task["version"],
+        "source_version": 1, "file_version": 2, "add_product": False,
+    }
+    added = client.post(f"{asset}/reference-draft", headers=headers, json=request)
+    assert added.status_code == 200, added.text
+    referenced = added.json()["draft"]
+    assert client.get(f"{API}/creations/{referenced['id']}").json() == referenced
+    replay = client.post(f"{asset}/reference-draft", headers=headers, json=request)
+    assert replay.json() == added.json()
+
+    headers = {"X-CSRF-Token": login(client)}
+    assert client.get(root).json() == [saved]
+    assert client.get(url).json() == saved
+    assert client.get(f"{API}/creations/{referenced['id']}").status_code == 404
+    other = client.post(f"{asset}/reference-draft", headers=headers, json=request)
+    assert other.status_code == 200, other.text
+    assert other.json()["draft"]["id"] != referenced["id"]
+
+
+def test_ownerless_legacy_quick_draft_is_retained_without_becoming_a_personal_draft(
+    client: TestClient, db: Session
+) -> None:
+    csrf = login(client)
+    headers = {"X-CSRF-Token": csrf}
+    product = create_product(client, csrf, "LEGACY-QUICK")
+    task = client.post(
+        f"{API}/tasks", headers=headers, json={"product_ids": [product["id"]], "contents": ["main"]}
+    ).json()
+    legacy = Creation(
+        id="legacy-quick", tenant_id="alpha", task_id=task["id"], product_id=product["id"],
+        purpose="main", slot="quick-primary", entry="quick", prompt="Legacy prompt",
+        parameters=PARAMS,
+    )
+    db.add(legacy)
+    db.commit()
+    root = f"{API}/tasks/{task['id']}/creations"
+    assert client.get(root).json() == []
+    assert client.get(f"{API}/creations/{legacy.id}").status_code == 404
+    response = client.post(
+        root, headers=headers, json={"product_id": product["id"], "purpose": "main"},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["prompt"] == ""
+    assert db.get(Creation, legacy.id).prompt == "Legacy prompt"
 
 
 def test_template_publish_creates_immutable_versions(client: TestClient) -> None:

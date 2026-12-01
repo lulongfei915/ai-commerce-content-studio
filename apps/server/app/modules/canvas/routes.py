@@ -40,10 +40,10 @@ def discard_canvas_creation(
     require_permission(identity, Permission.CREATE)
     tenant = identity.tenant.id
     get_task(db, tenant, task_id, lock=True)
-    draft = get_creation(db, tenant, creation_id)
+    draft = get_creation(db, tenant, creation_id, user=identity.user.id)
     if draft.task_id != task_id or draft.entry != "canvas":
         raise HTTPException(404, "creation_not_found")
-    draft = get_creation(db, tenant, creation_id, lock=True)
+    draft = get_creation(db, tenant, creation_id, user=identity.user.id, lock=True)
     check_version(draft.version, expected_version)
     if submitted(db, draft) or db.scalar(
         select(CreationOutput.id).where(CreationOutput.creation_id == draft.id).limit(1)

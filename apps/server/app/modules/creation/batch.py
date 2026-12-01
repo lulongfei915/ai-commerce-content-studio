@@ -147,7 +147,7 @@ def editable_item(
     require_permission(identity, Permission.CREATE)
     tenant = identity.tenant.id
     get_task(db, tenant, task_id, lock=True)
-    item = get_creation(db, tenant, item_id, lock=True)
+    item = get_creation(db, tenant, item_id, user=identity.user.id, lock=True)
     if item.task_id != task_id or item.entry != "batch" or media_for(item) != media:
         raise HTTPException(404, "creation_not_found")
     check_version(item.version, expected)
@@ -312,7 +312,7 @@ def start(
     try:
         for request in data.items:
             try:
-                item = get_creation(db, tenant, request.id, lock=True)
+                item = get_creation(db, tenant, request.id, user=identity.user.id, lock=True)
                 if item.task_id != task_id or item.entry != "batch" or media_for(item) != media:
                     raise HTTPException(422, "invalid_batch_item")
                 require_unsubmitted(db, item)

@@ -1,8 +1,10 @@
 import re
+from uuid import UUID, uuid5
 
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.modules.products.models import Product
 from app.modules.products.schemas import ProductPhoto
@@ -20,6 +22,7 @@ from .references import resolve_reference, validate_references
 from .schemas import ApplyTemplate, CreationView, InputSnapshot, ReferenceInput, ReferenceView
 
 REFERENCE_TAG = re.compile(r"\[\[ref:([^\]\r\n]+)\]\]")
+_QUICK_SLOT_NAMESPACE = UUID("d8c3643f-e80d-4144-9602-049b684fcda3")
 
 
 def uses_explicit_image_references(entry: str | None, purpose: str) -> bool:
@@ -30,10 +33,22 @@ def uses_explicit_references(entry: str | None, purpose: str) -> bool:
     return uses_explicit_image_references(entry, purpose) or purpose == "video"
 
 
-def get_creation(db: Session, tenant: str, identifier: str, *, lock: bool = False) -> Creation:
+def personal_quick_slot(user: str, key: str = "primary") -> str:
+    return str(uuid5(_QUICK_SLOT_NAMESPACE, f"{user}/{key}"))
+
+
+def visible_draft(user: str) -> ColumnElement[bool]:
+    return Creation.entry.in_(("canvas", "batch")) | (Creation.owner_id == user)
+
+
+def get_creation(
+    db: Session, tenant: str, identifier: str, *, user: str | None, lock: bool = False
+) -> Creation:
     query = select(Creation).where(
         Creation.tenant_id == tenant, Creation.id == identifier, Creation.discarded.is_(False)
     )
+    if user is not None:
+        query = query.where(visible_draft(user))
     if lock:
         scope = db.scalar(query.with_only_columns(Creation.task_id))
         if scope is None:
@@ -65,7 +80,9 @@ def member_product(db: Session, tenant: str, task: str, product: str) -> Product
 
 def view(item: Creation) -> CreationView:
     draft = CreationView.model_validate(item, from_attributes=True)
-    if draft.slot in {"quick-primary", "canvas-primary", "batch-primary"}:
+    if draft.slot in {"quick-primary", "canvas-primary", "batch-primary"} or (
+        item.owner_id and draft.slot == personal_quick_slot(item.owner_id)
+    ):
         draft.slot = "primary"
     return draft
 

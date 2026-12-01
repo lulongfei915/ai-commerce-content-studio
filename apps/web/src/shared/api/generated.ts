@@ -1814,6 +1814,8 @@ export interface components {
         ExecutionState: {
             /** Id */
             id: string;
+            /** Submitted By */
+            submitted_by: string;
             /**
              * Media
              * @default image
@@ -2406,6 +2408,19 @@ export interface components {
             /** Duration */
             duration?: number | null;
         };
+        /** ResultProgress */
+        ResultProgress: {
+            /** Index */
+            index: number;
+            /** Error */
+            error?: string | null;
+            /** Result Size */
+            result_size?: string | null;
+            /** Can Cancel */
+            can_cancel: boolean;
+            /** Can Retry */
+            can_retry: boolean;
+        };
         /** ReuseDraft */
         ReuseDraft: {
             /** Expected Version */
@@ -2648,6 +2663,9 @@ export interface components {
             previewable: boolean;
             /** Referenceable */
             referenceable: boolean;
+            /** Submitter Name */
+            submitter_name?: string | null;
+            progress?: components["schemas"]["ResultProgress"] | null;
         };
         /** TaskUpdate */
         TaskUpdate: {
@@ -5926,6 +5944,7 @@ export interface operations {
         parameters: {
             query?: {
                 version_id?: string[] | null;
+                scope?: ("mine" | "team") | null;
             };
             header?: never;
             path: {

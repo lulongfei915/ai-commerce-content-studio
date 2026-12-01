@@ -3,6 +3,7 @@ import type { components } from '../../shared/api/generated';
 import { isSharedStudio, type Session } from '../auth/session';
 
 export type TaskResult = components['schemas']['TaskResult'];
+export type ResultScope = 'mine' | 'team';
 export type ResultUpdates = { taskId: string; versionIds: string[] };
 
 export function canReviewResult(asset: TaskResult, session: Session) {
@@ -13,14 +14,20 @@ export function canReviewResult(asset: TaskResult, session: Session) {
 
 const path = (task: string) => `/tasks/${encodeURIComponent(task)}/results`;
 
-export function getTaskResults(task: string, signal: AbortSignal) {
-  return apiFetch<TaskResult[]>(path(task), { signal });
+export function getTaskResults(task: string, signal: AbortSignal, scope?: ResultScope) {
+  return apiFetch<TaskResult[]>(`${path(task)}${scope ? `?scope=${scope}` : ''}`, { signal });
 }
 
-export async function getResultUpdates(task: string, versionIds: string[], signal: AbortSignal) {
+export async function getResultUpdates(
+  task: string,
+  versionIds: string[],
+  signal: AbortSignal,
+  scope?: ResultScope,
+) {
   const chunks = [];
   for (let offset = 0; offset < versionIds.length; offset += 100) {
     const query = new URLSearchParams();
+    if (scope) query.set('scope', scope);
     for (const id of versionIds.slice(offset, offset + 100)) query.append('version_id', id);
     chunks.push(apiFetch<TaskResult[]>(`${path(task)}?${query}`, { signal }));
   }

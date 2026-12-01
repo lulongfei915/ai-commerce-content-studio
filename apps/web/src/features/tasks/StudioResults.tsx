@@ -6,7 +6,7 @@ import {
   VideoCameraOutlined,
 } from '@ant-design/icons';
 import { Modal } from '../../shared/ui/Modal';
-import { resultPreview, type TaskResult } from '../creation/results';
+import { resultPreview, type ResultScope, type TaskResult } from '../creation/results';
 import { statusLabel } from '../canvas/status';
 import type { ImageExecution } from '../creation/useImageExecution';
 import { AssetDetailDrawer } from './AssetDetailDrawer';
@@ -29,6 +29,7 @@ type Artwork = {
   assetId?: string;
   style?: string;
   caption?: string;
+  submitter?: string | null;
 };
 const examples: Artwork[] = [
   {
@@ -94,6 +95,10 @@ export function StudioResults({
   submittingCount = 0,
   submittingMedia = 'image',
   imageControlsDisabled = false,
+  scope,
+  onScope,
+  loadingScope = false,
+  updateProgress,
 }: {
   results: TaskResult[];
   taskId?: string;
@@ -107,6 +112,10 @@ export function StudioResults({
   submittingCount?: number;
   submittingMedia?: 'image' | 'video';
   imageControlsDisabled?: boolean;
+  scope?: ResultScope;
+  onScope?: (scope: ResultScope) => void;
+  loadingScope?: boolean;
+  updateProgress?: (path: string) => Promise<void>;
 }) {
   const [media, setMedia] = useState('all');
   const [selected, setSelected] = useState<string[]>([]);
@@ -116,7 +125,7 @@ export function StudioResults({
       setMedia((current) => (current === 'all' ? current : submittingMedia));
   }, [submittingCount, submittingMedia]);
   const gallery: Artwork[] = taskId
-    ? results.map((result) => {
+    ? results.filter((result) => !result.progress).map((result) => {
       const { purpose } = result;
       const type = result.media === 'video' ? '视频' : '图片';
       const content = purpose === 'main' || purpose === 'detail' || purpose === 'video'
@@ -134,6 +143,7 @@ export function StudioResults({
         type,
         media: result.media,
         status: result.status,
+        submitter: result.submitter_name,
         version: result.version,
         src:
           result.previewable && result.file_version
@@ -145,17 +155,36 @@ export function StudioResults({
   const visible = gallery.filter(
     (item) => (media === 'all' || media === item.media) && (!status || status === item.status),
   );
+  const persistedSlots: ImageSlot[] = results.flatMap((result) => result.progress ? [{
+    id: result.version_id,
+    index: result.progress.index,
+    media: result.media,
+    submitter: result.submitter_name,
+    progress: {
+      executionId: result.execution_id,
+      status: result.status,
+      error: result.progress.error ?? null,
+      result_size: result.progress.result_size,
+      canCancel: result.progress.can_cancel,
+      canRetry: result.progress.can_retry,
+    },
+  }] : []);
+  const persistedById = new Map(persistedSlots.map((slot) => [slot.id, slot]));
+  const localSlots = Object.entries(imageExecution?.jobs ?? {}).flatMap(([owner, job]) =>
+    job.outputs.map((output, index) => ({
+      id: output.id, index, media: job.media ?? 'image', work: { owner, job, output },
+      submitter: scope ? session?.email : undefined,
+    })),
+  );
+  const localIds = new Set(localSlots.map((slot) => slot.id));
   const slots: ImageSlot[] = [
     ...Array.from({ length: submittingCount }, (_, index) => ({
       id: `submitting:${index}`,
       index,
       media: submittingMedia,
     })),
-    ...Object.entries(imageExecution?.jobs ?? {}).flatMap(([owner, job]) =>
-      job.outputs.map((output, index) => ({
-        id: output.id, index, media: job.media ?? 'image', work: { owner, job, output },
-      })),
-    ),
+    ...localSlots.map((slot) => persistedById.get(slot.id) ?? slot),
+    ...persistedSlots.filter((slot) => !localIds.has(slot.id)),
   ];
   const galleryIds = new Set(gallery.map((item) => item.id));
   const remaining = new Map(visible.map((item) => [item.id, item]));
@@ -166,7 +195,9 @@ export function StudioResults({
     if (item) {
       cards.push({ id: slot.id, item });
       remaining.delete(slot.id);
-    } else if (!galleryIds.has(slot.id)) {
+    } else if (!galleryIds.has(slot.id) && (
+      !status || status === (slot.progress?.status ?? slot.work?.output.status)
+    )) {
       cards.push({ id: slot.id, slot });
     }
   }
@@ -185,32 +216,48 @@ export function StudioResults({
         <div className="studio-tabs" aria-label="结果媒体类型">
           {Object.entries({ all: '全部', image: '图片', video: '视频' }).map(([key, label]) => (
             <button key={key} aria-pressed={media === key} onClick={() => setMedia(key)}>
-              {label} {media === key && <small>{visible.length}</small>}
+              {label} {media === key && <small>{cards.length}</small>}
             </button>
           ))}
         </div>
-        {onStatus && (
-          <select
-            aria-label="审核状态"
-            className="studio-status-filter"
-            value={status}
-            onChange={(event) => onStatus(event.target.value)}
-          >
-            <option value="">全部状态</option>
-            {Array.from(
-              new Set([
+        <div className="studio-result-filters">
+          {onScope && (
+            <select
+              aria-label="结果范围"
+              className="studio-scope-filter"
+              value={scope}
+              onChange={(event) => {
+                setSelected([]);
+                setPreview([]);
+                onStatus?.('');
+                onScope(event.target.value === 'team' ? 'team' : 'mine');
+              }}
+            >
+              <option value="mine">我的提交</option>
+              <option value="team">本任务全部结果</option>
+            </select>
+          )}
+          {onStatus && (
+            <select
+              aria-label="审核状态"
+              className="studio-status-filter"
+              value={status}
+              onChange={(event) => onStatus(event.target.value)}
+            >
+              <option value="">全部状态</option>
+              {Array.from(new Set([
                 taskId ? 'pending_review' : 'needs_review',
                 'approved',
                 'rejected',
                 ...results.map((item) => item.status),
-              ]),
-            ).map((id) => (
-              <option key={id} value={id}>
-                {statusLabel[id] ?? id}
-              </option>
-            ))}
-          </select>
-        )}
+                ...localSlots.map((slot) => slot.work.output.status),
+                ...(status ? [status] : []),
+              ])).map((id) => (
+                <option key={id} value={id}>{statusLabel[id] ?? id}</option>
+              ))}
+            </select>
+          )}
+        </div>
       </header>
       <div className="studio-result-grid">
         {cards.map(({ id, item, slot }) => (
@@ -223,7 +270,7 @@ export function StudioResults({
             {slot && (
               <StudioImagePlaceholder
                 slot={slot}
-                update={imageExecution?.update}
+                update={slot.progress ? updateProgress : imageExecution?.update}
                 disabled={imageControlsDisabled}
               />
             )}
@@ -259,6 +306,7 @@ export function StudioResults({
                 </button>
                 <footer>
                   <b title={item.name}>{item.shortName ?? item.name}</b>
+                  {item.submitter && <small className="studio-result-submitter" title={item.submitter}>{item.submitter}</small>}
                   <div>
                     <span>
                       {item.status === 'example'
@@ -273,7 +321,7 @@ export function StudioResults({
           </article>
         ))}
       </div>
-      {!cards.length && <p className="studio-empty">暂无符合条件的结果</p>}
+      {!cards.length && <p className="studio-empty">{loadingScope ? '正在读取创作结果…' : '暂无符合条件的结果'}</p>}
       {!!picked.length && (
         <div className="work-actions">
           已选 {picked.length} 份{' '}

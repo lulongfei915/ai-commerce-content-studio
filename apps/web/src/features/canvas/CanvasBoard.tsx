@@ -112,7 +112,7 @@ function Board(props: BoardProps) {
   );
   useInitialCanvasViewport(flow, visibleIds.size, Boolean(canvas.viewport), props.onReady);
   const { execution, executionNodes } = useCanvasExecution({
-    canvasNodes: canvas.nodes, visibleNodes, taskId: task.id, token,
+    canvasNodes: canvas.nodes, visibleNodes, taskId: task.id, session,
     draft: props.drafts.find((item) => item.id === editing?.source_id),
     actionable: editable && !pickingReference && !busy,
     openImageResult: (node) => {

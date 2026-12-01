@@ -1,6 +1,15 @@
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKey, ForeignKeyConstraint, String, Text, UniqueConstraint, false
+from sqlalchemy import (
+    JSON,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.modules.identity.models import new_id
@@ -21,11 +30,13 @@ class Creation(Base):
         UniqueConstraint(
             "tenant_id", "task_id", "product_id", "purpose", "slot", name="uq_creation_slot"
         ),
+        Index("ix_creation_owner", "tenant_id", "task_id", "owner_id", "id"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     tenant_id: Mapped[str] = mapped_column(String(36))
     task_id: Mapped[str] = mapped_column(String(36))
+    owner_id: Mapped[str | None] = mapped_column(String(36))
     product_id: Mapped[str] = mapped_column(String(36))
     purpose: Mapped[str] = mapped_column(String(16))
     slot: Mapped[str] = mapped_column(String(36))

@@ -1,18 +1,21 @@
 from collections.abc import Sequence
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 from uuid import UUID, uuid5
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.assets.models import PrivateFile
 from app.modules.assets.preview import image_preview
 from app.modules.assets.routes import Storage, stream_private_file
-from app.modules.execution.models import Execution
+from app.modules.execution.access import can_control_execution
+from app.modules.execution.models import Execution, ImageStep
 from app.modules.identity.domain import Permission
+from app.modules.identity.models import User
 from app.modules.identity.security import ActiveIdentity, Database, require_permission
+from app.modules.identity.service import Identity
 from app.modules.products.schemas import ResourceId
 from app.modules.tasks.service import get_task
 
@@ -21,6 +24,14 @@ from .models import Creation, CreationOutput
 router = APIRouter(prefix="/tasks/{task_id}/results", tags=["任务产出"])
 _ASSET_NAMESPACE = UUID("0b2805de-4e9a-4df7-9ffe-e572b7f31eb4")
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+
+
+class ResultProgress(BaseModel):
+    index: int
+    error: str | None = None
+    result_size: str | None = None
+    can_cancel: bool
+    can_retry: bool
 
 
 class TaskResult(BaseModel):
@@ -48,6 +59,8 @@ class TaskResult(BaseModel):
     file_version: int | None
     previewable: bool
     referenceable: bool
+    submitter_name: str | None = None
+    progress: ResultProgress | None = None
 
 
 def file_ready(file: PrivateFile | None, version: int | None) -> bool:
@@ -75,6 +88,18 @@ def pending_canvas_image(
     )
 
 
+def _result_query(tenant: str) -> Select[CreationOutput, Creation, PrivateFile]:
+    return (
+        select(CreationOutput, Creation, PrivateFile)
+        .join(Creation, Creation.id == CreationOutput.creation_id)
+        .outerjoin(
+            PrivateFile,
+            (PrivateFile.id == CreationOutput.file_id) & (PrivateFile.tenant_id == tenant),
+        )
+        .where(Creation.tenant_id == tenant)
+    )
+
+
 def result_rows(
     db: Session, tenant: str, task_id: str, *,
     version_id: str | None = None, version_ids: list[str] | None = None,
@@ -88,15 +113,7 @@ def result_rows(
             (CreationOutput.status == "approved")
             & CreationOutput.id.in_(include_approved_versions),
         )
-    query = (
-        select(CreationOutput, Creation, PrivateFile)
-        .join(Creation, Creation.id == CreationOutput.creation_id)
-        .outerjoin(
-            PrivateFile,
-            (PrivateFile.id == CreationOutput.file_id) & (PrivateFile.tenant_id == tenant),
-        )
-        .where(Creation.tenant_id == tenant, scope)
-    )
+    query = _result_query(tenant).where(scope)
     if version_id is not None:
         query = query.where(CreationOutput.id == version_id)
     if version_ids is not None:
@@ -150,14 +167,85 @@ def result_view(output: CreationOutput, owner: Creation, file: PrivateFile | Non
     )
 
 
+def _scoped_results(
+    db: Session, identity: Identity, task_id: str, scope: Literal["mine", "team"],
+    version_ids: list[str] | None,
+) -> list[TaskResult]:
+    tenant = identity.tenant.id
+    # Archived legacy results can still be attributed through their stored file.
+    submitter = func.coalesce(Execution.user_id, PrivateFile.created_by)
+    query = (
+        _result_query(tenant)
+        .add_columns(User.email, Execution.user_id, ImageStep)
+        .outerjoin(
+            Execution,
+            (Execution.id == CreationOutput.execution_id)
+            & (Execution.tenant_id == tenant)
+            & (Execution.creation_id == Creation.id),
+        )
+        .outerjoin(User, User.id == submitter)
+        .outerjoin(
+            ImageStep, (ImageStep.output_id == CreationOutput.id)
+            & (ImageStep.execution_id == Execution.id),
+        )
+        .where(
+            Creation.task_id == task_id,
+            or_(PrivateFile.id.is_not(None), ImageStep.output_id.is_not(None)),
+        )
+        .order_by(
+            Execution.created_at.desc(), Execution.id,
+            CreationOutput.output_index, CreationOutput.id,
+        )
+    )
+    if scope == "mine":
+        query = query.where(submitter == identity.user.id)
+    if version_ids is not None:
+        query = query.where(CreationOutput.id.in_(version_ids))
+
+    rows = []
+    cancel_shown: set[str] = set()
+    # SQLAlchemy does not preserve the tuple type across add_columns.
+    typed_query = cast(Select[
+        CreationOutput, Creation, PrivateFile | None, str | None, str | None, ImageStep | None
+    ], query)
+    for output, owner, file, name, user_id, step in db.execute(typed_query):
+        result = result_view(output, owner, file)
+        result.submitter_name = name
+        if file is None and step is not None and user_id is not None:
+            can_control = can_control_execution(identity, user_id)
+            can_cancel = (
+                can_control and output.status == "queued"
+                and output.execution_id not in cancel_shown
+            )
+            if can_cancel:
+                cancel_shown.add(output.execution_id)
+            can_retry = can_control and (
+                output.status == "save_failed"
+                or (output.status == "generation_failed" and (
+                    result.media != "video" or (not step.provider_id and step.actual_cents == 0)
+                ))
+            )
+            result.progress = ResultProgress(
+                index=output.output_index, error=step.error, result_size=step.result_size,
+                can_cancel=can_cancel, can_retry=can_retry,
+            )
+        rows.append(result)
+    return rows
+
+
 @router.get("")
 def list_task_results(
     task_id: str, identity: ActiveIdentity, db: Database,
+    response: Response,
     version_id: Annotated[list[ResourceId] | None, Query(max_length=100)] = None,
+    scope: Literal["mine", "team"] | None = None,
 ) -> list[TaskResult]:
     require_permission(identity, Permission.VIEW)
     tenant = identity.tenant.id
     get_task(db, tenant, task_id)
+    if scope is not None:
+        response.headers["Cache-Control"] = "no-store"
+        return _scoped_results(db, identity, task_id, scope, version_id)
     return [
         result_view(output, owner, file)
         for output, owner, file in result_rows(db, tenant, task_id, version_ids=version_id)

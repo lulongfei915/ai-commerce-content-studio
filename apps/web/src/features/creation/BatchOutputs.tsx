@@ -9,7 +9,9 @@ import { AssetDetailDrawer } from '../tasks/AssetDetailDrawer';
 import { BatchExecutionRecord } from './BatchExecutionRecord';
 import { resultPreview, type TaskResult } from './results';
 import type { BatchExecution } from './useBatchProgress';
-import { activeImageStatuses, archivedImageStatuses, canRetryExecution, executionStatus } from './useImageExecution';
+import {
+  activeImageStatuses, archivedImageStatuses, canControlExecution, canRetryExecution, executionStatus,
+} from './useImageExecution';
 import './batch-results.css';
 
 export function BatchOutputs({
@@ -33,7 +35,7 @@ export function BatchOutputs({
     .map((asset) => [asset.version_id, asset]));
   const archived = job.outputs.filter(({ status }) => archivedImageStatuses.has(status));
   const missing = archived.filter(({ id }) => !byOutput.has(id)).map(({ id }) => id).join(',');
-  const canCreate = session.permissions.includes('create');
+  const canControl = canControlExecution(session, job);
   const media = job.media === 'image' ? '图片' : '视频';
   const purpose = task.positions.find((position) => position.id === draft.batch_position_id)?.module
     || purposeLabel[draft.purpose];
@@ -82,7 +84,7 @@ export function BatchOutputs({
                   {asset ? statusLabel[status] ?? status : executionStatus(job.media, output)}
                 </span>
                 {asset && <button className="batch-plain" type="button" onClick={() => setSelected(asset)}>预览与审核</button>}
-                {canCreate && retryable && (
+                {canControl && retryable && (
                   <button className="batch-plain" type="button" disabled={busy} onClick={() => onAction(`/outputs/${output.id}/retry`)}>
                     {output.status === 'save_failed' ? '只重存' : '重试此输出'}
                   </button>
@@ -98,7 +100,7 @@ export function BatchOutputs({
           <button type="button" className="batch-plain" onClick={refreshResults}>刷新作品</button>
         </div>
       )}
-      {canCreate && job.outputs.some((item) => item.status === 'queued') && (
+      {canControl && job.outputs.some((item) => item.status === 'queued') && (
         <button type="button" className="batch-plain" disabled={busy} onClick={() => onAction(`/executions/${job.id}/cancel`)}>
           取消未发出
         </button>

@@ -4731,6 +4731,26 @@
               ],
               "title": "Version Id"
             }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "mine",
+                    "team"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
           }
         ],
         "responses": {
@@ -6378,6 +6398,10 @@
             "type": "string",
             "title": "Id"
           },
+          "submitted_by": {
+            "type": "string",
+            "title": "Submitted By"
+          },
           "media": {
             "type": "string",
             "enum": [
@@ -6398,6 +6422,7 @@
         "type": "object",
         "required": [
           "id",
+          "submitted_by",
           "outputs"
         ],
         "title": "ExecutionState"
@@ -8043,6 +8068,51 @@
         ],
         "title": "Requirement"
       },
+      "ResultProgress": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "result_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Size"
+          },
+          "can_cancel": {
+            "type": "boolean",
+            "title": "Can Cancel"
+          },
+          "can_retry": {
+            "type": "boolean",
+            "title": "Can Retry"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "can_cancel",
+          "can_retry"
+        ],
+        "title": "ResultProgress"
+      },
       "ReuseDraft": {
         "properties": {
           "expected_version": {
@@ -8770,6 +8840,27 @@
           "referenceable": {
             "type": "boolean",
             "title": "Referenceable"
+          },
+          "submitter_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitter Name"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResultProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

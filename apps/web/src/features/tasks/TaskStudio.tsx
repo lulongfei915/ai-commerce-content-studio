@@ -6,12 +6,15 @@ import {
 } from '@ant-design/icons';
 
 import type { Session } from '../auth/session';
+import { apiWrite } from '../../shared/api/client';
 import { CanvasWorkspace } from '../canvas/CanvasWorkspace';
 import { actionError, createDraft, listDrafts } from '../creation/api';
 import type { Draft, DraftEdits, VideoParameters } from '../creation/api';
 import { QuickCreation } from '../creation/QuickCreation';
-import { getResultUpdates, getTaskResults, type ResultUpdates, type TaskResult } from '../creation/results';
-import { useImageExecution } from '../creation/useImageExecution';
+import {
+  getResultUpdates, getTaskResults, type ResultScope, type ResultUpdates, type TaskResult,
+} from '../creation/results';
+import { activeImageStatuses, useImageExecution } from '../creation/useImageExecution';
 import { BatchCreation } from '../creation/BatchCreation';
 import type { Category, Product } from '../products/api';
 import { ProductDetails } from '../products/ProductDetails';
@@ -74,6 +77,8 @@ export function TaskStudio({
   const [productPanel, setProductPanel] = useState<'details' | 'edit'>();
   const [canvasProductId, setCanvasProductId] = useState('');
   const [results, setResults] = useState<TaskResult[]>();
+  const [resultScope, setResultScope] = useState<ResultScope>('mine');
+  const [changingScope, setChangingScope] = useState(false);
   const [resultsError, setResultsError] = useState(false);
   const [resultsRetry, setResultsRetry] = useState(0);
   const refreshResults = useCallback(() => setResultsRetry((n) => n + 1), []);
@@ -101,24 +106,35 @@ export function TaskStudio({
     task.id,
     targetPosition,
   );
+  const scope = quick ? resultScope : undefined;
   useEffect(() => {
     if (canvas) return;
     const request = new AbortController();
+    let timer: number | undefined;
     setResultsError(false);
-    let load = getTaskResults(task.id, request.signal)
-      .then((items) => {
-        if (!request.signal.aborted) setResults(items);
-      })
-      .catch(() => {
+    async function readResults() {
+      try {
+        if (request.signal.aborted) return;
+        const items = await getTaskResults(task.id, request.signal, scope);
+        if (request.signal.aborted) return;
+        setResults(items);
+        if (scope && items.some((item) => item.progress && activeImageStatuses.has(item.status))) {
+          timer = window.setTimeout(() => { load = load.then(readResults); }, 3000);
+        }
+      } catch {
         if (!request.signal.aborted) setResultsError(true);
-      });
+      } finally {
+        if (!request.signal.aborted) setChangingScope(false);
+      }
+    }
+    let load = readResults();
     const refresh = (event: Event) => {
       const detail = (event as CustomEvent<string | ResultUpdates>).detail;
       if (detail === task.id) refreshResults();
       if (!detail || typeof detail === 'string' || detail.taskId !== task.id) return;
       load = load.then(async () => {
         if (request.signal.aborted) return;
-        const updates = await getResultUpdates(task.id, detail.versionIds, request.signal);
+        const updates = await getResultUpdates(task.id, detail.versionIds, request.signal, scope);
         if (request.signal.aborted) return;
         setResults((items) => {
           if (!items) return items;
@@ -132,9 +148,21 @@ export function TaskStudio({
     window.addEventListener('studio-results', refresh);
     return () => {
       request.abort();
+      window.clearTimeout(timer);
       window.removeEventListener('studio-results', refresh);
     };
-  }, [canvas, task.id, resultsRetry, refreshResults]);
+  }, [canvas, task.id, scope, resultsRetry, refreshResults]);
+
+  function changeResultScope(next: ResultScope) {
+    setChangingScope(true);
+    setResults([]);
+    setResultScope(next);
+  }
+
+  async function updateResultProgress(path: string) {
+    await apiWrite(path, token);
+    refreshResults();
+  }
 
   useEffect(() => {
     if (!canCreate || !quick) return;
@@ -340,6 +368,10 @@ export function TaskStudio({
               task={task}
               refresh={refreshResults}
               taskId={task.id}
+              scope={resultScope}
+              onScope={changeResultScope}
+              loadingScope={changingScope}
+              updateProgress={updateResultProgress}
               status={status}
               onStatus={setStatus}
               canPlayVideo={session.permissions.includes('download')}

@@ -118,7 +118,7 @@
 .task-studio-quick .task-studio-title h2 {
   margin: 0;
 }
-.workspace .task-studio-quick :is(.studio-task-trigger, .studio-product select, .studio-status-filter) {
+.workspace .task-studio-quick :is(.studio-task-trigger, .studio-product select, .studio-result-filters select) {
   height: 36px;
   min-height: 36px;
   border: 1px solid var(--work-line);
@@ -408,13 +408,22 @@
   border-color: #71964d;
   font-weight: 650;
 }
-.studio-status-filter {
+.studio-result-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+.studio-result-filters select {
   --select-height: 32px;
   --select-padding: 8px;
-  margin-inline-start: auto;
   margin-block: 3px;
   padding-block: 4px;
   font-size: 12px;
+}
+.studio-scope-filter {
+  width: 148px;
 }
 .studio-result-grid {
   display: grid;
@@ -562,6 +571,16 @@
   line-height: 1.25;
   min-height: 2.5em;
 }
+.studio-result-submitter {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  margin-top: 2px;
+  color: var(--work-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .studio-result-card footer div {
   display: flex;
   align-items: center;
@@ -657,16 +676,12 @@
     font-size: 17px;
   }
 }
-@media (max-width: 350px) {
+@media (max-width: 520px) {
   .task-studio-quick .studio-results > header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    flex-wrap: wrap;
   }
-  .task-studio-quick .studio-results > header .studio-status-filter {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .task-studio-quick .studio-results > header .studio-tabs {
-    grid-column: 1 / -1;
+  .task-studio-quick .studio-result-filters {
+    flex-basis: 100%;
+    margin-inline-start: 0;
   }
 }

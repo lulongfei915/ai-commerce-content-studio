@@ -35,6 +35,60 @@ function QuickEditorFixture(
   );
 }
 
+test('quick results default to my persisted submissions and can show the task team', async () => {
+  const mine = {
+    version_id: 'mine', task_id: 'task', execution_id: 'my-run', product_id: 'sku',
+    media: 'image', status: 'pending_review', label: 'my-image.png', file_version: 1,
+    previewable: true, submitter_name: 'operator-a',
+  };
+  const queued = {
+    ...mine, version_id: 'my-queued', status: 'queued', file_version: null, previewable: false,
+    progress: { index: 0, can_cancel: true, can_retry: false },
+  };
+  const colleague = {
+    ...queued, version_id: 'team-queued', execution_id: 'team-run', submitter_name: 'operator-b',
+    progress: { ...queued.progress, can_cancel: false },
+  };
+  const fetch = vi.fn(async (path: string) => {
+    const url = new URL(path, 'http://localhost');
+    if (!url.pathname.endsWith('/results')) return Response.json([]);
+    if (url.searchParams.get('scope') === 'mine') return Response.json([queued, mine]);
+    return Response.json([queued, mine, colleague]);
+  });
+  vi.stubGlobal('fetch', fetch);
+  const props: ComponentProps<typeof TaskStudio> = {
+    session: {
+      csrf_token: 'test', permissions: ['view', 'create'], role: 'designer',
+      user_id: 'user', email: 'operator-a',
+      tenant: { id: 'company', name: '测试公司', slug: 'studio' },
+    },
+    task: { id: 'task', name: '测试', version: 1, status: 'draft', products: [], positions: [] },
+    entry: 'quick', categories: [], onDirty: vi.fn(), onBack: vi.fn(),
+    onAddProducts: vi.fn(), onTaskChange: vi.fn(), onProductSaved: vi.fn(),
+  };
+  const page = render(<TaskStudio {...props} />);
+  const gallery = await screen.findByRole('region', { name: '创作结果' });
+  const view = within(gallery);
+  expect(view.getByRole('combobox', { name: '结果范围' })).toHaveValue('mine');
+  expect(view.getAllByRole('article')).toHaveLength(2);
+  expect(view.getByRole('status')).toHaveTextContent('排队中');
+  expect(within(view.getByRole('button', { name: '查看 my-image.png' }).closest('article')!).getByText('待审核')).toBeVisible();
+  expect(view.queryByText('operator-b')).not.toBeInTheDocument();
+  expect(view.getByRole('button', { name: '取消排队' })).toBeVisible();
+
+  fireEvent.change(view.getByRole('combobox', { name: '结果范围' }), { target: { value: 'team' } });
+  const teammate = (await screen.findByText('operator-b')).closest('article')!;
+  expect(within(teammate).getByRole('status')).toHaveTextContent('排队中');
+  expect(within(teammate).queryByRole('button', { name: '取消排队' })).not.toBeInTheDocument();
+  expect(view.getAllByText('operator-a')).toHaveLength(2);
+
+  page.unmount();
+  render(<TaskStudio {...props} />);
+  expect(await screen.findByRole('button', { name: '查看 my-image.png' })).toBeVisible();
+  expect(screen.getByRole('combobox', { name: '结果范围' })).toHaveValue('mine');
+  expect(screen.queryByText('operator-b')).not.toBeInTheDocument();
+});
+
 test('quick generation reserves result slots before submission and replaces them in place', async () => {
   const product: Product = {
     id: 'sku',
@@ -97,8 +151,8 @@ test('quick generation reserves result slots before submission and replaces them
   const refreshed = deferredResponse();
   let resultReads = 0;
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
-    if (path.endsWith('/results') && ++resultReads > 1) return refreshed.promise;
-    if (path.endsWith('/results')) return Response.json([previous]);
+    if (path.endsWith('/results?scope=mine') && ++resultReads > 1) return refreshed.promise;
+    if (path.endsWith('/results?scope=mine')) return Response.json([previous]);
     if (path.includes('/creations?')) return Response.json([draft]);
     if (path.endsWith('/creations/draft/executions'))
       return init?.method === 'POST' ? submission.promise : history.promise;
@@ -165,7 +219,7 @@ test('quick generation reserves result slots before submission and replaces them
       ],
     }),
   );
-  await within(gallery).findByText('生成中');
+  await waitFor(() => expect(within(cards()[0]).getByRole('status')).toHaveTextContent('生成中'));
   expect(prompt).toHaveAttribute('contenteditable', 'false');
   expect(prompt).toHaveAttribute('aria-readonly', 'true');
   expect(prompt).toHaveTextContent('使用自然光');

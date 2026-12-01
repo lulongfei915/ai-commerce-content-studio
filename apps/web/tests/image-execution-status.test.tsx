@@ -19,7 +19,7 @@ test('shows that a timed-out image needs confirmation and offers no blind retry'
         id: output.id,
         index: 0,
         media: 'image',
-        work: { owner: 'draft', job: { id: 'job', media: 'image', outputs: [output] }, output },
+        work: { owner: 'draft', job: { id: 'job', media: 'image', submitted_by: 'operator', outputs: [output] }, output },
       }}
     />,
   );

@@ -128,6 +128,11 @@ try {
     await shoot(`review-${width}`);
     await nav('资产与交付');
     await expect(page.getByRole('heading', { name: '资产与交付' })).toBeVisible();
+    const selectTask = page.getByRole('button', { name: '选择任务', exact: true });
+    if (await selectTask.isVisible()) {
+      await selectTask.click();
+      await page.getByRole('button', { name: /^查看交付：/ }).first().click();
+    }
     await page.getByRole('checkbox', { name: /只看待补齐/ }).check();
     await shoot(`delivery-${width}`);
     await page.getByRole('button', { name: '配置交付要求' }).click();
@@ -210,8 +215,9 @@ try {
       const source = await getTask(asset.task_id);
       if (body.add_product) task.products.push(source.products.find(p => p.id === asset.product_id));
       created = {
-        ...await (await page.request.get(`${origin}/api/v1/creations/${asset.creation_id}`)).json(),
         id: 'reference-flow-test', task_id: task.id, entry: 'quick', slot: 'test', prompt: '引用验证',
+        product_id: asset.product_id, purpose: asset.purpose, version: 1, references: [],
+        parameters: { model: 'seedream-5.5', ratio: '1:1', resolution: '1K', count: 1 },
       };
       return route.fulfill({ json: { draft: created, task } });
     });

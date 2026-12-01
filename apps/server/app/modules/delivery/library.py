@@ -10,7 +10,13 @@ from app.modules.creation.models import Creation, CreationOutput
 from app.modules.creation.references import resolve_reference
 from app.modules.creation.results import result_view
 from app.modules.creation.schemas import CreationView, ReferenceInput, VideoParameters
-from app.modules.creation.service import member_product, save, view
+from app.modules.creation.service import (
+    member_product,
+    personal_quick_slot,
+    save,
+    view,
+    visible_draft,
+)
 from app.modules.execution.models import Execution
 from app.modules.identity.domain import Permission
 from app.modules.identity.models import User
@@ -95,6 +101,7 @@ def targets(
             Creation.task_id == task_id,
             Creation.product_id == origin.product_id,
             Creation.id != origin.id,
+            visible_draft(identity.user.id),
         )
         .order_by(Creation.id)
     )
@@ -146,8 +153,11 @@ def create_referenced_draft(
     tenant = identity.tenant.id
     task = get_task(db, tenant, data.task_id, lock=True)
     _, origin = version_for(db, tenant, identifier)
-    slot = str(data.request_id)
-    existing = db.scalar(select(Creation).where(Creation.task_id == task.id, Creation.slot == slot))
+    slot = personal_quick_slot(identity.user.id, str(data.request_id))
+    existing = db.scalar(select(Creation).where(
+        Creation.tenant_id == tenant, Creation.task_id == task.id,
+        Creation.owner_id == identity.user.id, Creation.slot == slot,
+    ))
     if existing:
         if not any(r["source_id"] == identifier for r in existing.references):
             raise HTTPException(409, "reference_request_conflict")
@@ -159,6 +169,7 @@ def create_referenced_draft(
     draft = Creation(
         tenant_id=tenant,
         task_id=task.id,
+        owner_id=identity.user.id,
         product_id=product.id,
         purpose=origin.purpose,
         entry="quick",

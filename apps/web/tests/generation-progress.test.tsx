@@ -8,7 +8,7 @@ function execution(status: string): BatchExecution {
   return {
     item_id: 'draft',
     execution: {
-      id: 'job', media: 'image',
+      id: 'job', media: 'image', submitted_by: 'operator',
       outputs: [{
         id: 'output', status, fee_state: 'reserved', error: null,
         provider_id: null, reserved_cents: 0, actual_cents: null,

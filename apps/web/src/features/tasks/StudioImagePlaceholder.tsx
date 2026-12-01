@@ -11,12 +11,19 @@ import {
 
 type Job = NonNullable<ImageExecution['job']>;
 type Output = Job['outputs'][number];
+type Progress = Pick<Output, 'status' | 'error' | 'result_size'> & {
+  executionId: string;
+  canCancel: boolean;
+  canRetry: boolean;
+};
 
 export type ImageSlot = {
   id: string;
   index: number;
   media: 'image' | 'video';
   work?: { owner: string; job: Job; output: Output };
+  progress?: Progress;
+  submitter?: string | null;
 };
 
 export function StudioImagePlaceholder({
@@ -31,15 +38,16 @@ export function StudioImagePlaceholder({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const work = slot.work;
-  const output = work?.output;
+  const output = work?.output ?? slot.progress;
   const archived = output && archivedImageStatuses.has(output.status);
   const loading = !output || archived || activeImageStatuses.has(output.status);
   const isVideo = slot.media === 'video';
   const MediaIcon = isVideo ? VideoCameraOutlined : PictureOutlined;
   const mediaLabel = isVideo ? '视频' : '图片';
-  const retryable = output && canRetryExecution(slot.media, output);
-  const canCancel =
-    work && work.job.outputs.find((item) => item.status === 'queued')?.id === slot.id;
+  const retryable = slot.progress?.canRetry ?? (work && canRetryExecution(slot.media, work.output));
+  const canCancel = slot.progress?.canCancel
+    ?? (work && work.job.outputs.find((item) => item.status === 'queued')?.id === slot.id);
+  const executionId = slot.progress?.executionId ?? work?.job.id;
   const label = !output
     ? '提交中'
     : archived
@@ -47,11 +55,11 @@ export function StudioImagePlaceholder({
       : executionStatus(slot.media, output);
 
   async function run(path: string) {
-    if (!work || !update) return;
+    if (!update) return;
     setBusy(true);
     setError('');
     try {
-      await update(path, work.owner);
+      await update(path, work?.owner);
     } catch (cause) {
       setError(actionError(cause));
     } finally {
@@ -69,15 +77,16 @@ export function StudioImagePlaceholder({
       </span>
       <footer>
         <b>{mediaLabel} {slot.index + 1}</b>
+        {slot.submitter && <small className="studio-result-submitter" title={slot.submitter}>{slot.submitter}</small>}
         <div>
           <span role="status" data-failed={!loading && output?.status !== 'cancelled'}>
             {label}
           </span>
-          {canCancel && (
+          {canCancel && executionId && (
             <button
               type="button"
               disabled={disabled || busy}
-              onClick={() => void run(`/executions/${work.job.id}/cancel`)}
+              onClick={() => void run(`/executions/${executionId}/cancel`)}
             >
               取消排队
             </button>

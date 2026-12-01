@@ -60,7 +60,7 @@ test('shows a short reference label in both the batch row and its result heading
   setup([], item, [{
     item_id: item.id,
     execution: {
-      id: 'job', media: 'image',
+      id: 'job', media: 'image', submitted_by: session.user_id,
       outputs: [{
         id: 'output', status: 'queued', fee_state: 'reserved',
         error: null, provider_id: null, reserved_cents: 0, actual_cents: null,
