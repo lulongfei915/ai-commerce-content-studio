@@ -80,6 +80,7 @@ test('switching tasks from the workbench keeps the entry and loads only the targ
 
   const menuTrigger = (current: string) =>
     screen.findByRole('button', { name: `切换任务，当前：${current}` });
+  fireEvent.click(await screen.findByRole('button', { name: `用快捷生成继续：${red.task.name}` }));
   const trigger = await menuTrigger(red.task.name);
   expect(screen.queryByRole('button', { name: '新建制作' })).not.toBeInTheDocument();
   fireEvent.click(trigger);
@@ -160,6 +161,7 @@ test('task actions open the specific form and save a rename without leaving the 
   vi.stubGlobal('fetch', fetchMock);
   const confirm = vi.spyOn(window, 'confirm');
   render(<Workspace session={session} busy={false} error={null} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: `用快捷生成继续：${task.name}` }));
 
   const prompt = await waitFor(() => {
     const field = screen.getByRole('textbox', { name: '提示词' });
@@ -205,6 +207,7 @@ test('read-only members can view the task without mutation actions', async () =>
     return Response.json([]);
   }));
   render(<Workspace session={{ ...session, permissions: ['view'] }} busy={false} error={null} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: `用快捷生成查看：${task.name}` }));
   expect(await screen.findByText(result.label)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }));
   const menu = await screen.findByRole('menu');
@@ -228,7 +231,8 @@ test('canvas can return directly to all tasks and change the creation method wit
     return Response.json([]);
   }));
   render(<Workspace session={session} busy={false} error={null} onLogout={vi.fn()} />);
-  await screen.findByRole('heading', { name: red.task.name });
+  fireEvent.click(await screen.findByRole('button', { name: `用快捷生成继续：${red.task.name}` }));
+  await screen.findByRole('heading', { name: red.task.name, level: 2 });
   const nav = screen.getByRole('navigation', { name: '工作区' });
   fireEvent.click(within(nav).getByRole('button', { name: '画布' }));
   fireEvent.click(screen.getByRole('button', { name: '返回全部任务' }));

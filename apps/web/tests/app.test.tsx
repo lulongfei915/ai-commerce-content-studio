@@ -19,13 +19,15 @@ afterEach(() => {
 });
 
 test('signs in to the company and sends the session token for logout', async () => {
-  const fetchMock = vi
-    .fn<typeof fetch>()
-    .mockResolvedValueOnce(new Response(null, { status: 401 }))
-    .mockResolvedValueOnce(Response.json(session, { status: 201 }))
-    .mockResolvedValueOnce(Response.json([]))
-    .mockResolvedValueOnce(Response.json({ items: [], next_cursor: null }))
-    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const fetchMock = vi.fn<typeof fetch>(async (url) => {
+    switch (String(url).split('?')[0]) {
+      case '/api/v1/me': return new Response(null, { status: 401 });
+      case '/api/v1/sessions': return Response.json(session, { status: 201 });
+      case '/api/v1/sessions/current': return new Response(null, { status: 204 });
+      case '/api/v1/tasks': return Response.json({ items: [], next_cursor: null });
+      default: return Response.json([]);
+    }
+  });
   vi.stubGlobal('fetch', fetchMock);
   render(<App />);
 
@@ -51,17 +53,17 @@ test('signs in to the company and sends the session token for logout', async () 
   expect(new Headers(logout?.[1]?.headers).get('X-CSRF-Token')).toBe('csrf-test');
 });
 
-test('sidebar restores the last available creation entry for each company member', async () => {
+test('each member starts on all tasks and uses their last available mode only when opening a task', async () => {
   const creator = { ...session, role: 'designer', permissions: ['view', 'create'] };
+  const task = { id: 'coffee', name: '咖啡杯', products: [], positions: [], status: 'draft' };
   let member = creator;
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string) => {
-      if (url.endsWith('/me')) return Response.json(member);
-      if (url.endsWith('/tasks')) return Response.json({ items: [], next_cursor: null });
-      return Response.json([]);
-    }),
-  );
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url.endsWith('/me')) return Response.json(member);
+    if (url.split('?')[0].endsWith('/tasks')) return Response.json({ items: [task], next_cursor: null });
+    if (url.endsWith('/tasks/coffee')) return Response.json(task);
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetchMock);
   const sidebar = () => within(screen.getByRole('navigation', { name: '工作区' }));
   const active = (name: string) =>
     expect(sidebar().getByRole('button', { name })).toHaveAttribute(
@@ -69,31 +71,32 @@ test('sidebar restores the last available creation entry for each company member
       'page',
     );
   const first = render(<App />);
-  await screen.findByRole('navigation', { name: '工作区' });
-  active('快捷生成');
-  fireEvent.click(sidebar().getByRole('button', { name: '批量制作' }));
-  active('批量制作');
+  await screen.findByRole('row', { name: /咖啡杯/ });
+  active('全部任务');
+  expect(fetchMock.mock.calls.some(([url]) => url.includes('/tasks/coffee'))).toBe(false);
   fireEvent.click(sidebar().getByRole('button', { name: '画布' }));
   active('画布');
+  expect(await screen.findByRole('button', { name: '查看全部任务' })).toBeVisible();
+  expect(fetchMock.mock.calls.some(([url]) => url.includes('/tasks/coffee'))).toBe(false);
   first.unmount();
 
   member = { ...creator, user_id: 'other' };
   const second = render(<App />);
-  await screen.findByRole('navigation', { name: '工作区' });
-  active('快捷生成');
+  await screen.findByRole('button', { name: '用快捷生成继续：咖啡杯' });
+  active('全部任务');
   second.unmount();
 
   member = creator;
   const restored = render(<App />);
-  await screen.findByRole('navigation', { name: '工作区' });
-  active('画布');
+  await screen.findByRole('button', { name: '用画布继续：咖啡杯' });
+  active('全部任务');
   fireEvent.click(sidebar().getByRole('button', { name: '批量制作' }));
   restored.unmount();
 
   member = session;
   render(<App />);
-  await screen.findByRole('navigation', { name: '工作区' });
-  active('快捷生成');
+  await screen.findByRole('button', { name: '用快捷生成查看：咖啡杯' });
+  active('全部任务');
   expect(sidebar().getByRole('button', { name: '批量制作' })).toBeDisabled();
 });
 
@@ -103,7 +106,7 @@ test('ordinary operators can make work and do not have a review center', async (
       ...session, role: 'designer', permissions: ['view', 'create'],
       tenant: { ...session.tenant, slug: 'studio' },
     });
-    if (url.endsWith('/tasks')) return Response.json({ items: [], next_cursor: null });
+    if (url.split('?')[0].endsWith('/tasks')) return Response.json({ items: [], next_cursor: null });
     return Response.json([]);
   }));
   render(<App />);

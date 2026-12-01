@@ -15,7 +15,7 @@ import { ProductCatalog } from '../products/ProductCatalog';
 import { ProductEditor } from '../products/ProductEditor';
 import { productCategories } from '../products/api';
 import type { Category, Product } from '../products/api';
-import { getTask, listTasks } from './api';
+import { getTask } from './api';
 import type { Task } from './api';
 import { TaskList } from './TaskList';
 import { TaskEmpty } from './TaskEmpty';
@@ -53,7 +53,7 @@ export function Workspace({
   onLogout: () => void;
 }) {
   const [entry, setEntry] = useState(() => readEntry(session));
-  const [view, setView] = useState<View>(entry);
+  const [view, setView] = useState<View>('tasks');
   const workbench = isCreationEntry(view);
   const [navigationOpen, setNavigationOpen] = useState(false);
   const { collapsed, mobile, toggle } = useSidebarLayout();
@@ -116,9 +116,6 @@ export function Workspace({
         }
         if (!request.signal.aborted) forgetTask(session, stored);
       }
-      const { items } = await listTasks('', null, request.signal);
-      const task = items[0] ? await getTask(items[0].id, request.signal) : undefined;
-      return task?.status === 'archived' ? undefined : task;
     }
     void loadInitialTask()
       .then((task) => {

@@ -4,19 +4,45 @@
   color: var(--work-text);
 }
 
-.task-progress-tools,
-.task-progress-buttons {
+.task-progress-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
-.task-progress-buttons { justify-content: flex-end; }
+.task-progress-buttons {
+  display: grid;
+  grid-template-columns: max-content 34px;
+  justify-content: end;
+  gap: 6px;
+}
+.workspace .task-progress-buttons > button {
+  min-height: 34px;
+  color: #365c2c;
+}
+.workspace .task-progress-buttons > button:first-child {
+  padding-inline: 10px;
+  border-color: transparent;
+  background: #e7f1df;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.workspace .task-progress-buttons > button:first-child:hover {
+  background: #dcebd0;
+}
 .task-progress-notice { margin: 0; color: var(--work-muted); }
 .workspace .task-progress-buttons .task-progress-more {
-  width: 34px;
-  padding-inline: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--work-muted);
   font-size: 16px;
+}
+.workspace .task-progress-buttons .task-progress-more:is(:hover, [aria-expanded='true']) {
+  background: #e7f1df;
+  color: #365c2c;
 }
 .studio-dialog .task-lifecycle-name { overflow-wrap: anywhere; }
 .studio-dialog .task-lifecycle-danger {
@@ -75,7 +101,6 @@
 .task-progress-table th[scope='row'] { font-weight: 400; }
 .task-progress-table h3 { margin: 0 0 4px; font-size: 14px; }
 .task-progress-action { text-align: right; }
-.task-progress-table .task-progress-action button { color: #365c2c; }
 .task-progress-table .task-progress-empty { grid-column: 1 / -1; padding: 0; }
 .task-progress-empty .task-empty { border: 0; }
 .task-progress-label { display: none; }
@@ -104,4 +129,6 @@
   .task-progress-table tbody th { grid-column: 1 / -1; }
   .task-progress-label { display: block; color: var(--work-muted); font-size: 12px; }
   .task-progress-action { grid-column: 1 / -1; }
+  .task-progress-buttons { grid-template-columns: max-content 40px; }
+  .workspace .task-progress-buttons > button { min-height: 40px; }
 }

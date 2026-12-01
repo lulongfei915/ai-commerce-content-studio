@@ -73,6 +73,8 @@ try {
     const navigation = page.getByRole('button', { name: '打开工作区导航' });
     if (await navigation.isVisible()) await navigation.click();
     await page.getByRole('navigation', { name: '工作区' }).getByRole('button', { name: '资产与交付' }).click();
+    await page.getByRole('button', { name: '选择任务', exact: true }).click();
+    await page.getByRole('button', { name: `查看交付：${task.name}` }).click();
     const card = page.locator('.delivery-position');
     const preview = card.getByRole('button', { name: '查看版本' });
     const shoot = async (name, surface) => {

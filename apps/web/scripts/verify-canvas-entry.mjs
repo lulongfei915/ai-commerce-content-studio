@@ -54,8 +54,6 @@ async function openList(page, count, canvasRoute) {
     return json([]);
   });
   await page.goto(origin);
-  await page.getByRole('heading', { name: task.name }).waitFor();
-  await enter(page, '全部任务');
   await page.getByText('咖啡杯任务 1', { exact: true }).waitFor();
 }
 

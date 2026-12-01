@@ -464,7 +464,14 @@ try {
       throw new Error(`Unexpected write ${method} ${path}`);
     });
 
+    const openTask = (mode = '画布') => page
+      .getByRole('button', { name: `用${mode}继续：${task.name}` }).click();
+    const reloadTask = async (mode) => {
+      await page.reload();
+      await openTask(mode);
+    };
     await page.goto(origin);
+    await openTask();
     if (videoDirectOnly) {
       await page.waitForLoadState('networkidle');
       await page.locator('.react-flow__node[data-id="creation:d"]').click();
@@ -730,7 +737,7 @@ try {
     });
     if (materialsOnly) {
       empty = false;
-      await page.reload();
+      await reloadTask();
       const target = page.locator('.react-flow__node[data-id="creation:d"]');
       await target.click();
       const editor = page.getByRole('dialog', { name: '图片生成', exact: true });
@@ -789,7 +796,7 @@ try {
 
       video = true;
       draft = { ...initialDraft, purpose: 'video', video_parameters: defaultVideo };
-      await page.reload();
+      await reloadTask();
       await target.click();
       const videoEditor = page.getByRole('dialog', { name: '视频生成', exact: true });
       await videoEditor.getByRole('button', { name: '上传参考素材' }).click();
@@ -806,7 +813,7 @@ try {
     }
     if (visibilityOnly) {
       empty = false;
-      await page.reload();
+      await reloadTask();
       const drafts = page.locator('.react-flow__node[data-id^="creation:"]');
       const edges = page.locator('.react-flow__edge');
       const composer = page.getByRole('dialog', { name: '图片生成', exact: true });
@@ -854,7 +861,7 @@ try {
       await expect(edges).toHaveCount(2);
       assert.deepEqual(await page.evaluate(() => window.hiddenDrafts), [], 'Saved drafts must stay visible during refresh');
       assert.deepEqual(await page.evaluate(() => window.removedEdges), [], 'Saved edges must stay mounted during refresh');
-      await page.reload();
+      await reloadTask();
       await expect(first.getByRole('img', { name: '生成图片' })).toBeVisible();
       await expect(edges).toHaveCount(2);
       await expect.poll(() => first.getByRole('img', { name: '生成图片' })
@@ -900,7 +907,7 @@ try {
     await expect(page.getByRole('dialog', { name: '添加商品素材' })).toBeVisible();
     await page.keyboard.press('Escape');
     empty = false;
-    await page.reload();
+    await reloadTask();
     const target = page.locator('.react-flow__node[data-id="creation:d"]');
     const composer = page.getByRole('dialog', { name: '图片生成', exact: true });
     const zoom = page.getByLabel('缩放倍率');
@@ -1097,7 +1104,7 @@ try {
     }
     await expect(composer).toHaveCount(0);
     assert.equal(draft.prompt, storedPrompt);
-    await page.reload();
+    await reloadTask();
     await target.click();
     await expect(prompt).toHaveText(draftPrompt);
     await specTrigger.click();
@@ -1140,7 +1147,7 @@ try {
     await expect(composer).toHaveCount(0);
     await expect(target).toBeFocused();
     await expect(zoom).toHaveText('45%');
-    await page.reload();
+    await reloadTask();
     await expect(activity).toHaveText('生成中');
     await cancel.click();
     await expect(activity).toHaveText('已取消');
@@ -1266,7 +1273,7 @@ try {
       references: [],
       video_parameters: defaultVideo,
     };
-    await page.reload();
+    await reloadTask();
     await target.click();
     const videoComposer = page.getByRole('dialog', { name: '视频生成', exact: true });
     await expect(zoom).not.toHaveText('45%');
@@ -1368,7 +1375,7 @@ try {
         ...initialDraft, entry: 'quick', purpose: 'video', video_parameters: defaultVideo,
       };
       await page.evaluate(() => localStorage.setItem('zaowu-studio-entry:studio:user', 'quick'));
-      await page.reload();
+      await reloadTask('快捷生成');
       const quickEditor = page.getByRole('region', { name: '快捷创作' });
       await quickEditor.getByRole('textbox', { name: '提示词' }).fill('镜头跟随人物缓慢前进。');
       const quickGenerate = quickEditor.getByRole('button', { name: '生成视频' });

@@ -63,7 +63,11 @@ try {
     localStorage.setItem(`zaowu-studio-task:${scope}`, taskId);
     localStorage.setItem(`zaowu-studio-entry:${scope}`, 'batch');
   }, { session, taskId: task.id });
-  await page.reload();
+  const reloadBatch = async () => {
+    await page.reload();
+    await page.getByRole('button', { name: `用批量制作继续：${task.name}` }).click();
+  };
+  await reloadBatch();
   const rows = page.getByRole('list', { name: '生成项清单' }).locator(':scope > li');
   const submit = page.getByRole('button', { name: /生成 \d+ 张图片/ });
   const layout = async (name) => {
@@ -132,7 +136,7 @@ try {
   await expect(drawer.getByRole('button', { name: '参考素材' })).toBeVisible();
   expect(await drawer.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBeTruthy();
   await page.keyboard.press('Escape');
-  await page.reload();
+  await reloadBatch();
   await expect(rows).toHaveCount(5);
   await expect(rows.last()).toContainText('公共商品图正文');
 
@@ -255,7 +259,7 @@ try {
       job.outputs[0], { ...job.outputs[1], status: 'pending_review' },
     ] } });
   });
-  await page.reload();
+  await reloadBatch();
   const submittedRow = rows.filter({ hasText: '有失败' });
   await submittedRow.getByRole('button', { name: /更多操作/ }).click();
   await expect(page.getByRole('menuitem', { name: '复制生成项' })).toBeVisible();
@@ -329,7 +333,7 @@ try {
 
   await page.unroute(`**/tasks/${task.id}/batches/image/executions`);
   await page.unroute(`**/tasks/${task.id}/results`);
-  await page.reload();
+  await reloadBatch();
   await rows.filter({ hasText: '单项提示词' }).getByRole('button', { name: /更多操作/ }).click();
   const deleteAction = page.getByRole('menuitem', { name: '删除此项' });
   await expect(deleteAction).toBeInViewport();
@@ -339,7 +343,7 @@ try {
   await deleteAction.click();
   await expect(rows).toHaveCount(5);
   await page.setViewportSize({ width: 1280, height: 600 });
-  await page.reload();
+  await reloadBatch();
   await expect(rows).toHaveCount(5);
   await expect(submit).toHaveAccessibleName(/生成 5 张图片/);
   const expectedIds = new Set(drafts.filter((draft) => draft.purpose !== 'video').map((draft) => draft.id));

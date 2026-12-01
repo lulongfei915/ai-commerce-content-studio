@@ -250,7 +250,9 @@ try {
       throw new Error(`Unexpected write ${method} ${path}`);
     });
 
+    const openTask = () => page.getByRole('button', { name: `用快捷生成继续：${task.name}` }).click();
     await page.goto(origin);
+    await openTask();
     const editor = page.getByRole('region', { name: '快捷创作' });
     async function verifyCountGrid() {
       const countLabel = media === 'image' ? '生成张数' : '生成条数';
@@ -613,6 +615,7 @@ try {
       expect(draft.parameters).toMatchObject({ ratio: '9:16', resolution: '2K', count: 2 });
       expect(draft.prompt).toBe(`${templatePrompt}[[ref:${secondReference.id}]]`);
       await page.reload();
+      await openTask();
       await expect(prompt.locator('[data-prompt-reference] img')).toBeVisible();
     } else {
       expect(draft.video_parameters).toEqual({

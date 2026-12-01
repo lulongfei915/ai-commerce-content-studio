@@ -75,13 +75,12 @@ async function navigateEntry(entry, client = page) {
 
 async function openTask(name, client = page) {
   await expect(client.locator('.workspace')).toBeVisible();
-  await navigateEntry('快捷生成', client);
-  await client.getByRole('button', { name: /^(返回)?全部任务$/ }).click();
+  await navigateEntry('全部任务', client);
   const search = client.getByRole('searchbox', { name: '搜索任务、商品或 SKU' });
   await search.fill(name);
   await search.press('Enter');
-  await client.getByRole('button', { name: `继续创作：${name}` }).click();
-  await expect(client.getByRole('heading', { name, exact: true })).toBeVisible();
+  await client.getByRole('row', { name: new RegExp(name) }).getByRole('button', { name: /继续：/ }).click();
+  await expect(client.getByRole('heading', { name, exact: true, level: 2 })).toBeVisible();
   if (!(await client.getByRole('button', { name: '返回工作台' }).isVisible())) {
     await navigateEntry('画布', client);
   }
@@ -175,6 +174,7 @@ async function verifySharedResults(task, sku, canvasDraft, quickDraft) {
     entry: 'batch', primary: false, prompt: quickDraft.prompt,
   }, 201);
   await page.reload();
+  await navigateEntry('批量制作');
   const target = page.locator(`#batch-${item.id}`);
   await expect(target).toContainText(sku);
   const batchPanel = page.locator('.batch-panel');
@@ -199,6 +199,7 @@ async function verifySharedResults(task, sku, canvasDraft, quickDraft) {
   const mobile = await context.newPage();
   await mobile.setViewportSize({ width: 390, height: 844 });
   await mobile.goto(origin);
+  await navigateEntry('批量制作', mobile);
   await expect(mobile.getByRole('tab', { name: '批量图片' })).toBeVisible();
   await mobile.locator(`#batch-${item.id}`).getByRole('button', { name: '编辑', exact: true }).click();
   await mobile.getByRole('dialog').getByRole('button', { name: /^参考 · 1$/ }).click();
@@ -461,6 +462,7 @@ try {
     prompt: quickPrompt,
   }, 201);
   await page.reload();
+  await navigateEntry('快捷生成');
   await expect(page.getByRole('textbox', { name: '提示词', exact: true })).toHaveText(quickPrompt);
   assert.notEqual(quickDraft.id, firstDraft.id);
   assert.equal(firstDraft.prompt, prompt);
@@ -532,6 +534,7 @@ try {
   await expect(page.getByText('已保存', { exact: true })).toBeVisible();
   const restored = await api(canvasPath);
   await page.reload();
+  await navigateEntry('画布');
   await expect(page.getByRole('heading', { name: scenario.name, exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: '制作画布' })).toBeVisible();
   assert.deepEqual(await api(canvasPath), restored);
@@ -628,7 +631,6 @@ try {
   const mobilePage = await context.newPage();
   await mobilePage.setViewportSize({ width: 390, height: 844 });
   await mobilePage.goto(origin);
-  await expect(mobilePage.getByRole('region', { name: '制作画布' })).toBeVisible();
   const mobileOpenMs = await openBenchmark(benchmark, mobilePage);
   await mobilePage.getByRole('button', { name: '适应全部', exact: true }).click();
   await expectCanvasMedia(mobilePage);

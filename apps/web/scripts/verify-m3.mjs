@@ -42,12 +42,14 @@ try {
     });
   }
   async function visit(entry) {
+    const label = { quick: '快捷生成', canvas: '画布', batch: '批量制作' }[entry];
     await page.evaluate(({ session, taskId, entry }) => {
       const scope = `${session.tenant.id}:${session.user_id}`;
       localStorage.setItem(`zaowu-studio-task:${scope}`, taskId);
       localStorage.setItem(`zaowu-studio-entry:${scope}`, entry);
     }, { session, taskId: task.id, entry });
     await page.reload();
+    await page.getByRole('button', { name: `用${label}继续：${task.name}` }).click();
   }
   async function verifyEditor(entry, submit) {
     await expect(page.getByRole('button', { name: /成片分镜|已确认分镜/ })).toHaveCount(0);
@@ -56,10 +58,7 @@ try {
   }
 
   await visit('quick');
-  const continueTask = page.getByRole('button', { name: `继续创作：${task.name}` });
   const generate = page.getByRole('button', { name: '生成视频', exact: true });
-  await expect(generate.or(continueTask).first()).toBeVisible();
-  if (await continueTask.isVisible()) await continueTask.click();
   await verifyEditor('quick', generate);
 
   await visit('canvas');
