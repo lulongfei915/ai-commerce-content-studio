@@ -38,7 +38,9 @@ def has_reservation(db: Session, position_id: str) -> bool:
         .join(Execution, Execution.id == CreationOutput.execution_id)
         .where(
             Execution.position_id == position_id,
-            CreationOutput.status.not_in(("cancelled", "approved", "revoked")),
+            CreationOutput.status.not_in(
+                ("cancelled", "candidate", "rejected", "approved", "revoked")
+            ),
         )
         .limit(1)
         .with_for_update()

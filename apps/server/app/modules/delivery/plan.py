@@ -23,6 +23,7 @@ from app.modules.identity.security import (
 from app.modules.identity.team import record
 from app.modules.products.schemas import WriteSchema
 from app.modules.reviews.routes import version_for
+from app.modules.reviews.submissions import current_review, ensure_review_editable
 from app.modules.tasks.models import DeliveryPosition
 from app.modules.tasks.schemas import Purpose, TaskResponse
 from app.modules.tasks.service import get_task, task_view
@@ -137,6 +138,7 @@ def configure(task_id: str, data: PlanEdit, identity: WriteIdentity, db: Databas
     require_permission(identity, Permission.CREATE)
     task = get_task(db, identity.tenant.id, task_id, lock=True)
     check_version(task.version, data.expected_version)
+    ensure_review_editable(db, task)
     validate_plan(data, {p.id for p in task_view(db, task).products})
     existing = {
         (p.product_id, p.purpose, p.module or LABELS[p.purpose], p.sequence): p
@@ -209,13 +211,21 @@ def export(
 ) -> StreamingResponse:
     require_permission(identity, Permission.DOWNLOAD)
     task = get_task(db, identity.tenant.id, task_id, lock=True, allow_archived=True)
+    review = (
+        current_review(db, task.tenant_id, task.id, lock=True) if identity.shared_studio else None
+    )
+    if review and review.status != "approved":
+        raise HTTPException(409, "task_review_required")
     products = {p.id: p.sku for p in task_view(db, task).products}
+    positions = slots(db, task.tenant_id, task.id)
+    if review and review.selections.keys() != {pos.id for pos in positions}:
+        raise HTTPException(409, "task_review_required")
     archive = TemporaryFile()
     manifest = []
     count = 0
     try:
         with ZipFile(archive, "w") as package:
-            for pos in slots(db, task.tenant_id, task.id):
+            for pos in positions:
                 row = {
                     "position": pos.id,
                     "sku": products[pos.product_id],
@@ -234,6 +244,8 @@ def export(
                 }
                 manifest.append(row)
                 if not (adoption := db.get(Adoption, pos.id)):
+                    continue
+                if review and review.selections[pos.id] != adoption.output_id:
                     continue
                 try:
                     file = deliverable(db, pos, adoption.output_id)
@@ -259,7 +271,11 @@ def export(
                 row.pop("reason")
                 count += 1
             if not count:
-                raise HTTPException(409, "delivery_empty")
+                raise HTTPException(
+                    409, "task_review_required" if identity.shared_studio else "delivery_empty",
+                )
+            if identity.shared_studio and count != len(positions):
+                raise HTTPException(409, "task_review_required")
             package.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
         record(db, identity, "导出交付包", f"{task.name} · {count}/{len(manifest)}")
         db.commit()

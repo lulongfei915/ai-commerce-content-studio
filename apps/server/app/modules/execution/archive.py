@@ -9,7 +9,7 @@ from app.modules.creation.models import Creation, CreationOutput
 from app.modules.delivery.service import fill_open_position, lock_matching_positions
 from app.modules.identity.domain import STUDIO_SLUG, Role
 from app.modules.identity.models import Membership, Tenant, User
-from app.modules.tasks.models import DeliveryPosition, Task
+from app.modules.tasks.models import DeliveryPosition, Task, TaskReview
 
 from .models import Execution, ImageStep
 from .sources import verify_sources
@@ -58,6 +58,10 @@ def approval_positions(db: Session, job: Execution) -> Sequence[DeliveryPosition
         raise
     if draft.entry == "batch" and draft.purpose != "video":
         return []
+    if db.scalar(
+        select(TaskReview.id).where(TaskReview.task_id == task).limit(1).with_for_update()
+    ):
+        return []
     return lock_matching_positions(db, draft)
 
 
@@ -74,6 +78,10 @@ def commit_leased_step(
     if owned != lease:
         db.rollback()
         return False
+    if positions is None and output.status == "pending_review" and db.scalar(
+        select(Tenant.id).where(Tenant.id == job.tenant_id, Tenant.slug == STUDIO_SLUG)
+    ):
+        output.status = "candidate"
     if positions is not None:
         output.status = "approved"
         step.decision = {

@@ -8,6 +8,7 @@ export const statusLabel: Record<string, string> = {
   queued: '排队中',
   generating: '生成中',
   pending_review: '待审核',
+  candidate: '待选版',
   unknown: '供应商状态待核实',
   generation_failed: '生成失败',
   result_unavailable: '结果不可取回',

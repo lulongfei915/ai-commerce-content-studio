@@ -11,6 +11,7 @@ import './delivery-dialogs.css';
 
 export function DeliveryVersionPicker({
   position, productName, candidates, selectedId, token, refreshing, canAdopt, onClose, onRefresh, onSaved,
+  onSelect,
 }: {
   position: Task['positions'][number];
   productName?: string;
@@ -21,7 +22,8 @@ export function DeliveryVersionPicker({
   canAdopt: boolean;
   onClose: () => void;
   onRefresh: () => void;
-  onSaved: (adoption: Adoption, message: string) => void;
+  onSaved?: (adoption: Adoption, message: string) => void;
+  onSelect?: (id: string) => void;
 }) {
   const [choice, setChoice] = useState(selectedId ?? '');
   const [invalid, setInvalid] = useState<string[]>([]);
@@ -34,6 +36,10 @@ export function DeliveryVersionPicker({
 
   async function save() {
     if (!canSave) return;
+    if (onSelect) {
+      onSelect(choice);
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -41,7 +47,7 @@ export function DeliveryVersionPicker({
         `/delivery-positions/${position.id}/adoption`, token,
         { version_id: choice, expected_version_id: selectedId ?? null }, 'PUT',
       );
-      onSaved(adoption, selectedId ? '交付版本已更换' : '已采用为交付版本');
+      onSaved?.(adoption, selectedId ? '交付版本已更换' : '已采用为交付版本');
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) {
         if (cause.code === 'delivery_version_changed') {
@@ -65,7 +71,7 @@ export function DeliveryVersionPicker({
   }
 
   return (
-    <Modal title="选择交付版本" className="delivery-dialog delivery-version-dialog" busy={busy} onClose={onClose}>
+    <Modal title={onSelect ? '选择送审版本' : '选择交付版本'} className="delivery-dialog delivery-version-dialog" busy={busy} onClose={onClose}>
       <form className="delivery-dialog-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <div className="delivery-dialog-scroll">
           <fieldset className="delivery-version-options" disabled={busy || refreshing}>
@@ -78,11 +84,11 @@ export function DeliveryVersionPicker({
                     <span className="delivery-version-image"><DeliveryMedia item={item} /></span>
                     <span className="delivery-version-choice">
                       <input type="radio" name="delivery-version" checked={item.version_id === choice}
-                        aria-label={`候选 ${index + 1} · V${item.version}${current ? ' · 当前交付' : ''}`}
+                        aria-label={`候选 ${index + 1} · V${item.version}${current ? (onSelect ? ' · 已选' : ' · 当前交付') : ''}`}
                         data-initial-focus={(current || (!selectedId && index === 0)) ? '' : undefined}
                         onChange={() => { setChoice(item.version_id); setError(''); }} />
                       <strong>V{item.version}</strong>
-                      {current && <span className="delivery-badge" data-state="ready">当前交付</span>}
+                      {current && <span className="delivery-badge" data-state="ready">{onSelect ? '已选' : '当前交付'}</span>}
                     </span>
                     {assetSpec(item) && <small>{assetSpec(item)}</small>}
                     <small className="delivery-version-filename" title={item.label}>{item.label}</small>
@@ -101,7 +107,7 @@ export function DeliveryVersionPicker({
           <div className="delivery-footer-actions">
             <button type="button" disabled={busy} onClick={onClose}>取消</button>
             <button className="work-primary" type="submit" disabled={!canSave}>
-              {busy ? '正在保存…' : selectedId ? '确认更换' : '采用此版本'}
+              {onSelect ? '确认选版' : busy ? '正在保存…' : selectedId ? '确认更换' : '采用此版本'}
             </button>
           </div>
         </footer>

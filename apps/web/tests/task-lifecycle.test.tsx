@@ -56,6 +56,7 @@ test('task rows confirm lifecycle changes and preserve the empty table after the
       }
       return new Response(null, { status: 409 });
     }
+    if (url.pathname.endsWith('/review-submission')) return Response.json(null);
     return Response.json([]);
   }));
   render(<Workspace session={session} busy={false} error={null} onLogout={vi.fn()} />);

@@ -42,6 +42,40 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('studio operator selects one delivery version and submits the task', async () => {
+  const candidate = (id: string) => ({
+    version_id: id, task_id: 'task', creation_id: 'c', product_id: 'shoe', purpose: 'main',
+    label: `${id}.png`, sku: 'SHOE', version: 1, status: 'candidate', media: 'image',
+    previewable: true, file_version: null, matching_positions: ['pos'],
+  });
+  let submission: unknown = null;
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/review-submission') && init?.method === 'POST') {
+      expect(JSON.parse(String(init.body))).toEqual({
+        expected_task_version: 1, expected_submission_id: null, selections: { pos: 'v2' },
+      });
+      submission = { id: 'round', task_id: 'task', task_name: task.name, round: 1,
+        status: 'pending_review', selections: { pos: 'v2' }, item_statuses: { v2: 'pending_review' } };
+      return Response.json(submission);
+    }
+    if (url.endsWith('/review-submission')) return Response.json(submission);
+    if (url.includes('/adoption')) return Response.json(null);
+    if (url.includes('/assets?')) return Response.json([candidate('v1'), candidate('v2')]);
+    return new Response(null, { status: 404 });
+  });
+  render(<CompanyResults review={false} current={task} onReturn={() => {}}
+    session={{ ...session, role: 'designer', permissions: ['view', 'create'],
+      tenant: { ...session.tenant, slug: 'studio' } }} />);
+  expect(await screen.findByRole('button', { name: '提交审核' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '选择送审版本' }));
+  fireEvent.click(screen.getByRole('radio', { name: /候选 2/ }));
+  fireEvent.click(screen.getByRole('button', { name: '确认选版' }));
+  expect(screen.getByText('已选待送审')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
+  await screen.findByText('第 1 轮 · 待审核');
+  expect(screen.queryByRole('button', { name: '选择送审版本' })).toBeNull();
+});
+
 test('gallery sends a licensed company case only to the explicitly selected compatible draft', async () => {
   let write;
   let removal;

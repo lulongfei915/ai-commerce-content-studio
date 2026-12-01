@@ -247,6 +247,7 @@ export function StudioResults({
               <option value="">全部状态</option>
               {Array.from(new Set([
                 taskId ? 'pending_review' : 'needs_review',
+                'candidate',
                 'approved',
                 'rejected',
                 ...results.map((item) => item.status),

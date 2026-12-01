@@ -41,6 +41,7 @@ class PositionResponse(BaseModel):
     product_id: str
     purpose: Purpose
     status: str
+    sequence: int | None = None
     module: str | None = None
     ratio: str | None = None
     resolution: str | None = None

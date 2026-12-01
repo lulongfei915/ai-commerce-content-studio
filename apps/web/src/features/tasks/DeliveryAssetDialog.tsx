@@ -13,6 +13,7 @@ import './delivery-dialogs.css';
 
 export function DeliveryAssetDialog({
   item, task, sourceTask, positionId, adoption, session, detailError, onRetrySource, onClose, onRefresh,
+  taskReview,
 }: {
   item: TaskResult;
   task?: Task;
@@ -24,6 +25,7 @@ export function DeliveryAssetDialog({
   onRetrySource: () => void;
   onClose: () => void;
   onRefresh: () => void;
+  taskReview?: boolean;
 }) {
   const [asset, setAsset] = useState(item);
   const [zoom, setZoom] = useState(false);
@@ -92,6 +94,7 @@ export function DeliveryAssetDialog({
           {(task ?? sourceTask) && (
             <VersionActions id={asset.version_id} task={(task ?? sourceTask)!} positionId={positionId}
               session={session} readOnly={task?.status === 'archived'} refresh={onRefresh}
+              disableAdoption={taskReview}
               onAssetChange={setAsset} deliveryActions={{ receipt: current ? adoption.download : '', setBusy }} />
           )}
         </div>

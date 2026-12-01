@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKeyConstraint, Index, String, UniqueConstraint
+from sqlalchemy import JSON, DateTime, ForeignKeyConstraint, Index, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.modules.identity.models import new_id
@@ -70,3 +70,23 @@ class DeliveryPosition(Base):
     duration: Mapped[int | None]
     status: Mapped[str] = mapped_column(String(24), default="unfilled")
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=datetime.utcnow)
+
+
+class TaskReview(Base):
+    __tablename__ = "task_reviews"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id", "task_id"], ["tasks.tenant_id", "tasks.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "submitted_by"], ["memberships.tenant_id", "memberships.user_id"]
+        ),
+        UniqueConstraint("tenant_id", "task_id", "round", name="uq_task_review_round"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(String(36))
+    task_id: Mapped[str] = mapped_column(String(36))
+    round: Mapped[int]
+    status: Mapped[str] = mapped_column(String(24))
+    selections: Mapped[dict[str, str]] = mapped_column(JSON)
+    submitted_by: Mapped[str] = mapped_column(String(36))
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(), default=datetime.utcnow)

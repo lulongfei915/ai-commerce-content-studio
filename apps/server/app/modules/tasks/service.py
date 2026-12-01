@@ -58,7 +58,10 @@ def task_view(db: Session, task: Task) -> TaskResponse:
             & (TaskProduct.tenant_id == DeliveryPosition.tenant_id),
         )
         .where(DeliveryPosition.tenant_id == task.tenant_id, DeliveryPosition.task_id == task.id)
-        .order_by(TaskProduct.sequence, DeliveryPosition.purpose)
+        .order_by(
+            TaskProduct.sequence, DeliveryPosition.purpose,
+            DeliveryPosition.module, DeliveryPosition.sequence,
+        )
     )
     return TaskResponse(
         **summary(task).model_dump(),
@@ -178,7 +181,10 @@ def add_products(db: Session, task: Task, expected_version: int, ids: list[str])
 
 
 def stage_products(db: Session, task: Task, expected_version: int, ids: list[str]) -> None:
+    from app.modules.reviews.submissions import ensure_review_editable
+
     _check_version(task, expected_version)
+    ensure_review_editable(db, task)
     existing = set(
         db.scalars(
             select(TaskProduct.product_id)

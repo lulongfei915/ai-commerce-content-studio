@@ -122,5 +122,7 @@ def preview(
     key = file.object_key
     db.rollback()
     if node.kind == "result":
-        return image_preview(storage, key, max_bytes=20 * 1024 * 1024, edge=2048 if detailed else 384)
+        return image_preview(
+            storage, key, max_bytes=20 * 1024 * 1024, edge=2048 if detailed else 384,
+        )
     return image_preview(storage, key)

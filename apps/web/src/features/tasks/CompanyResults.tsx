@@ -21,6 +21,8 @@ import { DeliveryChecklist, type Adoption } from './DeliveryChecklist';
 import { DeliveryAssetDialog } from './DeliveryAssetDialog';
 import { DeliveryTaskPicker } from './DeliveryTaskPicker';
 import { LibraryFilters, libraryDefaults, matchesFilters } from './LibraryFilters';
+import { TaskReviewDelivery, type ReviewSubmission } from './TaskReviewDelivery';
+import { TaskReviewQueue } from './TaskReviewQueue';
 
 function Artwork({ item }: { item: TaskResult }) {
   return item.media === 'image' && item.file_version ? (
@@ -33,7 +35,12 @@ function Artwork({ item }: { item: TaskResult }) {
   );
 }
 
-export function CompanyResults({
+export function CompanyResults(props: Parameters<typeof CompanyResultsContent>[0]) {
+  if (props.review && isSharedStudio(props.session)) return <TaskReviewQueue {...props} />;
+  return <CompanyResultsContent {...props} />;
+}
+
+function CompanyResultsContent({
   review,
   session,
   current,
@@ -77,6 +84,8 @@ export function CompanyResults({
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const [loadedDeliveryTask, setLoadedDeliveryTask] = useState<string | null>();
+  const [submission, setSubmission] = useState<ReviewSubmission | null>(null);
+  const taskReview = isSharedStudio(session) && delivery;
   const hasDeliveryData = delivery && loadedDeliveryTask === (current?.id ?? null);
   useEffect(() => {
     const ctl = new AbortController();
@@ -98,8 +107,11 @@ export function CompanyResults({
           return [p.id, item] as const;
         }),
       ),
+      taskReview && current
+        ? apiFetch<ReviewSubmission | null>(`/tasks/${current.id}/review-submission`, { signal: ctl.signal })
+        : Promise.resolve(null),
     ])
-      .then(async ([rows, positions]) => {
+      .then(async ([rows, positions, currentSubmission]) => {
         if (ctl.signal.aborted) return;
         const known = new Set(rows.map((item) => item.version_id));
         // A position may adopt an approved version originating from another task.
@@ -120,6 +132,7 @@ export function CompanyResults({
         if (!ctl.signal.aborted) {
           setItems([...rows, ...external.filter((item) => item !== null)]);
           setAdoptions(Object.fromEntries(positions));
+          setSubmission(currentSubmission);
           setLoadedDeliveryTask(delivery ? current?.id ?? null : undefined);
         }
       })
@@ -130,7 +143,7 @@ export function CompanyResults({
         if (!ctl.signal.aborted) setLoading(false);
       });
     return () => ctl.abort();
-  }, [delivery, review, current, allTasks, revision]);
+  }, [delivery, review, current, allTasks, revision, taskReview]);
   useEffect(() => {
     if (!selected || library) return;
     const ctl = new AbortController();
@@ -161,7 +174,14 @@ export function CompanyResults({
       a &&
       items.some((i) => i.version_id === a.version_id && i.status === 'approved' && i.previewable),
   ).length : 0;
-  const canConfigure = !archived && !!onTaskChange && session.permissions.includes('create');
+  const reviewPending = taskReview && submission?.status === 'pending_review';
+  const downloadReady = !!current && filled > 0 && (!taskReview || (
+    filled === current.positions.length && (!submission || (
+      submission.status === 'approved' && Object.keys(submission.selections).length === filled &&
+      current.positions.every((pos) => submission.selections[pos.id] === adoptions[pos.id]?.version_id)
+    ))
+  ));
+  const canConfigure = !archived && !reviewPending && !!onTaskChange && session.permissions.includes('create');
   return (
     <section className={`resource-section${review ? '' : ' delivery-page'}`}>
       <header className={`resource-heading${library ? ' library-heading' : ''}`}>
@@ -224,11 +244,11 @@ export function CompanyResults({
               <span>
                 <button
                   className="work-primary"
-                  disabled={!filled || loading || !session.permissions.includes('download')}
+                  disabled={!downloadReady || loading || !session.permissions.includes('download')}
                   onClick={() => setExporting(true)}
                 >
                   <DownloadOutlined aria-hidden="true" />{' '}
-                  {filled
+                  {downloadReady
                     ? filled === current.positions.length
                       ? '导出完整交付包'
                       : '导出部分交付包'
@@ -292,7 +312,13 @@ export function CompanyResults({
       {message && <p role="status">{message}</p>}
       {(delivery ? hasDeliveryData : !error && !loading) &&
         (delivery ? (
-          <DeliveryChecklist
+          taskReview && current ? (
+            <TaskReviewDelivery key={`${current.id}:${submission?.id ?? ''}`} task={current}
+              items={items} adoption={adoptions} submission={submission} session={session}
+              loading={loading} downloadReady={downloadReady} onCreate={onCreatePosition}
+              onOpen={(asset, id) => { setPositionId(id); setSelected(asset); }}
+              onRefresh={() => setRevision((n) => n + 1)} />
+          ) : <DeliveryChecklist
             key={current?.id}
             task={current}
             items={items}
@@ -398,7 +424,8 @@ export function CompanyResults({
       {selected && delivery && selected.status !== 'pending_review' && (
         <DeliveryAssetDialog key={selected.version_id} item={selected} task={current}
           sourceTask={sourceTask?.id === selected.task_id ? sourceTask : undefined} positionId={positionId}
-          adoption={positionId ? adoptions[positionId] : undefined} session={session}
+          adoption={positionId && (!taskReview || downloadReady) ? adoptions[positionId] : undefined}
+          session={session} taskReview={taskReview}
           detailError={detailError} onRetrySource={() => setDetailRevision((value) => value + 1)}
           onClose={() => setSelected(undefined)}
           onRefresh={() => setRevision((n) => n + 1)} />

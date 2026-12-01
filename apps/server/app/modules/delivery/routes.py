@@ -7,7 +7,7 @@ from app.modules.assets.models import PrivateFile
 from app.modules.assets.routes import Storage, stream_private_file
 from app.modules.creation.results import TaskResult, file_ready, result_view
 from app.modules.execution.models import Execution
-from app.modules.execution.sources import verify_sources
+from app.modules.execution.sources import task_reviewed_source, verify_sources
 from app.modules.identity.domain import Permission
 from app.modules.identity.models import new_id
 from app.modules.identity.security import (
@@ -20,6 +20,7 @@ from app.modules.identity.security import (
 from app.modules.identity.team import record
 from app.modules.products.schemas import ResourceId, WriteSchema
 from app.modules.reviews.routes import list_versions, version_for
+from app.modules.reviews.submissions import current_review, review_positions
 from app.modules.tasks.models import DeliveryPosition
 from app.modules.tasks.service import get_task
 
@@ -125,7 +126,10 @@ def deliverable(db: Database, pos: DeliveryPosition, identifier: str) -> Private
     ):
         raise HTTPException(409, "asset_not_deliverable")
     if job:
-        verify_sources(db, pos.tenant_id, job.snapshot)
+        verify_sources(
+            db, pos.tenant_id, job.snapshot,
+            allow_pending_canvas=task_reviewed_source(db, out.id),
+        )
     return file
 
 
@@ -150,6 +154,8 @@ def adopt(
 ) -> dict[str, str]:
     require_permission(identity, Permission.ADOPT)
     pos = position(db, identity.tenant.id, identifier, for_write=True)
+    if identity.shared_studio and current_review(db, pos.tenant_id, pos.task_id, lock=True):
+        raise HTTPException(409, "task_review_manages_delivery")
     deliverable(db, pos, data.version_id)
     other = db.scalar(
         select(Adoption).where(Adoption.output_id == data.version_id).with_for_update()
@@ -183,6 +189,8 @@ def adopt(
 def withdraw(identifier: str, identity: WriteIdentity, db: Database) -> Response:
     require_permission(identity, Permission.ADOPT)
     pos = position(db, identity.tenant.id, identifier, for_write=True)
+    if identity.shared_studio and current_review(db, pos.tenant_id, pos.task_id, lock=True):
+        raise HTTPException(409, "task_review_manages_delivery")
     item = lock_adoption(db, identifier)
     if item:
         db.delete(item)
@@ -202,6 +210,22 @@ def download(
     storage: Storage,
 ) -> Response:
     require_permission(identity, Permission.DOWNLOAD)
+    if identity.shared_studio:
+        task_id = db.scalar(select(DeliveryPosition.task_id).where(
+            DeliveryPosition.id == identifier, DeliveryPosition.tenant_id == identity.tenant.id,
+        ))
+        if task_id is None:
+            raise HTTPException(404, "position_not_found")
+        task = get_task(db, identity.tenant.id, task_id, lock=True, allow_archived=True)
+        review = current_review(db, task.tenant_id, task.id, lock=True)
+        positions = review_positions(db, task)
+        if review and (review.status != "approved" or review.selections.keys() != positions.keys()):
+            raise HTTPException(409, "task_review_required")
+        for other in positions.values():
+            receipt = db.get(Adoption, other.id, populate_existing=True, with_for_update=True)
+            if not receipt or (review and review.selections[other.id] != receipt.output_id):
+                raise HTTPException(409, "task_review_required")
+            deliverable(db, other, receipt.output_id)
     pos = position(db, identity.tenant.id, identifier)
     item = db.get(Adoption, identifier)
     if not item or item.token != token:

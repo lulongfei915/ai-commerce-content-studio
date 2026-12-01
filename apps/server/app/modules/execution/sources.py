@@ -9,16 +9,21 @@ from app.modules.creation.lineage import result_reference_status_allowed
 from app.modules.creation.models import Creation, CreationOutput
 from app.modules.products.service import get_product
 
-from .models import Execution
+from .models import Execution, ImageStep
+
+
+def task_reviewed_source(db: Session, output_id: str) -> bool:
+    step = db.get(ImageStep, output_id)
+    return bool(step and step.decision and step.decision.get("task_review_id"))
 
 
 def verify_sources(
     db: Session, tenant: str, snapshot: dict[str, Any], *, allow_pending_canvas: bool = False
 ) -> None:
-    pending = [snapshot]
+    pending = [(snapshot, allow_pending_canvas)]
     visited: set[str] = set()
     while pending:
-        snap = pending.pop()
+        snap, allow_internal = pending.pop()
         product = get_product(db, tenant, snap["draft"]["product_id"])
         if product.fact_version != snap["product_fact_version"]:
             raise HTTPException(409, "source_review_required")
@@ -52,7 +57,7 @@ def verify_sources(
             if ref["kind"] == "result":
                 output = db.get(CreationOutput, ref["source_id"])
                 source = db.get(Creation, output.creation_id) if output else None
-                target = snap["draft"] if allow_pending_canvas else {}
+                target = snap["draft"] if allow_internal else {}
                 if (
                     not output
                     or not source
@@ -67,4 +72,6 @@ def verify_sources(
                     visited.add(output.id)
                     parent = db.get(Execution, output.execution_id)
                     if parent:
-                        pending.append(parent.snapshot)
+                        pending.append((
+                            parent.snapshot, allow_internal or task_reviewed_source(db, output.id),
+                        ))

@@ -1,0 +1,35 @@
+.task-review-summary,
+.task-review-summary [role='status'] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+}
+
+.task-review-summary [role='status'] { min-width: 0; overflow-wrap: anywhere; }
+.task-review-queue { margin-bottom: 1rem; }
+.task-review-detail { border-top: 1px solid #e3e7df; }
+
+.workspace .task-review-queue-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  width: 100%;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.task-review-queue-row + .task-review-queue-row { border-top: 1px solid #e3e7df; }
+.task-review-queue-row strong { overflow-wrap: anywhere; }
+.workspace .task-review-queue-row:hover,
+.workspace .task-review-queue-row[aria-pressed='true'] { background: #edf4eb; }
+
+@media (max-width: 540px) {
+  .workspace .task-review-queue-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .task-review-queue-row small { grid-row: 2; }
+  .task-review-queue-row > .anticon { grid-column: 2; grid-row: 1 / span 2; }
+}

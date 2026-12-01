@@ -40,6 +40,7 @@ export function TaskStudio({
   onSelectTask,
   onEntryChange,
   onReview,
+  onDelivery,
   onAddProducts,
   onTaskChange,
   onProductSaved,
@@ -55,6 +56,7 @@ export function TaskStudio({
   onSelectTask?: (id: string) => void;
   onEntryChange?: (entry: CreationEntry) => void;
   onReview?: () => void;
+  onDelivery?: () => void;
   onAddProducts: () => void;
   onTaskChange: (task: Task) => void;
   onProductSaved: (product: Product) => void;
@@ -296,15 +298,16 @@ export function TaskStudio({
             </div>
           )}
         </div>
-        {!canvas && results && onReview && (
+        {!canvas && (onDelivery || (results && onReview)) && (
           <div className="studio-top-actions">
             <button
               type="button"
               className="studio-review"
-              onClick={onReview}
+              onClick={onDelivery ?? onReview}
             >
-              <SafetyOutlined aria-hidden="true" /> 待审核{' '}
-              {results.filter((n) => n.status === 'pending_review').length} 份 <RightOutlined aria-hidden="true" />
+              <SafetyOutlined aria-hidden="true" />{' '}
+              {onDelivery ? '交付与送审' : `待审核 ${results?.filter((n) => n.status === 'pending_review').length} 份`}{' '}
+              <RightOutlined aria-hidden="true" />
             </button>
           </div>
         )}

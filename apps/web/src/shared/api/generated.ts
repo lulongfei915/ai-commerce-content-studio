@@ -935,6 +935,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/review-submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Submissions */
+        get: operations["submissions_api_v1_review_submissions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/review-submission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Submission */
+        get: operations["submission_api_v1_tasks__task_id__review_submission_get"];
+        put?: never;
+        /** Submit Review */
+        post: operations["submit_review_api_v1_tasks__task_id__review_submission_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/review-submission/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Review */
+        post: operations["approve_review_api_v1_tasks__task_id__review_submission_approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reviews": {
         parameters: {
             query?: never;
@@ -1476,6 +1528,11 @@ export interface components {
              * @enum {string}
              */
             prompt_action: "keep" | "replace";
+        };
+        /** ApproveReview */
+        ApproveReview: {
+            /** Submission Id */
+            submission_id: string;
         };
         /** AssistanceInput */
         AssistanceInput: {
@@ -2086,6 +2143,8 @@ export interface components {
             purpose: "main" | "detail" | "video";
             /** Status */
             status: string;
+            /** Sequence */
+            sequence?: number | null;
             /** Module */
             module?: string | null;
             /** Ratio */
@@ -2447,6 +2506,32 @@ export interface components {
             /** Source Version */
             source_version: number;
         };
+        /** ReviewSubmission */
+        ReviewSubmission: {
+            /** Id */
+            id: string;
+            /** Task Id */
+            task_id: string;
+            /** Task Name */
+            task_name: string;
+            /** Round */
+            round: number;
+            /** Status */
+            status: string;
+            /** Selections */
+            selections: {
+                [key: string]: string;
+            };
+            /** Item Statuses */
+            item_statuses: {
+                [key: string]: string;
+            };
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+        };
         /** Revocation */
         Revocation: {
             /** Version */
@@ -2522,6 +2607,17 @@ export interface components {
             idempotency_key: string;
             /** Position Id */
             position_id?: string | null;
+        };
+        /** SubmitReview */
+        SubmitReview: {
+            /** Expected Task Version */
+            expected_task_version: number;
+            /** Expected Submission Id */
+            expected_submission_id: string | null;
+            /** Selections */
+            selections: {
+                [key: string]: string;
+            };
         };
         /** TaskCreate */
         TaskCreate: {
@@ -5073,6 +5169,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExecutionState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submissions_api_v1_review_submissions_get: {
+        parameters: {
+            query?: {
+                task_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSubmission"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submission_api_v1_tasks__task_id__review_submission_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSubmission"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_review_api_v1_tasks__task_id__review_submission_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSubmission"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_review_api_v1_tasks__task_id__review_submission_approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSubmission"];
                 };
             };
             /** @description Validation Error */

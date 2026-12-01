@@ -46,6 +46,7 @@ export function canControlExecution(session: Session, job: Job) {
 
 export const activeImageStatuses = new Set(['queued', 'running', 'generating', 'saving']);
 export const archivedImageStatuses = new Set([
+  'candidate',
   'pending_review',
   'needs_review',
   'approved',

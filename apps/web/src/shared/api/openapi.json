@@ -3389,6 +3389,211 @@
         }
       }
     },
+    "/api/v1/review-submissions": {
+      "get": {
+        "tags": [
+          "图片审核"
+        ],
+        "summary": "Submissions",
+        "operationId": "submissions_api_v1_review_submissions_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReviewSubmission"
+                  },
+                  "title": "Response Submissions Api V1 Review Submissions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/review-submission": {
+      "get": {
+        "tags": [
+          "图片审核"
+        ],
+        "summary": "Submission",
+        "operationId": "submission_api_v1_tasks__task_id__review_submission_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ReviewSubmission"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Submission Api V1 Tasks  Task Id  Review Submission Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "图片审核"
+        ],
+        "summary": "Submit Review",
+        "operationId": "submit_review_api_v1_tasks__task_id__review_submission_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitReview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewSubmission"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/review-submission/approve": {
+      "post": {
+        "tags": [
+          "图片审核"
+        ],
+        "summary": "Approve Review",
+        "operationId": "approve_review_api_v1_tasks__task_id__review_submission_approve_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveReview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewSubmission"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reviews": {
       "get": {
         "tags": [
@@ -5319,6 +5524,22 @@
         ],
         "title": "ApplyTemplate"
       },
+      "ApproveReview": {
+        "properties": {
+          "submission_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Submission Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "submission_id"
+        ],
+        "title": "ApproveReview"
+      },
       "AssistanceInput": {
         "properties": {
           "expected_version": {
@@ -7153,6 +7374,17 @@
             "type": "string",
             "title": "Status"
           },
+          "sequence": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequence"
+          },
           "module": {
             "anyOf": [
               {
@@ -8182,6 +8414,61 @@
         ],
         "title": "ReuseDraft"
       },
+      "ReviewSubmission": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "task_name": {
+            "type": "string",
+            "title": "Task Name"
+          },
+          "round": {
+            "type": "integer",
+            "title": "Round"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "selections": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Selections"
+          },
+          "item_statuses": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Item Statuses"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Submitted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "task_id",
+          "task_name",
+          "round",
+          "status",
+          "selections",
+          "item_statuses",
+          "submitted_at"
+        ],
+        "title": "ReviewSubmission"
+      },
       "Revocation": {
         "properties": {
           "version": {
@@ -8412,6 +8699,51 @@
           "idempotency_key"
         ],
         "title": "Submission"
+      },
+      "SubmitReview": {
+        "properties": {
+          "expected_task_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Task Version"
+          },
+          "expected_submission_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Submission Id"
+          },
+          "selections": {
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 36,
+              "minLength": 1
+            },
+            "propertyNames": {
+              "maxLength": 36,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 150,
+            "minProperties": 1,
+            "title": "Selections"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_task_version",
+          "expected_submission_id",
+          "selections"
+        ],
+        "title": "SubmitReview"
       },
       "TaskCreate": {
         "properties": {

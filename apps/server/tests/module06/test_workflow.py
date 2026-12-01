@@ -1,8 +1,11 @@
 import json
+import shutil
+import subprocess
 from importlib import import_module
 from io import BytesIO
 from zipfile import ZipFile
 
+import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from fastapi.testclient import TestClient
@@ -25,10 +28,17 @@ from ..module03.test_production_setup import API, photo
 from ..module05.test_canvas import add_product_photo_reference, create_draft, setup_task
 
 
-def test_shared_studio_operator_needs_supervisor_review(client, db, monkeypatch):
-    from app.modules.execution import runner
+@pytest.mark.parametrize("second_media", ["detail", "video"])
+def test_shared_studio_operator_needs_supervisor_review(
+    client, db, monkeypatch, tmp_path, second_media,
+):
+    from app.modules.execution import runner, video_runner
 
     lead_headers, product, _, task = setup_task(client, db)
+    task = client.post(
+        f"{API}/tasks", headers=lead_headers,
+        json={"product_ids": [product["id"]], "contents": ["main", second_media]},
+    ).json()
     db.get(Tenant, "alpha").slug = "studio"
     db.commit()
     settings = get_settings()
@@ -37,48 +47,134 @@ def test_shared_studio_operator_needs_supervisor_review(client, db, monkeypatch)
     png = BytesIO()
     Image.new("RGB", (1024, 1024), "red").save(png, format="PNG")
     monkeypatch.setattr(runner, "download", lambda *_: png.getvalue())
+    if second_media == "video":
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            pytest.skip("MP4 archive requires ffmpeg and ffprobe")
+        from pydantic import SecretStr
+
+        monkeypatch.setattr(settings, "video_budget_unlimited", True)
+        monkeypatch.setattr(settings, "ark_api_key", SecretStr("test-key"))
+        path = tmp_path / "result.mp4"
+        subprocess.run([
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=1280x720:r=24",
+            "-t", "5", "-c:v", "libx264", "-preset", "ultrafast", str(path),
+        ], check=True)
+        video = path.read_bytes()
+        monkeypatch.setattr(video_runner, "download", lambda *_: video)
 
     class Store:
-        def put(self, *_):
-            pass
+        files = {}
 
-    def generate(headers, position, key):
-        draft = create_draft(client, headers, task, product)
+        def put(self, key, stream, *_):
+            self.files[key] = stream.read()
+
+        def read(self, key, _range):
+            return BytesIO(self.files[key])
+
+    app.dependency_overrides[get_storage] = Store
+
+    def generate(headers, position, key, purpose="main"):
+        draft = create_draft(client, headers, task, product, purpose=purpose)
         response = client.post(f"{API}/creations/{draft['id']}/executions", headers=headers, json={
             "expected_version": draft["version"], "idempotency_key": key, "position_id": position,
         })
         assert response.status_code == 202, response.text
         output = db.get(CreationOutput, response.json()["outputs"][0]["id"])
         step = db.get(ImageStep, output.id)
-        output.status, step.result_url = "saving", "https://example.test/result.png"
+        output.status, step.result_url = "saving", "https://example.test/result"
         db.commit()
         runner.process(db, output.id, Store(), settings)
         return output
 
     position = next(p["id"] for p in task["positions"] if
                     p["product_id"] == product["id"] and p["purpose"] == "main")
+    detail = next(p["id"] for p in task["positions"] if p["purpose"] == second_media)
+    task_review = f"{API}/tasks/{task['id']}/review-submission"
     operator = {"X-CSRF-Token": login(client, "dina", "studio")}
     output = generate(operator, position, "operator")
-    assert output.status == "pending_review"
+    spare = generate(operator, None, "spare")
+    second = generate(operator, detail, "second-v1", second_media)
+    assert output.status == spare.status == second.status == "candidate"
     review = f"{API}/assets/{output.id}/review"
     decision = {"version": 1, "decision": "approved"}
     assert client.post(review, headers=operator, json=decision).status_code == 403
+    body = {
+        "expected_task_version": task["version"],
+        "expected_submission_id": None,
+        "selections": {position: output.id},
+    }
+    assert client.post(task_review, headers=operator, json=body).status_code == 409
+    body["selections"][detail] = second.id
+    submitted = client.post(task_review, headers=operator, json=body)
+    assert submitted.status_code == 201, submitted.text
+    submission = submitted.json()
+    assert submission["status"] == "pending_review"
+    assert client.put(
+        f"{API}/tasks/{task['id']}/requirements", headers=operator,
+        json={"expected_version": task["version"], "rows": [
+            {"product_id": product["id"], "purpose": "main", "module": "商品主图", "count": 1},
+        ]},
+    ).json() == {"detail": "task_review_pending"}
+    assert client.post(task_review, headers=operator, json=body).status_code == 409
+    assert client.post(
+        f"{task_review}/approve", headers=operator, json={"submission_id": submission["id"]},
+    ).status_code == 403
     lead_headers["X-CSRF-Token"] = login(client, company="studio")
+    assert {r["version_id"] for r in client.get(f"{API}/reviews").json()} == {
+        output.id, second.id,
+    }
+    assert [r["task_id"] for r in client.get(f"{API}/review-submissions").json()] == [task["id"]]
+    assert client.post(
+        f"{API}/assets/{spare.id}/review", headers=lead_headers, json=decision,
+    ).status_code == 409
     assert client.post(review, headers=lead_headers, json=decision).status_code == 200
     adoption = f"{API}/delivery-positions/{position}/adoption"
-    assert client.get(adoption).json()["version_id"] == output.id
-    assert client.delete(adoption, headers=lead_headers).status_code == 204
+    assert client.get(adoption).json() is None
+    assert client.get(f"{API}/tasks/{task['id']}/delivery-package").status_code == 409
     assert client.post(
-        f"{API}/assets/{output.id}/revoke", headers=lead_headers,
-        json={"version": 1, "reason": "需要重新制作"},
+        f"{API}/assets/{second.id}/review", headers=lead_headers,
+        json={"version": 1, "decision": "rejected", "reason": "需要重新制作"},
     ).status_code == 200
-    output = generate(lead_headers, position, "supervisor")
-    assert output.status == "approved"
-    assert db.get(ImageStep, output.id).decision["automatic"] is True
+    assert client.get(task_review).json()["status"] == "changes_requested"
+    operator["X-CSRF-Token"] = login(client, "dina", "studio")
+    replacement = generate(operator, detail, "second-v2", second_media)
+    body["selections"][detail] = replacement.id
+    body["expected_submission_id"] = submission["id"]
+    resubmit = client.post(task_review, headers=operator, json=body)
+    assert resubmit.status_code == 201, resubmit.text
+    assert resubmit.json()["round"] == 2
+    lead_headers["X-CSRF-Token"] = login(client, company="studio")
+    assert [r["version_id"] for r in client.get(f"{API}/reviews").json()] == [replacement.id]
+    assert client.post(
+        f"{task_review}/approve", headers=lead_headers, json={"submission_id": submission["id"]},
+    ).status_code == 409
+    approved = client.post(
+        f"{task_review}/approve", headers=lead_headers,
+        json={"submission_id": resubmit.json()["id"]},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved"
+    assert client.get(adoption).json()["version_id"] == output.id
+    package = client.get(f"{API}/tasks/{task['id']}/delivery-package")
+    assert package.status_code == 200, package.text
+    with ZipFile(BytesIO(package.content)) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        assert {row["version_id"] for row in manifest} == {output.id, replacement.id}
+        if second_media == "video":
+            video_file = next(row["file"] for row in manifest if row["purpose"] == "video")
+            assert archive.read(video_file) == video
+    own = generate(lead_headers, None, "supervisor")
+    assert own.status == "approved"
+    assert db.get(ImageStep, own.id).decision["automatic"] is True
     assert client.get(adoption).json()["version_id"] == output.id
     assert client.post(
-        f"{API}/assets/{output.id}/review", headers=lead_headers, json=decision,
+        f"{API}/assets/{own.id}/review", headers=lead_headers, json=decision,
     ).status_code == 403
+    assert client.post(
+        f"{API}/assets/{replacement.id}/revoke", headers=lead_headers,
+        json={"version": 1, "reason": "需要更换"},
+    ).status_code == 200
+    assert client.get(client.get(adoption).json()["download"]).status_code == 409
 
 
 def test_worker_archives_once_and_delivery_checks_approval(

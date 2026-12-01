@@ -25,6 +25,7 @@ export function VersionActions({
   showVersionTools = false,
   showMediaContext = true,
   readOnly = false,
+  disableAdoption = false,
   deliveryActions,
   previewActions,
 }: {
@@ -40,6 +41,7 @@ export function VersionActions({
   showVersionTools?: boolean;
   showMediaContext?: boolean;
   readOnly?: boolean;
+  disableAdoption?: boolean;
   deliveryActions?: { receipt: string; setBusy: (busy: boolean) => void };
   previewActions?: { status: ReactNode; onLocate?: () => void };
 }) {
@@ -108,7 +110,7 @@ export function VersionActions({
     return () => ctl.abort();
   }, [path, revision, onAssetChange]);
   const canRevoke = !readOnly && asset?.status === 'approved' && session.permissions.includes('review');
-  const mayAdopt = !readOnly && pos && asset?.status === 'approved' && session.permissions.includes('adopt');
+  const mayAdopt = !readOnly && !disableAdoption && pos && asset?.status === 'approved' && session.permissions.includes('adopt');
   const downloadLink = !deliveryLayout && asset?.status === 'approved' && receipt &&
     session.permissions.includes('download') && (
       <a href={receipt} download className={previewActions ? 'canvas-preview-command' : undefined}>

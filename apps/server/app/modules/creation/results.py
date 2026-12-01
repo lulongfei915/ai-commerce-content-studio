@@ -79,7 +79,7 @@ def pending_canvas_image(
     return (
         owner.entry == "canvas"
         and owner.purpose != "video"
-        and output.status == "pending_review"
+        and output.status in ("candidate", "pending_review")
         and file is not None
         and file.tenant_id == owner.tenant_id
         and file.content_type in IMAGE_TYPES

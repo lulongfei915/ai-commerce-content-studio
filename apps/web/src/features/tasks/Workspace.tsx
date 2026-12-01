@@ -35,7 +35,7 @@ import studioMark from './studio-mark.svg';
 import './workspace.css';
 import { CompanyResults } from './CompanyResults';
 import { creationEntries, creationModes, navigation, isCreationEntry } from './navigation';
-import { canPreviewVideo } from '../auth/session';
+import { canPreviewVideo, isSharedStudio } from '../auth/session';
 import './home.css';
 import './resources.css';
 
@@ -458,6 +458,7 @@ export function Workspace({
             onEntryChange={navigate}
             onSelectTask={(id) => openTask(id, view)}
             onReview={canReview ? () => navigate('reviews') : undefined}
+            onDelivery={isSharedStudio(session) ? () => navigate('assets') : undefined}
             onTaskChange={setCurrent}
             onAddProducts={() => setSetup({ task: current })}
           />
