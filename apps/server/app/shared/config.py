@@ -1,6 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -9,8 +9,8 @@ DEFAULT_ARK_VIDEO_MODEL = "doubao-seedance-2-0-260128"
 DEFAULT_ARK_PROMPT_MODEL = "doubao-seed-2-1-pro-260915"
 
 
-def shared_production(settings: dict[str, Any]) -> bool:
-    return settings["environment"] == "production" and settings["deployment_mode"] == "saas"
+def shared_workbench(settings: dict[str, object]) -> bool:
+    return settings["deployment_mode"] == "saas"
 
 
 class Settings(BaseSettings):
@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     ark_video_model: str = DEFAULT_ARK_VIDEO_MODEL
     ark_video_25_model: str = ""
     video_budget_cents: int = Field(default=0, ge=0)
-    video_budget_unlimited: bool = Field(default_factory=shared_production)
+    video_budget_unlimited: bool = Field(default_factory=shared_workbench)
     video_ceiling_cents: int = Field(default=0, ge=0)
     ark_timeout_seconds: float = 60.0
     itaiapi_api_key: SecretStr | None = None
@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     itaiapi_timeout_seconds: float = Field(default=240.0, gt=0)
     itaiapi_image_ceiling_cents: int | None = Field(default=None, ge=0)
     image_budget_cents: int = Field(default=0, ge=0)
-    image_budget_unlimited: bool = Field(default_factory=shared_production)
+    image_budget_unlimited: bool = Field(default_factory=shared_workbench)
     image_ceiling_cents: int = Field(default=0, ge=0)
     image_tenant_slots: int = Field(default=4, gt=0)
     image_provider_slots: int = Field(default=8, gt=0)

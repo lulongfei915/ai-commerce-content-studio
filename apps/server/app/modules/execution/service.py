@@ -86,14 +86,15 @@ def require_budget(
     for_image: bool = False, for_video: bool = False,
 ) -> None:
     require_paid_calls(settings)
-    if for_video and settings.video_budget_unlimited:
+    if (
+        (for_video and settings.video_budget_unlimited)
+        or (for_image and settings.image_budget_unlimited)
+    ):
         return
     budget = settings.video_budget_cents if for_video else settings.image_budget_cents
     missing = "video_budget_not_configured" if for_video else "budget_not_configured"
     if amount <= 0:
         raise HTTPException(402, missing)
-    if for_image and settings.image_budget_unlimited:
-        return
     if not (for_image or for_video) and settings.assistance_budget_unlimited:
         return
     if budget <= 0:
@@ -271,8 +272,8 @@ def submit(
         return state(db, prior)
     check_version(draft.version, data.expected_version)
     is_video = draft.purpose == "video"
-    old_position = None
     is_batch_candidate = draft.entry == "batch" and not is_video
+    old_position = None
     if draft.entry == "batch" and not (batch or parent):
         raise HTTPException(422, "image_entry_required")
     video_params = VideoParameters.model_validate(draft.video_parameters or {})

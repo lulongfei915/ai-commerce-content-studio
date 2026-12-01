@@ -189,6 +189,7 @@ def test_idempotent_submission_reserves_budget_and_cancel_releases_it(
     path = f"{API}/creations/{draft['id']}/executions"
     body = {"expected_version": draft["version"], "idempotency_key": "first-click"}
     settings = get_settings()
+    monkeypatch.setattr(settings, "image_budget_unlimited", False)
     for budget, ceiling in ((0, 0), (5, 0), (0, 5)):
         monkeypatch.setattr(settings, "image_budget_cents", budget)
         monkeypatch.setattr(settings, "image_ceiling_cents", ceiling)
@@ -255,13 +256,9 @@ def test_unlimited_images_still_reserve_and_can_retry(client, db, monkeypatch):
     settings = get_settings()
     monkeypatch.setattr(settings, "image_budget_unlimited", True)
     monkeypatch.setattr(settings, "image_budget_cents", 0)
-    monkeypatch.setattr(settings, "image_ceiling_cents", 0)
+    monkeypatch.setattr(settings, "image_ceiling_cents", 18)
     path = f"{API}/creations/{draft['id']}"
     body = {"expected_version": draft["version"], "idempotency_key": "unlimited"}
-    rejected = client.post(path + "/executions", headers=headers, json=body)
-    assert rejected.json() == {"detail": "budget_not_configured"}
-
-    monkeypatch.setattr(settings, "image_ceiling_cents", 18)
     response = client.post(path + "/executions", headers=headers, json=body)
     assert response.status_code == 202, response.text
     item = response.json()["outputs"][0]

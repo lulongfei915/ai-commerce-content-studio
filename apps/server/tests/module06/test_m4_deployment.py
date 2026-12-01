@@ -8,13 +8,16 @@ from unittest.mock import Mock
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from pydantic import SecretStr
 
 from app.adapters.ark_image import ArkImageClient
+from app.main import app
 from app.modules.creation.models import CreationOutput
 from app.modules.execution import runner, video_runner
 from app.modules.execution.models import ImageStep
-from app.shared.config import get_settings
+from app.shared.config import Settings, get_settings
 
+from ..module02.conftest import login
 from ..module05.test_canvas import API, create_draft, setup_task
 
 
@@ -56,6 +59,33 @@ def test_offline_license_binds_installation_and_rejects_invalid_signature(monkey
     assert paid_call_block(settings, now=now) == "license_invalid"
     license_file.unlink()
     assert paid_call_block(settings, now=now) == "license_invalid"
+
+
+@pytest.mark.parametrize("user", ["alice", "dina"])
+@pytest.mark.parametrize("entry,purpose", [("quick", "main"), ("canvas", "video")])
+def test_generation_accepts_zero_budget_and_reservation(
+    client, db, monkeypatch, user, entry, purpose,
+):
+    _, product, _, task = setup_task(client, db)
+    settings = Settings(
+        _env_file=None,
+        ark_api_key=SecretStr("test-key"),
+        image_budget_unlimited=True,
+        video_budget_unlimited=True,
+        image_budget_cents=0,
+        video_budget_cents=0,
+        image_ceiling_cents=0,
+        video_ceiling_cents=0,
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+    headers = {"X-CSRF-Token": login(client, user)}
+    draft = create_draft(client, headers, task, product, entry=entry, purpose=purpose)
+    response = client.post(f"{API}/creations/{draft['id']}/executions", headers=headers, json={
+        "expected_version": draft["version"], "idempotency_key": "without-budget",
+    })
+    assert response.status_code == 202, response.text
+    output = response.json()["outputs"][0]
+    assert (output["status"], output["reserved_cents"]) == ("queued", 0)
 
 
 @pytest.mark.parametrize("mode, detail, code", [
@@ -100,8 +130,6 @@ def test_paid_gate_holds_unsent_outputs_but_keeps_existing_reads(
 
 def test_expired_license_still_polls_and_archives_video(client, db, monkeypatch, tmp_path):
     from types import SimpleNamespace
-
-    from pydantic import SecretStr
 
     headers, product, _, task = setup_task(client, db)
     draft = create_draft(client, headers, task, product, purpose="video")
