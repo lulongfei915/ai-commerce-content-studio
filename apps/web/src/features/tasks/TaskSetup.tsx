@@ -42,10 +42,9 @@ export function TaskSetup({
   const contentsHeading = useId();
   const entryHeading = useId();
   const title = task ? '添加商品到本次制作' : '新建制作';
-  const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date());
   const suggested =
     selected.length
-      ? `${selected[0].name}${selected.length > 1 ? `等 ${selected.length} 件` : ''} · ${date}`
+      ? `${selected[0].name}${selected.length > 1 ? `等 ${selected.length} 件` : ''}`
       : '';
 
   async function submit() {

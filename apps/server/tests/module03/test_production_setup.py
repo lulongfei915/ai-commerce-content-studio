@@ -1,5 +1,3 @@
-import re
-
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -51,7 +49,7 @@ def create_product(client: TestClient, csrf: str, sku: str, **extra: object) -> 
     return response.json()
 
 
-def test_automatic_task_name_does_not_repeat_selected_purposes(client: TestClient) -> None:
+def test_automatic_task_name_uses_only_the_product_name(client: TestClient) -> None:
     csrf = login(client)
     product = create_product(client, csrf, "NAME")
     result = client.post(
@@ -61,7 +59,7 @@ def test_automatic_task_name_does_not_repeat_selected_purposes(client: TestClien
     )
     assert result.status_code == 201, result.text
     task = result.json()
-    assert re.fullmatch(r"帆布鞋 · \d{4}-\d{2}-\d{2}", task["name"])
+    assert task["name"] == "帆布鞋"
     assert len(task["positions"]) == 3
 
 

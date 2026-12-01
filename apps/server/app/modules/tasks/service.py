@@ -1,5 +1,4 @@
 from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -110,11 +109,10 @@ def create_task(db: Session, tenant: str, user: str, data: TaskCreate) -> TaskRe
     products = _products(db, tenant, data.product_ids)
     purposes = list(dict.fromkeys(data.contents))
     product_name = products[0].name + (f"等 {len(products)} 件" if len(products) > 1 else "")
-    today = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
     task = Task(
         tenant_id=tenant,
         created_by=user,
-        name=data.name or f"{product_name} · {today}",
+        name=data.name or product_name,
     )
     db.add(task)
     db.flush()

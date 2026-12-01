@@ -117,8 +117,7 @@ test('starting from a catalog product preselects it and keeps the chosen scope w
   fireEvent.click(within(setup).getByRole('checkbox', { name: '商品主图' }));
   fireEvent.click(within(setup).getByRole('radio', { name: '批量制作' }));
   fireEvent.click(within(setup).getByText('制作名称', { exact: true }));
-  expect((within(setup).getByLabelText('任务名称') as HTMLInputElement).value)
-    .toMatch(/^红色帆布鞋 · \d{4}-\d{2}-\d{2}$/);
+  expect(within(setup).getByLabelText('任务名称')).toHaveValue('红色帆布鞋');
   fireEvent.change(within(setup).getByLabelText('任务名称'), { target: { value: '上新一组' } });
   fireEvent.click(await within(setup).findByRole('button', { name: '添加新商品' }));
   const editor = await screen.findByRole('dialog', { name: '添加新商品' });
