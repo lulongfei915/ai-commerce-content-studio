@@ -9,6 +9,8 @@ const modelsOnly = process.argv.includes('--models-only');
 const visibilityOnly = process.argv.includes('--visibility-only');
 const imageOnly = process.argv.includes('--image-only');
 const materialsOnly = process.argv.includes('--materials-only');
+const companyMaterialsOnly = process.argv.includes('--company-materials');
+const videoDirectOnly = process.argv.includes('--video-direct');
 const previewLayout = process.argv.includes('--preview-layout');
 const previewOnly = previewLayout || process.argv.includes('--preview-only');
 const artifacts = resolve(import.meta.dirname, '../../../output/playwright/canvas-image');
@@ -107,6 +109,7 @@ const source = {
   source_id: 'photo',
   file_id: 'photo',
   file_version: 1,
+  source_version: 1,
   media: 'image',
   label: '帆布鞋实拍',
   product_id: 'p',
@@ -134,15 +137,18 @@ const browser = await chromium.launch({ channel: 'chrome' });
 try {
   for (const width of visibilityOnly || previewOnly ? [1280, 390] : [1280, 390, 320]) {
     const touch = previewOnly && width === 390;
-    let empty = !previewOnly;
-    let video = false;
+    let empty = !previewOnly && !companyMaterialsOnly && !videoDirectOnly;
+    let video = videoDirectOnly || companyMaterialsOnly;
     let quick = false;
     let videoReady = false;
     let imageStatus = previewOnly ? 'pending_review' : undefined;
-    let failReference = width === 1280;
-    let failDraftSave = width === 1280;
+    let failReference = width === 1280 && !companyMaterialsOnly;
+    let canvasRefresh;
+    let photoReads = 0;
+    let failDraftSave = width === 1280 && !videoDirectOnly;
     let failSidePhoto = materialsOnly && width === 1280;
-    let draft = { ...initialDraft, prompt: visibilityOnly ? '保留商品纹理。' : '' };
+    let draft = { ...initialDraft, prompt: visibilityOnly ? '保留商品纹理。' : '',
+      ...(video ? { purpose: 'video', video_parameters: defaultVideo } : {}) };
     const personal = [];
     const recent = [];
     const cards = [
@@ -170,7 +176,8 @@ try {
     }, previewOnly);
     await page.route('**/api/v1/**', async (route) => {
       const req = route.request();
-      const path = new URL(req.url()).pathname.replace('/api/v1', '');
+      const url = new URL(req.url());
+      const path = url.pathname.replace('/api/v1', '');
       const method = req.method();
       const ok = (json) => route.fulfill({ json });
       if (path === '/me')
@@ -191,6 +198,20 @@ try {
           positions: [{ ...task.positions[0], purpose: 'video' }],
         } : task);
       if (path === '/tasks/t/creations') return ok(quick ? [draft] : []);
+      if (path === '/assets' && companyMaterialsOnly) {
+        assert.equal(url.searchParams.get('product_id'), product.id);
+        assert.equal(url.searchParams.get('status'), 'approved');
+        return ok(Array.from({ length: 8 }, (_, index) => ({
+          sku: product.sku, product_id: product.id, task_id: 'prior-task',
+          task_name: index ? '春季素材制作' : '上次上新任务',
+          creation_id: 'prior-draft', execution_id: 'prior-job',
+          asset_id: `asset-${index}`, version_id: `version-${index}`, version: 2,
+          file_id: `company-image-${index}`, file_version: 3,
+          purpose: index ? 'detail' : 'main', media: 'image',
+          status: 'approved', previewable: true, referenceable: true,
+          label: '2b09cd70-a7ca-450c-a9a6-8527460fad9f.png',
+        })));
+      }
       if (path === '/executions/job') {
         const status = videoReady ? 'pending_review' : quick ? 'generating' : video ? 'queued' : imageStatus;
         return ok({ id: 'job', media: video ? 'video' : 'image', outputs: [{ id: 'o', status }] });
@@ -238,15 +259,20 @@ try {
         recent.unshift({ ...items.find((item) => item.id === id), source });
         return route.fulfill({ status: 204 });
       }
-      if (path.includes('/square/preview')) return route.fulfill({
+      if (path.endsWith('/canvas/preview/result%3Asquare')) return route.fulfill({
         contentType: 'image/svg+xml',
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384"><rect width="384" height="384" fill="#888"/></svg>',
       });
+      if (previewOnly && path.endsWith('/canvas/preview/result%3Ao') && url.searchParams.has('detailed'))
+        return route.fulfill({ status: 503 });
+      if (path.endsWith('/canvas/preview/upload%3Aphoto')) photoReads++;
       if (path.includes('/preview'))
         return route.fulfill({
-          path: path.includes('/portrait/preview') ? portraitPhoto : fixturePhoto,
+          path: path.endsWith('/canvas/preview/result%3Aportrait') ? portraitPhoto : fixturePhoto,
           contentType: 'image/jpeg',
+          headers: { 'Cache-Control': 'private, no-store' },
         });
+      if (path === '/tasks/t/canvas' && canvasRefresh) await canvasRefresh;
       if (path === '/tasks/t/canvas')
         return ok({
           nodes: empty ? [] : [
@@ -254,6 +280,12 @@ try {
               ...creation, status: imageStatus === 'queued' || imageStatus === 'generating' ? imageStatus : 'draft',
             },
             previewOnly ? { ...source, width: 1100, height: 880 } : source,
+            ...(companyMaterialsOnly ? draft.references.map((ref) => ({
+              id: `result:${ref.source_id}`, kind: 'result', source_id: ref.source_id,
+              label: ref.label, media: ref.media, product_id: product.id,
+              status: 'approved', previewable: true, referenceable: true,
+              file_id: ref.file_id, file_version: ref.file_version, source_version: ref.source_version,
+            })) : []),
             ...(visibilityOnly ? [secondCreation] : []),
             ...(!video && imageStatus ? [{
               id: 'result:o', kind: 'result', source_id: 'o', source_creation_id: draft.id,
@@ -293,7 +325,7 @@ try {
             id: `reference-${id}`, source: source.id, target: id, usage: 'product',
           })) : draft.references.map((ref) => ({
             id: ref.id,
-            source: source.id,
+            source: companyMaterialsOnly ? `result:${ref.source_id}` : source.id,
             target: creation.id,
             usage: ref.usage,
           })),
@@ -301,6 +333,7 @@ try {
       if (path === '/creation-capabilities')
         return ok({
           max_outputs: 6,
+          ...(videoDirectOnly && { video_models: ['seedance-2.0', 'seedance-2.5'] }),
           sizes,
           models: [
             { provider: 'ark', model: parameters.model, label: 'Seedream 5.5', qualities: [], default_quality: null, sizes },
@@ -366,8 +399,20 @@ try {
       }
       const body = req.postDataJSON();
       writes.push({ method, path, body });
+      if (path === '/creations/d/references' && companyMaterialsOnly) {
+        assert.deepEqual(body, {
+          expected_version: draft.version, kind: 'result', source_id: 'version-0',
+          source_version: 2, file_version: 3, company_library: true,
+        });
+        draft = { ...draft, version: draft.version + 1, references: [{
+          id: 'company-reference', kind: 'result', source_id: 'version-0',
+          source_version: 2, file_id: 'company-image-0', file_version: 3,
+          usage: 'expression', origin: 'independent', label: '商品主图', media: 'image',
+        }] };
+        return ok(draft);
+      }
       if (path === '/creations/d/references') {
-        assert.equal(body.usage, video ? 'first_frame' : 'product');
+        assert.equal(body.usage, 'product');
         assert.equal(body.source_id, source.source_id);
         assert.equal(body.file_version, source.file_version);
         draft = {
@@ -420,6 +465,143 @@ try {
     });
 
     await page.goto(origin);
+    if (videoDirectOnly) {
+      await page.waitForLoadState('networkidle');
+      await page.locator('.react-flow__node[data-id="creation:d"]').click();
+      const composer = page.getByRole('dialog', { name: '视频生成', exact: true });
+      const footer = composer.getByRole('group', { name: '生成设置' });
+      const generate = footer.getByRole('button', { name: '生成视频', exact: true });
+      await expect(footer.getByRole('button', { name: /成片分镜|已确认分镜/ })).toHaveCount(0);
+      await expect(generate).toBeDisabled();
+      const canvasReference = composer.getByRole('button', { name: '画布参考' });
+      await canvasReference.click();
+      const referenceMode = page.getByRole('group', { name: '画布参考' });
+      await expect(referenceMode).toBeVisible();
+      await expect(referenceMode.getByRole('button', { name: '公司素材' })).toHaveCount(0);
+      await referenceMode.getByRole('button', { name: '返回节点' }).click();
+      await composer.getByRole('textbox', { name: '提示词' }).fill('镜头平稳推进，展示商品纹理。');
+      await canvasReference.click();
+      await expect(referenceMode).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: resolve(artifacts, `canvas-reference-mode-${width}.png`) });
+      const photoNode = page.locator('.react-flow__node[data-id="upload:photo"]');
+      const photo = photoNode.locator('img');
+      await expect.poll(() => photo.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+      const readsBeforePick = photoReads;
+      let releaseCanvas;
+      canvasRefresh = new Promise((resolve) => { releaseCanvas = resolve; });
+      try {
+        await photoNode.click();
+        if (width === 1280) {
+          await expect(referenceMode.getByRole('alert')).toBeVisible();
+          await photoNode.click();
+        }
+        await expect(referenceMode).toHaveCount(0);
+        const thumbnail = composer.getByRole('button', { name: '插入参考 1 标签' });
+        await expect(thumbnail).toBeVisible();
+        await expect(thumbnail.locator('img')).toHaveAttribute('src', await photo.getAttribute('src'));
+        await expect.poll(() => thumbnail.locator('img').evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+        await expect(page.locator('.react-flow__edge')).toHaveCount(1);
+        assert.equal(photoReads, readsBeforePick);
+      } finally {
+        canvasRefresh = undefined;
+        releaseCanvas();
+      }
+      await expect(composer.getByRole('textbox', { name: '提示词' })).toHaveText('镜头平稳推进，展示商品纹理。');
+      await expect(generate).toBeEnabled();
+      const model = footer.getByRole('button', { name: /^生成模型，/ });
+      const modelMenu = footer.getByRole('group', { name: '生成模型' });
+      const specs = footer.getByRole('button', { name: /^画面规格，/ });
+      await expect(model).toContainText('Seedance 2.0');
+      await model.click();
+      await expect(modelMenu.getByRole('button', { name: 'Seedance 2.0' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(modelMenu).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: resolve(artifacts, `video-model-${width}.png`) });
+      await page.keyboard.press('Escape');
+      await expect(model).toBeFocused();
+      await specs.click();
+      const settings = footer.getByRole('group', { name: '画面规格' });
+      const ratios = settings.getByRole('group', { name: '画面比例' });
+      await expect(ratios.getByRole('button', { name: '16:9' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(settings).toBeInViewport({ ratio: 1 });
+      assert(await settings.evaluate((element) => element.scrollWidth <= element.clientWidth));
+      await page.screenshot({ path: resolve(artifacts, `video-settings-${width}.png`) });
+      await ratios.getByRole('button', { name: '9:16' }).click();
+      await settings.getByRole('button', { name: '1080p' }).click();
+      await settings.getByLabel('时长').selectOption('10');
+      await settings.getByRole('button', { name: '2 条' }).click();
+      await page.keyboard.press('Escape');
+      await expect(specs).toBeFocused();
+      await expect(specs).toContainText('9:16 · 1080p · 10s · 2 条');
+      await model.click();
+      await modelMenu.getByRole('button', { name: 'Seedance 2.5' }).click();
+      await expect(model).toHaveText('Seedance 2.5');
+      await specs.click();
+      await expect(ratios.getByRole('button', { name: '9:16' })).toHaveAttribute('aria-pressed', 'true');
+      await ratios.getByRole('button', { name: '自适应' }).click();
+      await settings.getByLabel('时长').selectOption('30');
+      await expect(specs).toContainText('自适应 · 1080p · 30s · 2 条');
+      await settings.getByRole('button', { name: '恢复默认参数' }).click();
+      await expect(ratios.getByRole('button', { name: '16:9' })).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Escape');
+      await expect(specs).toBeFocused();
+      await expect(model).toHaveText('Seedance 2.0');
+      await expect(specs).toContainText('16:9 · 720p · 5s · 1 条');
+      await page.screenshot({ path: resolve(artifacts, `video-direct-${width}.png`) });
+      await generate.click();
+      await expect(composer.getByText('视频 1 · 排队中')).toBeVisible();
+      assert.deepEqual(writes.map(({ method, path }) => [method, path]), [
+        ['POST', '/creations/d/references'], ['PATCH', '/creations/d'], ['POST', '/creations/d/executions'],
+      ]);
+      assert.equal(draft.prompt, '镜头平稳推进，展示商品纹理。');
+      await page.close();
+      continue;
+    }
+    if (companyMaterialsOnly) {
+      await page.waitForLoadState('networkidle');
+      await page.locator('.react-flow__node[data-id="creation:d"]').click();
+      const composer = page.getByRole('dialog', { name: '视频生成', exact: true });
+      const sourceMenu = composer.getByRole('button', { name: '更多素材' });
+      await sourceMenu.click();
+      await page.getByRole('menuitem', { name: '公司素材', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: '引用公司素材' });
+      const search = dialog.getByRole('searchbox');
+      await expect(search).toBeFocused();
+      await expect(dialog.getByText(product.sku)).toBeVisible();
+      await expect(dialog.getByRole('listitem')).toHaveCount(8);
+      assert.equal(await dialog.locator('ul').evaluate((grid) =>
+        window.getComputedStyle(grid).gridTemplateColumns.split(' ').length), width >= 560 ? 3 : 2);
+      await expect.poll(() => dialog.locator('img').first().evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+      await expect(dialog).toBeInViewport({ ratio: 1 });
+      assert.equal(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth), true);
+      const fullHeight = await dialog.evaluate((element) => element.getBoundingClientRect().height);
+      assert(await dialog.locator('.company-asset-results').evaluate((element) =>
+        element.scrollHeight > element.clientHeight));
+      await page.screenshot({ path: resolve(artifacts, `company-materials-${width}.png`) });
+      await search.fill('没有这项');
+      await expect(dialog.getByText('没有匹配的素材')).toBeVisible();
+      assert.equal(await dialog.evaluate((element) => element.getBoundingClientRect().height), fullHeight);
+      await page.screenshot({ path: resolve(artifacts, `company-materials-empty-${width}.png`) });
+      await search.fill('上次上新任务');
+      await expect(dialog.getByRole('listitem')).toHaveCount(1);
+      assert.equal(await dialog.evaluate((element) => element.getBoundingClientRect().height), fullHeight);
+      await dialog.getByRole('button', { name: '添加参考' }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(sourceMenu).toBeFocused();
+      const thumbnail = composer.getByRole('list', { name: '参考素材' }).locator('img');
+      const canvasImage = page.locator('.react-flow__node[data-id="result:version-0"] img');
+      const previewPath = /\/tasks\/t\/canvas\/preview\/result%3Aversion-0\?file_version=3&source_version=2$/;
+      for (const image of [thumbnail, canvasImage]) {
+        await expect(image).toHaveAttribute('src', previewPath);
+        await expect.poll(() => image.evaluate((element) => element.naturalWidth)).toBeGreaterThan(0);
+      }
+      await sourceMenu.click();
+      await page.getByRole('menuitem', { name: '公司素材', exact: true }).click();
+      await expect(dialog.getByRole('button', { name: '已添加' })).toBeDisabled();
+      await page.keyboard.press('Escape');
+      await expect(sourceMenu).toBeFocused();
+      await page.close();
+      continue;
+    }
     if (previewOnly) {
       await page.waitForLoadState('networkidle');
       const target = page.locator('.react-flow__node[data-id="creation:d"]');
@@ -483,7 +665,11 @@ try {
         await page.keyboard.press('Enter');
       }
       await expect(preview).toBeVisible();
-      await expect(preview.locator('img')).toBeVisible();
+      const previewImage = preview.getByRole('img', { name: '生成图片' });
+      await expect(previewImage).toHaveAttribute('src', await picture.getAttribute('src'));
+      await expect(previewImage).toBeVisible();
+      await expect.poll(() => previewImage.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+      await expect(preview.getByRole('link', { name: '查看大图' })).toHaveAttribute('href', /&detailed=true$/);
       await page.keyboard.press('Escape');
       const edge = page.locator('.react-flow__edge-path');
       const initialEdge = await edge.getAttribute('d');
@@ -514,6 +700,23 @@ try {
       await target.getByRole('button', { name: '上一张' }).click();
       if (previewLayout) await expect(target.locator('.canvas-node-heading')).toContainText('1100 × 880');
       await expect(edge).toHaveAttribute('d', initialEdge);
+
+      const moveCanvas = page.getByRole('button', { name: '移动画布', exact: true });
+      await moveCanvas.click();
+      await expect(moveCanvas).toHaveAttribute('aria-pressed', 'true');
+      if (touch) {
+        await button.tap();
+      } else {
+        await frame.hover();
+        await expect(button).toHaveCSS('opacity', '1');
+        await button.click();
+      }
+      await expect(preview).toBeVisible();
+      await expect(previewImage).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(preview).toBeHidden();
+      await expect(moveCanvas).toHaveAttribute('aria-pressed', 'true');
+
       await page.close();
       console.log(`${width}px: inline image preview passed`);
       continue;
@@ -794,12 +997,13 @@ try {
     );
     for (const [name, title] of [
       ['应用模板', '应用公司模板'],
-      ['公司资产', '引用公司资产'],
+      ['公司素材', '引用公司素材'],
     ]) {
       await sources.click();
       await page.getByRole('menuitem', { name, exact: true }).click();
       await expect(page.getByRole('dialog', { name: title, exact: true })).toBeVisible();
       await page.keyboard.press('Escape');
+      if (name === '公司素材') await expect(sources).toBeFocused();
     }
     const prompt = composer.getByRole('textbox', { name: '提示词' });
     const mentionList = page.getByRole('listbox', { name: '画布素材' });
@@ -839,7 +1043,7 @@ try {
     const assetFrame = assetNode.locator('.canvas-node-media');
     const assetImage = assetFrame.locator('img');
     await expect(assetNode.locator('.canvas-node-meta')).toHaveCount(0);
-    await expect(assetImage).toHaveCSS('object-fit', 'cover');
+    await expect(assetImage).toHaveCSS('object-fit', 'contain');
     await expect.poll(() => assetFrame.evaluate((frame) =>
       frame.clientHeight === frame.querySelector('img').clientHeight && frame.clientHeight >= 80,
     )).toBe(true);
@@ -1074,11 +1278,11 @@ try {
     await expect(library.getByRole('button', { name: '棚拍柔光', exact: true })).toHaveCount(0);
     await page.keyboard.press('Escape');
     const videoFooter = videoComposer.getByRole('group', { name: '生成设置' });
-    const videoSpec = videoFooter.getByRole('button', { name: '视频参数' });
-    await expect(videoSpec).toContainText('Seedance 2.0');
+    const videoSpec = videoFooter.getByRole('button', { name: /^画面规格，/ });
+    await expect(videoFooter.getByRole('button', { name: /^生成模型，/ })).toContainText('Seedance 2.0');
     await expect(videoSpec).toContainText('16:9 · 720p · 5s · 1 条');
     await expect(videoFooter.getByRole('button', { name: '生成视频' })).toBeDisabled();
-    await expect(videoFooter.getByRole('button', { name: '成片分镜' })).toBeVisible();
+    await expect(videoFooter.getByRole('button', { name: '成片分镜' })).toHaveCount(0);
     await expect(videoFooter.getByRole('button', { name: '保存草稿' })).toHaveCount(0);
     const videoPrompt = videoComposer.getByRole('textbox', { name: '提示词' });
     await videoPrompt.fill('镜头缓慢推进，展示鞋面纹理。');
@@ -1088,15 +1292,15 @@ try {
     await expect(pick).toBeInViewport({ ratio: 1 });
     await expect(videoComposer).toBeHidden();
     await expect(assetNode).toHaveClass(/canvas-reference-source/);
-    await expect(pick.getByRole('button', { name: '公司资产' })).toBeVisible();
+    await expect(pick.getByRole('button', { name: '公司素材' })).toHaveCount(0);
     await page.screenshot({ path: resolve(artifacts, `canvas-reference-mode-${width}.png`) });
     await page.keyboard.press('Escape');
     await expect(videoPrompt).toHaveText('镜头缓慢推进，展示鞋面纹理。');
     assert.equal(writes.length, 0);
     await pickTrigger.click();
     await assetNode.click();
-    await pick.getByLabel('引用用途').selectOption('first_frame');
-    await pick.getByRole('button', { name: '添加参考' }).click();
+    await expect(pick).toHaveCount(0);
+    await expect(videoComposer.getByRole('button', { name: '插入参考 1 标签' })).toBeVisible();
     await expect(page.locator('.react-flow__edge')).toHaveCount(1);
     await expect(videoPrompt).toHaveText('镜头缓慢推进，展示鞋面纹理。');
     await pickTrigger.click();
@@ -1104,11 +1308,9 @@ try {
     await pick.getByRole('button', { name: '返回节点' }).click();
     assert.equal(writes.filter((item) => item.path === '/creations/d/references').length, 1);
     await videoSpec.click();
-    const videoSettings = page.getByRole('dialog', { name: '视频参数' });
+    const videoSettings = videoFooter.getByRole('group', { name: '画面规格' });
     await expect(videoSettings.getByRole('button', { name: '核对生成输入' })).toHaveCount(0);
-    await videoSettings.getByRole('combobox').filter({
-      has: page.getByRole('option', { name: '9:16', exact: true }),
-    }).selectOption('9:16');
+    await videoSettings.getByRole('button', { name: '9:16', exact: true }).click();
     await videoSettings.getByLabel('时长').selectOption('10');
     await page.keyboard.press('Escape');
     await expect(videoSpec).toContainText('9:16 · 720p · 10s · 1 条');

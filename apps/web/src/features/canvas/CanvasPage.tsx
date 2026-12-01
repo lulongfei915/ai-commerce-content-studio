@@ -35,6 +35,7 @@ export type CanvasProps = {
 
 type CanvasPageProps = CanvasProps & {
   reload: () => Promise<Canvas>;
+  onReferenceSaved: (draft: Draft) => void;
   onReady: () => void;
 };
 

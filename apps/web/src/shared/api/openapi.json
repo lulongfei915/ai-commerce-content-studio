@@ -1420,6 +1420,16 @@
               ],
               "title": "Source Version"
             }
+          },
+          {
+            "name": "detailed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Detailed"
+            }
           }
         ],
         "responses": {
@@ -1977,110 +1987,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CreationEdit"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreationView"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/creations/{creation_id}/storyboard": {
-      "post": {
-        "tags": [
-          "共用创作草稿"
-        ],
-        "summary": "Confirm Storyboard",
-        "operationId": "confirm_storyboard_api_v1_creations__creation_id__storyboard_post",
-        "parameters": [
-          {
-            "name": "creation_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Creation Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StoryboardInput"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreationView"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/creations/{creation_id}/storyboard/clear": {
-      "post": {
-        "tags": [
-          "共用创作草稿"
-        ],
-        "summary": "Clear Storyboard",
-        "operationId": "clear_storyboard_api_v1_creations__creation_id__storyboard_clear_post",
-        "parameters": [
-          {
-            "name": "creation_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Creation Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VersionInput"
               }
             }
           }
@@ -5376,6 +5282,11 @@
                 "type": "null"
               }
             ]
+          },
+          "append": {
+            "type": "boolean",
+            "title": "Append",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -8306,38 +8217,6 @@
           "status"
         ],
         "title": "SourceDetails"
-      },
-      "StoryboardInput": {
-        "properties": {
-          "expected_version": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Expected Version"
-          },
-          "position_id": {
-            "type": "string",
-            "maxLength": 36,
-            "minLength": 1,
-            "title": "Position Id"
-          },
-          "shots": {
-            "items": {
-              "$ref": "#/components/schemas/Shot"
-            },
-            "type": "array",
-            "maxItems": 15,
-            "minItems": 1,
-            "title": "Shots"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "expected_version",
-          "position_id",
-          "shots"
-        ],
-        "title": "StoryboardInput"
       },
       "StoryboardView": {
         "properties": {

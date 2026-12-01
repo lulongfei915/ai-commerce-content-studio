@@ -107,7 +107,7 @@
 .quick-ratio-icon > span[data-adaptive='true'] {
   border-style: dashed;
 }
-:is(.workspace :is(.studio-toolbar, .canvas-image-parameters), .batch-image-tools) .quick-parameter-popover .quick-model-option {
+:is(.workspace :is(.studio-toolbar, .canvas-composer-parameters), .batch-image-tools) .quick-parameter-popover .quick-model-option {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -131,7 +131,7 @@
 @media (pointer: coarse) {
   :is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-trigger,
   :is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-popover button,
-  :is(.workspace :is(.studio-toolbar, .canvas-image-parameters), .batch-image-tools) .quick-parameter-popover .quick-model-option {
+  :is(.workspace :is(.studio-toolbar, .canvas-composer-parameters), .batch-image-tools) .quick-parameter-popover .quick-model-option {
     min-height: 44px;
   }
 }

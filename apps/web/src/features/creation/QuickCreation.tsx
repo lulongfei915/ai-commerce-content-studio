@@ -5,7 +5,6 @@ import {
   ExclamationCircleOutlined,
   FileTextOutlined,
   PictureOutlined,
-  ProfileOutlined,
   ThunderboltOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons';
@@ -20,7 +19,6 @@ import { CanvasPromptField } from './CanvasPromptField';
 import { QuickMaterialMenu, QuickPhotoPicker, SelectedQuickMaterials } from './QuickMaterials';
 import { QuickParameterPopover } from './QuickParameterPopover';
 import { QuickParameters } from './QuickParameters';
-import { StoryboardDialog } from './StoryboardControl';
 import {
   actionError,
   addProductPhotoReference,
@@ -33,6 +31,7 @@ import {
   type Draft,
   type DraftEdits,
   type Reference,
+  type VideoParameters,
 } from './api';
 import { referenceTag } from './canvasPromptReferences';
 import type { ImageExecution } from './useImageExecution';
@@ -45,6 +44,7 @@ type Props = {
   token: string;
   selected?: Draft;
   targetSpec?: { ratio: string; resolution: string };
+  targetVideoSpec?: Pick<VideoParameters, 'ratio' | 'resolution' | 'duration'>;
   edits?: DraftEdits;
   busy: boolean;
   loading: boolean;
@@ -68,6 +68,7 @@ export function QuickCreation({
   token,
   selected,
   targetSpec,
+  targetVideoSpec,
   edits,
   busy,
   loading,
@@ -78,9 +79,9 @@ export function QuickCreation({
   execution,
   onSubmitting,
 }: Props) {
-  const [panel, setPanel] = useState<'storyboard' | 'photos' | 'inspiration' | 'optimize' | 'template'>();
+  const [panel, setPanel] = useState<'photos' | 'inspiration' | 'template'>();
   const [feedback, setFeedback] = useState<{ id: string; message: string; error?: boolean }>();
-  const [suggestion, setSuggestion] = useState<components['schemas']['AssistanceView']>();
+  const [optimizing, setOptimizing] = useState(false);
   const isVideo = purpose === 'video';
   const working = useRef(false);
   const localFile = useRef<HTMLInputElement>(null);
@@ -90,13 +91,15 @@ export function QuickCreation({
     parameters: preferred,
     video: selected?.video_parameters ?? undefined,
   };
+  const video: VideoParameters = base.video ?? selected?.video_parameters ??
+    { model: 'seedance-2.0', ratio: '16:9', resolution: '720p', duration: 5, count: 1 };
   const value: DraftEdits = isVideo
-    ? { ...base, video: base.video ?? selected?.video_parameters ??
-      { model: 'seedance-2.0', ratio: '16:9', resolution: '720p', duration: 5, count: 1 } }
+    ? { ...base, video: { ...video, ...targetVideoSpec,
+      model: (targetVideoSpec?.duration ?? 0) > 15 ? 'seedance-2.5' : video.model } }
     : { ...base, video: undefined, parameters: targetSpec ? { ...base.parameters, ...targetSpec } : base.parameters };
   const spec = value.video ?? value.parameters;
   const labels = isVideo
-    ? ['商品环绕', '细节推进', '分镜展示']
+    ? ['商品环绕', '细节推进', '全景与细节']
     : ['简洁棚拍', '生活场景', '细节特写'];
   const phrases = isVideo
     ? [
@@ -138,7 +141,7 @@ export function QuickCreation({
     try {
       const draft = selected ?? (await onCreate(product.id, purpose, true));
       if (!draft) {
-        setPanel((current) => current === 'template' || current === 'optimize' ? undefined : current);
+        setPanel((current) => current === 'template' ? undefined : current);
         return;
       }
       id = draft.id;
@@ -157,11 +160,17 @@ export function QuickCreation({
   }
 
   async function saveInputs(draft: Draft) {
-    const hasTargetSpec = !isVideo && targetSpec && (
+    const hasImageTarget = !isVideo && targetSpec && (
       draft.parameters.ratio !== targetSpec.ratio ||
       draft.parameters.resolution !== targetSpec.resolution
     );
-    if (!edits && !hasTargetSpec) return draft;
+    const hasVideoTarget = isVideo && targetVideoSpec && (
+      draft.video_parameters?.ratio !== targetVideoSpec.ratio ||
+      draft.video_parameters?.resolution !== targetVideoSpec.resolution ||
+      draft.video_parameters?.duration !== targetVideoSpec.duration ||
+      draft.video_parameters?.model !== value.video?.model
+    );
+    if (!edits && !hasImageTarget && !hasVideoTarget) return draft;
     const updated = await saveDraftInputs(draft, token, value);
     onSaved(updated);
     onEdit(draft.id, undefined);
@@ -171,30 +180,27 @@ export function QuickCreation({
   function closePromptTool() {
     setPanel(undefined);
     setFeedback(undefined);
-    setSuggestion(undefined);
   }
 
-  function optimizePrompt() {
-    setSuggestion(undefined);
-    setPanel('optimize');
-    void withDraft(async (draft) => {
-      const saved = await saveInputs(draft);
-      const result = await apiWrite<components['schemas']['AssistanceView']>(
-        `/creations/${saved.id}/assistances`,
-        token,
-        { kind: 'optimize', expected_version: saved.version },
-      );
-      setSuggestion(result);
-    });
-  }
-
-  function updateSuggestion(action: 'apply' | 'undo') {
-    if (!suggestion) return;
-    void withDraft(async () => {
-      const updated = await apiWrite<Draft>(`/assistances/${suggestion.id}/${action}`, token);
-      onSaved(updated);
-      setSuggestion({ ...suggestion, status: action === 'apply' ? 'applied' : 'undone' });
-    });
+  async function optimizePrompt() {
+    if (disabled || working.current || !value.prompt.trim()) return;
+    setPanel(undefined);
+    setOptimizing(true);
+    try {
+      await withDraft(async (draft) => {
+        const saved = await saveInputs(draft);
+        const result = await apiWrite<components['schemas']['AssistanceView']>(
+          `/creations/${saved.id}/assistances`, token,
+          { kind: 'optimize', expected_version: saved.version },
+        );
+        if (result.status !== 'ready' || !result.suggestion) {
+          throw new Error('暂未收到可用的优化内容，原提示词已保留。');
+        }
+        onSaved(await apiWrite<Draft>(`/assistances/${result.id}/apply`, token));
+      });
+    } finally {
+      setOptimizing(false);
+    }
   }
 
   function applyTemplate(template: Template, action: 'keep' | 'replace') {
@@ -312,11 +318,12 @@ export function QuickCreation({
             {isVideo ? <VideoCameraOutlined aria-hidden="true" /> : <PictureOutlined aria-hidden="true" />}{' '}
             {isVideo ? '视频生成' : '图片生成'}
           </b>
-          <QuickParameters key={editorId} value={value} targetSpec={targetSpec} disabled={disabled} onChange={change} />
+          <QuickParameters key={editorId} value={value} targetSpec={targetVideoSpec ?? targetSpec}
+            fixedDuration={targetVideoSpec?.duration} disabled={disabled} onChange={change} />
           <div className="studio-prompt-actions">
-            <button type="button" aria-haspopup="dialog" disabled={disabled || !value.prompt.trim()}
+            <button type="button" aria-busy={optimizing} disabled={disabled || !value.prompt.trim()}
               onClick={optimizePrompt}>
-              <ThunderboltOutlined aria-hidden="true" /> 优化提示词
+              <ThunderboltOutlined aria-hidden="true" /> {optimizing ? '优化中…' : '优化提示词'}
             </button>
             <QuickParameterPopover
               label={templateLabel}
@@ -354,13 +361,6 @@ export function QuickCreation({
               )}
             </QuickParameterPopover>
           </div>
-          {isVideo && (
-            <button type="button" disabled={disabled} onClick={() => void withDraft(async () => setPanel('storyboard'))}>
-              <ProfileOutlined aria-hidden="true" />{' '}
-              {selected?.storyboard && !edits && selected.storyboard.confirmed_version === selected.version &&
-                selected.storyboard.product_fact_version === product.fact_version ? '已确认分镜' : '成片分镜'}
-            </button>
-          )}
           <button
             type="button"
             className="work-primary studio-save"
@@ -424,40 +424,6 @@ export function QuickCreation({
             )}
           />
         </Modal>
-      )}
-      {panel === 'optimize' && (
-        <Modal title="优化提示词" busy={busy} onClose={closePromptTool}>
-          <div className="work-form">
-            {busy && !suggestion && <p role="status">正在优化提示词…</p>}
-            {editorFeedback?.error && <p role="alert" className="work-error">{editorFeedback.message}</p>}
-            {suggestion?.status === 'unverified' && (
-              <p role="alert" className="work-error">暂未收到可用的优化建议，原提示词已保留。</p>
-            )}
-            {suggestion?.suggestion && <p className="creative-prewrap">{suggestion.suggestion}</p>}
-            {suggestion?.status === 'ready' && (
-              <div className="work-actions">
-                <button type="button" className="work-primary"
-                  disabled={busy || !!edits || suggestion.source_version !== selected?.version}
-                  onClick={() => updateSuggestion('apply')}>
-                  采用建议
-                </button>
-              </div>
-            )}
-            {suggestion?.status === 'applied' && (
-              <div className="work-actions">
-                <span role="status">已采用建议</span>
-                <button type="button" disabled={busy} onClick={() => updateSuggestion('undo')}>
-                  撤销建议
-                </button>
-              </div>
-            )}
-            {suggestion?.status === 'undone' && <p role="status">已恢复原提示词</p>}
-          </div>
-        </Modal>
-      )}
-      {panel === 'storyboard' && selected && value.video && (
-        <StoryboardDialog draft={selected} product={product} video={value.video} token={token}
-          prepare={() => saveInputs(selected)} onSaved={onSaved} onClose={() => setPanel(undefined)} />
       )}
     </section>
   );

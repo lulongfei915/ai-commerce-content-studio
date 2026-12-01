@@ -3,9 +3,9 @@ import {
   useEffect, useLayoutEffect, useMemo, useRef, useState,
   type KeyboardEvent as ReactKeyboardEvent, type RefObject,
 } from 'react';
-import { actionError, type Draft, type ReferenceUsage } from '../creation/api';
+import { actionError, type Draft } from '../creation/api';
 import type { Canvas, CanvasNode } from './api';
-import { allowedUsages, type FlowNode } from './graph';
+import type { FlowNode } from './graph';
 import { attachCanvasReference, referenceCandidates } from './referenceCandidates';
 
 export function useCanvasReferenceMode({
@@ -20,10 +20,9 @@ export function useCanvasReferenceMode({
   busy: boolean;
   token: string;
   onBusy: (value: boolean) => void;
-  onSaved: (draft: Draft) => Promise<void>;
+  onSaved: (draft: Draft) => void;
 }) {
   const [target, setTarget] = useState<string>();
-  const [source, setSource] = useState<CanvasNode>();
   const [error, setError] = useState('');
   const writing = useRef(false);
   const draft = target && editing?.id === target ? drafts.find((item) => item.id === editing.source_id) : undefined;
@@ -52,7 +51,6 @@ export function useCanvasReferenceMode({
 
   function reset() {
     setTarget(undefined);
-    setSource(undefined);
     setError('');
     requestAnimationFrame(() => {
       stage.current?.querySelector<HTMLElement>('[data-canvas-reference-trigger]')?.focus({ preventScroll: true });
@@ -74,38 +72,23 @@ export function useCanvasReferenceMode({
   function start() {
     if (!editing) return;
     setTarget(editing.id);
-    setSource(undefined);
     setError('');
   }
 
-  function canPick(node: CanvasNode) {
-    return draft && !busy && !writing.current && candidates.has(node.id);
-  }
-
-  async function save(node: CanvasNode, usage: ReferenceUsage) {
-    if (!draft || !canPick(node)) return;
+  async function pick(node: CanvasNode) {
+    if (!draft || busy || writing.current || !candidates.has(node.id)) return;
     writing.current = true;
     setError('');
     onBusy(true);
     try {
-      await onSaved(await attachCanvasReference(draft, token, node, usage));
+      const updated = await attachCanvasReference(draft, token, node);
+      onSaved(updated);
       reset();
     } catch (cause) {
       setError(actionError(cause));
     } finally {
       writing.current = false;
       onBusy(false);
-    }
-  }
-
-  function pick(node: CanvasNode) {
-    if (!draft || !canPick(node)) return;
-    const usages = allowedUsages(node, draft);
-    if (draft.purpose === 'video' && usages.length > 1) {
-      setError('');
-      setSource(node);
-    } else if (usages[0]) {
-      void save(node, usages[0]);
     }
   }
 
@@ -116,12 +99,11 @@ export function useCanvasReferenceMode({
     if (!node || !candidates.has(node.id)) return;
     event.preventDefault();
     event.stopPropagation();
-    pick(node);
+    void pick(node);
   }
 
   return {
-    draft, active, candidates, files, source, error, start, pick, onKeyDown,
+    draft, active, candidates, files, error, start, pick, onKeyDown,
     leave: () => { if (!busy && !writing.current) reset(); },
-    add: (usage: ReferenceUsage) => { if (source) void save(source, usage); },
   };
 }

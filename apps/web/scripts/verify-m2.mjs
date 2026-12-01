@@ -107,7 +107,7 @@ try {
   await expect(rows.locator('.batch-product-thumb')).toHaveCount(0);
   await page.getByRole('tab', { name: '批量视频' }).click();
   await expect(rows).toHaveCount(1);
-  await expect(publicPanel.getByRole('button', { name: '成片分镜' })).toBeVisible();
+  await expect(publicPanel.getByRole('button', { name: '成片分镜' })).toHaveCount(0);
   await publicPanel.getByRole('button', { name: '关闭' }).click();
   await page.setViewportSize({ width: 390, height: 600 });
   await page.getByRole('tab', { name: '批量图片' }).click();

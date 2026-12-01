@@ -102,6 +102,25 @@ export function CanvasWorkspace({ onMerge, ...props }: CanvasProps & {
             {...props}
             canvas={canvas}
             reload={load}
+            onReferenceSaved={(draft) => {
+              props.onSaved(draft);
+              setCanvas((current) => {
+                if (!current || !current.creations.some((item) => item.id === draft.id && item.version < draft.version)) {
+                  return current;
+                }
+                const target = `creation:${draft.id}`;
+                return {
+                  ...current,
+                  creations: current.creations.map((item) => item.id === draft.id ? draft : item),
+                  edges: [
+                    ...current.edges.filter((edge) => edge.target !== target),
+                    ...draft.references.map((ref) => ({
+                      id: ref.id, source: `${ref.kind}:${ref.source_id}`, target, usage: ref.usage,
+                    })),
+                  ],
+                };
+              });
+            }}
             onReady={markReady}
             onDiscard={(id) => {
               const nodeId = `creation:${id}`;

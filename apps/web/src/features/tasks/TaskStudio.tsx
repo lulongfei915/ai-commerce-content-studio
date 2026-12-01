@@ -8,7 +8,7 @@ import {
 import type { Session } from '../auth/session';
 import { CanvasWorkspace } from '../canvas/CanvasWorkspace';
 import { actionError, createDraft, listDrafts } from '../creation/api';
-import type { Draft, DraftEdits } from '../creation/api';
+import type { Draft, DraftEdits, VideoParameters } from '../creation/api';
 import { QuickCreation } from '../creation/QuickCreation';
 import { getResultUpdates, getTaskResults, type ResultUpdates, type TaskResult } from '../creation/results';
 import { useImageExecution } from '../creation/useImageExecution';
@@ -308,8 +308,12 @@ export function TaskStudio({
               categories={categories}
               token={token}
               selected={selected}
-              targetSpec={target?.ratio && target.resolution
+              targetSpec={target?.purpose !== 'video' && target?.ratio && target.resolution
                 ? { ratio: target.ratio, resolution: target.resolution } : undefined}
+              targetVideoSpec={target?.purpose === 'video' && target.ratio && target.resolution && target.duration
+                ? { ratio: target.ratio as VideoParameters['ratio'],
+                  resolution: target.resolution as VideoParameters['resolution'], duration: target.duration }
+                : undefined}
               edits={edits[editorId]}
               busy={busy}
               loading={loading || imageExecution.loadingHistory || Boolean(error)}

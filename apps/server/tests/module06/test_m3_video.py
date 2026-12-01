@@ -95,7 +95,7 @@ def test_batch_video_freezes_multiple_independent_outputs(client, db, video_prov
     assert client.post(path, headers=headers, json=data).json() == response.json()
 
 
-def test_ten_images_submit_while_two_skus_wait_for_independent_video_confirmation(
+def test_ten_images_and_two_targeted_videos_submit_independently(
     client, db, video_provider,
 ):
     headers, red, blue, _ = setup_task(client, db)
@@ -139,49 +139,69 @@ def test_ten_images_submit_while_two_skus_wait_for_independent_video_confirmatio
     assert images.status_code == 202, images.text
     video_submit = {"idempotency_key": "films", "items": rows["video"]}
     path = f"{base}/batches/video/executions"
-    for row in rows["video"]:
-        blocked = client.post(path, headers=headers, json=video_submit)
-        assert blocked.status_code == 422
-        assert blocked.json()["detail"]["item_id"] == row["id"]
-        confirmed = client.post(f"{API}/creations/{row['id']}/storyboard", headers=headers, json={
-            "expected_version": row["expected_version"], "position_id": by_id[row["id"]],
-            "shots": [{"duration": 5, "visual": "由远及近展示商品"}],
-        })
-        assert confirmed.status_code == 200, confirmed.text
-        row["expected_version"] = confirmed.json()["version"]
-    assert client.post(path, headers=headers, json=video_submit).status_code == 202
+    videos = client.post(path, headers=headers, json=video_submit)
+    assert videos.status_code == 202, videos.text
+    for row in videos.json():
+        job = db.get_one(Execution, row["execution"]["id"])
+        assert job.position_id == by_id[row["item_id"]]
+        assert not job.snapshot.get("storyboard")
     assert client.post(f"{base}/batches/image/executions", headers=headers,
                        json=image_submit).json() == images.json()
 
 
-def test_confirmed_storyboard_is_frozen_and_input_changes_invalidate_it(
+def test_direct_video_ignores_obsolete_draft_storyboard_and_checks_target_scope(
     client, db, video_provider,
 ):
     headers, red, _, task = setup_task(client, db)
-    draft = create_draft(client, headers, task, red, purpose="video")
+    from app.modules.creation.models import Creation
+
+    draft = create_draft(client, headers, task, red, purpose="video", prompt="新画面")
     position = next(p for p in task["positions"] if
                     p["purpose"] == "video" and p["product_id"] == red["id"])
     path = f"{API}/creations/{draft['id']}"
     shots = [{"duration": 5, "visual": "商品全貌", "narration": "", "fact_keys": ["color"]}]
-    confirmed = client.post(f"{path}/storyboard", headers=headers, json={
-        "expected_version": draft["version"], "position_id": position["id"], "shots": shots,
+    db.get_one(Creation, draft["id"]).storyboard = {
+        "position_id": position["id"], "shots": shots,
+        "confirmed_version": 0, "product_fact_version": 0, "position_version": [],
+    }
+    db.commit()
+    other = next(p for p in task["positions"] if
+                 p["purpose"] == "video" and p["product_id"] != red["id"])
+    rejected = client.post(f"{path}/executions", headers=headers, json={
+        "expected_version": draft["version"], "idempotency_key": "wrong-sku",
+        "position_id": other["id"],
     })
-    assert confirmed.status_code == 200, confirmed.text
+    assert rejected.status_code in (409, 422)
+    assert rejected.json()["detail"] == "position_unavailable"
+    position_path = f"{API}/tasks/{task['id']}/requirements"
+    response = client.put(position_path, headers=headers, json={
+        "expected_version": task["version"], "rows": [
+            {"product_id": red["id"], "purpose": "video", "module": "带货视频", "count": 1,
+             "ratio": "16:9", "resolution": "720p", "duration": 6},
+        ],
+    })
+    assert response.status_code == 200, response.text
+    target = response.json()["positions"][0]["id"]
+    rejected = client.post(f"{path}/executions", headers=headers, json={
+        "expected_version": draft["version"], "idempotency_key": "wrong-duration",
+        "position_id": target,
+    })
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"] == "delivery_spec_mismatch"
+    updated = client.patch(path, headers=headers, json={
+        "expected_version": draft["version"],
+        "video_parameters": {"duration": 6},
+    })
+    assert updated.status_code == 200, updated.text
     response = client.post(f"{path}/executions", headers=headers, json={
-        "expected_version": confirmed.json()["version"], "idempotency_key": "film",
+        "expected_version": updated.json()["version"], "idempotency_key": "film",
+        "position_id": target,
     })
     assert response.status_code == 202, response.text
     job = db.get(Execution, response.json()["id"])
-    assert job.position_id == position["id"]
-    assert job.snapshot["storyboard"]["shots"] == shots
-    assert "商品全貌" in job.snapshot["video_request"]["prompt"]
-    updated = client.patch(path, headers=headers, json={
-        "expected_version": confirmed.json()["version"], "prompt": "新画面",
-    })
-    assert updated.status_code == 200, updated.text
-    assert client.post(f"{path}/executions", headers=headers, json={
-        "expected_version": updated.json()["version"], "idempotency_key": "stale",
-    }).status_code == 409
+    assert job.position_id == target
+    assert not job.snapshot.get("storyboard")
+    assert job.snapshot["video_request"]["prompt"] == "新画面"
 
 
 @pytest.mark.parametrize("entry", ["quick", "canvas", "batch"])
@@ -209,12 +229,7 @@ def test_film_review_rework_and_export(client, db, monkeypatch, tmp_path, video_
         **({"position_id": position["id"]} if entry == "batch" else {}),
     )
     path = f"{API}/creations/{draft['id']}"
-    shots = [{"duration": 5, "visual": "商品全貌", "narration": "", "fact_keys": []}]
-    confirmed = client.post(f"{path}/storyboard", headers=headers, json={
-        "expected_version": draft["version"], "position_id": position["id"], "shots": shots,
-    })
-    assert confirmed.status_code == 200, confirmed.text
-    item_version = confirmed.json()["version"]
+    item_version = draft["version"]
     if entry == "batch":
         response = client.post(f"{base}/batches/video/executions", headers=headers, json={
             "idempotency_key": "film",
@@ -225,6 +240,7 @@ def test_film_review_rework_and_export(client, db, monkeypatch, tmp_path, video_
     else:
         response = client.post(f"{path}/executions", headers=headers, json={
             "expected_version": item_version, "idempotency_key": "film",
+            **({"position_id": position["id"]} if entry == "quick" else {}),
         })
         assert response.status_code == 202, response.text
         job = response.json()
@@ -282,11 +298,21 @@ def test_film_review_rework_and_export(client, db, monkeypatch, tmp_path, video_
     db.commit()
     assert client.post(f"{API}/assets/{new.id}/review", headers=headers,
                        json={"decision": "approved", "version": 2}).status_code == 200
-    adopted = client.get(f"{API}/delivery-positions/{position['id']}/adoption").json()
+    adoption_path = f"{API}/delivery-positions/{position['id']}/adoption"
+    adopted = client.get(adoption_path).json()
+    if entry == "canvas":
+        assert adopted is None
+        items = client.get(f"{API}/assets", params={"task_id": task["id"]}).json()
+        candidate = next(item for item in items if item["version_id"] == new.id)
+        assert candidate["matching_positions"] == [position["id"]]
+        assert client.get(f"{API}/assets/{new.id}").json()["matching_positions"] == [position["id"]]
+        selection = client.put(adoption_path, headers=headers, json={"version_id": new.id})
+        assert selection.status_code == 200, selection.text
+        adopted = selection.json()
     assert adopted["version_id"] == new.id
     package = client.get(f"{base}/delivery-package")
     assert package.status_code == 200, package.text
     with ZipFile(BytesIO(package.content)) as archive:
         row = next(item for item in json.loads(archive.read("manifest.json")) if item.get("file"))
-        assert row["storyboard"]["shots"] == shots
+        assert "storyboard" not in row
         assert archive.read(row["file"]) == body

@@ -139,7 +139,6 @@
   pointer-events: none;
 }
 .canvas-reference-mode-bar,
-.canvas-reference-usage,
 .canvas-reference-error {
   border: 1px solid #535357;
   border-radius: 8px;
@@ -148,8 +147,7 @@
   box-shadow: 0 4px 14px #0005;
   pointer-events: auto;
 }
-.canvas-reference-mode-bar,
-.canvas-reference-usage {
+.canvas-reference-mode-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -158,8 +156,7 @@
   padding: 6px;
 }
 .canvas-reference-mode-label,
-.canvas-reference-mode-actions,
-.canvas-reference-usage label {
+.canvas-reference-mode-actions {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -176,9 +173,6 @@
   padding: 3px 7px;
   white-space: nowrap;
 }
-.canvas-reference-usage {
-  justify-self: end;
-}
 .canvas-reference-error {
   margin: 0;
   padding: 6px 10px;
@@ -191,7 +185,7 @@
 .canvas-stage[data-reference-mode] .canvas-reference-source .canvas-node {
   outline: 1px dashed #88898e;
 }
-.canvas-stage[data-reference-mode] .canvas-reference-source:is(:hover, :focus-visible, .canvas-reference-selected) .canvas-node {
+.canvas-stage[data-reference-mode] .canvas-reference-source:is(:hover, :focus-visible) .canvas-node {
   outline: 2px solid #e6e6e7;
 }
 .canvas-stage[data-reference-mode] .react-flow__handle {
@@ -763,7 +757,7 @@
   border-radius: 6px;
   background: var(--canvas-ground);
 }
-.canvas-preview-media :is(img, video) {
+.canvas-preview-media :is(img:not([hidden]), video) {
   display: block;
   max-width: 100%;
   max-height: min(42dvh, 360px);

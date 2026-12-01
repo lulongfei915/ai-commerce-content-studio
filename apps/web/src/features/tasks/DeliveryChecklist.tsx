@@ -124,7 +124,7 @@ export function DeliveryChecklist({
                           ? '已撤回'
                           : p.status === 'reserved'
                             ? '已有制作预留'
-                            : p.purpose === 'video' ? '待确认成片' : '未制作';
+                            : '未制作';
                 const note = available.length
                   ? `${available.length} 个匹配的已批准版本`
                   : pending
@@ -194,7 +194,7 @@ export function DeliveryChecklist({
                               <ArrowRightOutlined aria-hidden="true" />
                             </button>
                           ) : (
-                            onCreate && p.purpose !== 'video' && p.status !== 'reserved' && (
+                            onCreate && p.status !== 'reserved' && (
                               <button onClick={() => onCreate(p.id)}>
                                 制作此位置 <ArrowRightOutlined aria-hidden="true" />
                               </button>

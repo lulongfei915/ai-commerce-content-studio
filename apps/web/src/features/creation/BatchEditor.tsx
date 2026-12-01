@@ -16,7 +16,6 @@ import { CanvasPromptField } from './CanvasPromptField';
 import { QuickMaterialMenu, QuickPhotoPicker, SelectedQuickMaterials } from './QuickMaterials';
 import { QuickParameterPopover } from './QuickParameterPopover';
 import { QuickParameters } from './QuickParameters';
-import { StoryboardControl } from './StoryboardControl';
 import { TaskResultPicker } from './TaskResultPicker';
 
 const presets = {
@@ -260,11 +259,6 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
       )}
       {suggestion && !suggestion.suggestion && <small>提示词建议尚未就绪</small>}
       <div className="work-actions batch-editor-actions">
-        {value.video && <StoryboardControl draft={draft} product={product} video={value.video}
-          token={token} busy={busy} dirty={Boolean(edits)} prepare={async () => {
-            onBusy(true);
-            try { return await prepare(); } finally { onBusy(false); }
-          }} onSaved={onSaved} />}
         {edits && <button type="button" className="batch-plain" disabled={busy}
           onClick={() => void run(async () => { await prepare(); })}>保存草稿</button>}
       </div>

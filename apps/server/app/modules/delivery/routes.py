@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 from fastapi import APIRouter, HTTPException, Request, Response
 from sqlalchemy import select
 
@@ -56,14 +58,9 @@ def assets(
             )
         }
         for item in items:
-            item.matching_positions = [
-                p.id
-                for p in positions
-                if p.purpose == item.purpose
-                and p.product_id == item.product_id
-                and matches_module(p, jobs.get(item.execution_id))
-                and matches_spec(p, item)
-            ]
+            item.matching_positions = matching_positions(
+                item, jobs.get(item.execution_id), positions,
+            )
     return items
 
 
@@ -71,7 +68,28 @@ def assets(
 def asset(identifier: str, identity: ActiveIdentity, db: Database) -> TaskResult:
     require_permission(identity, Permission.VIEW)
     out, draft = version_for(db, identity.tenant.id, identifier)
-    return result_view(out, draft, db.get(PrivateFile, out.file_id) if out.file_id else None)
+    item = result_view(out, draft, db.get(PrivateFile, out.file_id) if out.file_id else None)
+    if item.media == "video":
+        positions = db.scalars(select(DeliveryPosition).where(
+            DeliveryPosition.task_id == draft.task_id,
+            DeliveryPosition.tenant_id == identity.tenant.id,
+            DeliveryPosition.product_id == draft.product_id,
+            DeliveryPosition.purpose == "video",
+        )).all()
+        item.matching_positions = matching_positions(
+            item, db.get(Execution, out.execution_id), positions,
+        )
+    return item
+
+
+def matching_positions(
+    item: TaskResult, job: Execution | None, positions: Sequence[DeliveryPosition],
+) -> list[str]:
+    return [
+        p.id for p in positions
+        if p.purpose == item.purpose and p.product_id == item.product_id
+        and matches_module(p, job) and matches_spec(p, item)
+    ]
 
 
 def position(

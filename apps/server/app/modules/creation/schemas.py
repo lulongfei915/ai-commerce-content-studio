@@ -83,11 +83,6 @@ class Shot(WriteSchema):
     fact_keys: list[str] = Field(default_factory=list, max_length=20)
 
 
-class StoryboardInput(VersionInput):
-    position_id: ResourceId
-    shots: list[Shot] = Field(min_length=1, max_length=15)
-
-
 class StoryboardView(BaseModel):
     position_id: str
     shots: list[Shot]

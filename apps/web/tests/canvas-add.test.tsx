@@ -50,7 +50,7 @@ function fixture(products = [cup], purposes: Draft['purpose'][] = ['detail']) {
           role: 'designer', permissions: ['view', 'create'], csrf_token: 'csrf-test',
         }}
         active="" drafts={[]} edits={{}} busy={busy} onBusy={setBusy}
-        canvas={emptyCanvas} reload={async () => emptyCanvas} onReady={noop}
+        canvas={emptyCanvas} reload={async () => emptyCanvas} onReferenceSaved={noop} onReady={noop}
         onSaved={noop} onSelect={noop} onEdit={noop} onDiscard={noop}
         onSpatialDirty={noop} onCreate={onCreate}
       />

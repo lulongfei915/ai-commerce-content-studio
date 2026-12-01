@@ -147,7 +147,7 @@ export function useImageExecution(
   }, [taskId, hasActiveJobs]);
 
   async function submit(input: Draft) {
-    const position = input.purpose !== 'video' ? positionId : undefined;
+    const position = positionId;
     if (request.current?.id !== input.id || request.current.version !== input.version ||
       request.current.position !== position) {
       request.current = { id: input.id, version: input.version, key: crypto.randomUUID(), position };

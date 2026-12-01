@@ -98,8 +98,8 @@ try {
     const errors = [];
     let draftCreated = modelsOnly || countsOnly || width !== 1600;
     let job;
-    let originalPrompt;
-    const optimizedPrompt = '柔和自然光，突出帆布鞋的纹理与轮廓。';
+    const originalPrompt = '柔和自然光下展示鞋面细节。';
+    const optimizedPrompt = '在柔和自然光下近距离拍摄帆布鞋，清晰呈现鞋面的纹理与轮廓。';
     const templatePrompt = '使用模板提示词展示鞋面。';
     const templateParameters = { ...parameters, ratio: '9:16', resolution: '2K', count: 2 };
     const page = await browser.newPage({ viewport: { width, height: width === 320 ? 568 : 800 } });
@@ -231,24 +231,14 @@ try {
         return reply(draft);
       }
       if (path === '/creations/d/assistances') {
-        expect(draft.prompt).toBe('柔和自然光下展示鞋面细节。');
-        expect(request.postDataJSON()).toEqual({ kind: 'optimize', expected_version: draft.version });
-        originalPrompt = draft.prompt;
+        expect(draft.prompt).toBe(originalPrompt);
+        expect(request.postDataJSON()).toEqual({
+          kind: 'optimize', expected_version: draft.version,
+        });
         return reply({ id: 'assist', source_version: draft.version, status: 'ready', suggestion: optimizedPrompt });
       }
-      if (path === '/assistances/assist/apply' || path === '/assistances/assist/undo') {
-        draft = { ...draft, version: draft.version + 1,
-          prompt: path.endsWith('/apply') ? optimizedPrompt : originalPrompt };
-        return reply(draft);
-      }
-      if (path === '/creations/d/storyboard') {
-        const { expected_version, position_id, shots } = request.postDataJSON();
-        expect(expected_version).toBe(draft.version);
-        expect(shots).toMatchObject([{ duration: 10, visual: '展示商品正面' }]);
-        const version = draft.version + 1;
-        draft = { ...draft, version, storyboard: {
-          position_id, shots, confirmed_version: version, product_fact_version: 1, position_version: [],
-        } };
+      if (path === '/assistances/assist/apply') {
+        draft = { ...draft, version: draft.version + 1, prompt: optimizedPrompt };
         return reply(draft);
       }
       if (path === '/creations/d/executions') {
@@ -465,7 +455,7 @@ try {
     await expect(editor.getByText('没有匹配的图片')).toBeVisible();
     await prompt.press('Escape');
     await expect(mentions).toHaveCount(0);
-    await prompt.fill('柔和自然光下展示鞋面细节。');
+    await prompt.fill(originalPrompt);
     if (width === 1280) {
       await prompt.blur();
       await page.screenshot({ path: resolve(artifacts, 'image-1280-prompt.png') });
@@ -473,19 +463,15 @@ try {
 
     if (media === 'image') {
       await optimize.click();
-      const suggestion = page.getByRole('dialog', { name: '优化提示词' });
-      await expect(suggestion.getByText(optimizedPrompt)).toBeVisible();
-      expect(draft.prompt).toBe('柔和自然光下展示鞋面细节。');
+      await expect(prompt).toHaveText(optimizedPrompt);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect(draft.prompt).toBe(optimizedPrompt);
       expect(writes).toEqual([
         ...(width === 1600 ? ['POST /tasks/t/creations'] : []),
         'PATCH /creations/d',
         'POST /creations/d/assistances',
+        'POST /assistances/assist/apply',
       ]);
-      await suggestion.getByRole('button', { name: '采用建议' }).click();
-      await expect(prompt).toHaveText(optimizedPrompt);
-      await suggestion.getByRole('button', { name: '撤销建议' }).click();
-      await expect(prompt).toHaveText(originalPrompt);
-      await suggestion.getByRole('button', { name: '关闭' }).click();
 
       await attachment.click();
       await expect(materialMenu.getByRole('menuitem')).toHaveText([
@@ -615,11 +601,7 @@ try {
       await prompt.fill('镜头环绕@');
       await mentions.getByRole('option', { name: '图片 1' }).click();
       await expect(inline.locator('img')).toBeVisible();
-      await editor.getByRole('button', { name: '成片分镜' }).click();
-      const storyboard = page.getByRole('dialog', { name: /成片分镜/ });
-      await storyboard.getByLabel('画面', { exact: true }).fill('展示商品正面');
-      await storyboard.getByRole('button', { name: '确认成片分镜' }).click();
-      await expect(editor.getByRole('button', { name: '已确认分镜' })).toBeVisible();
+      await expect(editor.getByRole('button', { name: /成片分镜|已确认分镜/ })).toHaveCount(0);
     }
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

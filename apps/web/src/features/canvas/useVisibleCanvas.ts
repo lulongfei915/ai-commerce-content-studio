@@ -4,7 +4,6 @@ import type { FlowNode, projectEdges } from './graph';
 type ReferenceProjection = {
   targetId?: string;
   productId: string;
-  sourceId?: string;
   candidates: Set<string>;
   files: Set<string>;
 };
@@ -30,7 +29,7 @@ export function useVisibleCanvas(
         focusable: selectable,
         ariaRole: selectable ? 'button' as const : node.ariaRole,
         className: selectable
-          ? `canvas-reference-source${node.id === reference.sourceId ? ' canvas-reference-selected' : ''}`
+          ? 'canvas-reference-source'
           : linked ? 'canvas-reference-linked' : active ? 'canvas-focused' : 'canvas-dim',
         data: linked ? { ...node.data, linkedReference: true } : node.data,
       };

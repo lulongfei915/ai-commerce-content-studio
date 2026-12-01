@@ -254,7 +254,8 @@ def export(
                 if pos.purpose == "video":
                     output, _ = version_for(db, pos.tenant_id, adoption.output_id)
                     job = db.get_one(Execution, output.execution_id)
-                    row["storyboard"] = job.snapshot["storyboard"]
+                    if storyboard := job.snapshot.get("storyboard"):
+                        row["storyboard"] = storyboard
                 row.pop("reason")
                 count += 1
             if not count:

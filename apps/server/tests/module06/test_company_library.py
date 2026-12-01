@@ -1,9 +1,63 @@
+from io import BytesIO
 from uuid import uuid4
 
+from PIL import Image
+
+from app.main import app
+from app.modules.assets.routes import get_storage
 from app.modules.creation.models import CreationOutput
 
+from ..module02.test_files import MemoryStorage
 from ..module03.test_production_setup import API, photo
 from ..module05.test_canvas import create_draft, setup_task
+
+
+def test_canvas_previews_attached_company_image_from_another_task(client, db, monkeypatch):
+    headers, product, _, origin = setup_task(client, db)
+    source = create_draft(client, headers, origin, product)
+    task = client.post(
+        f"{API}/tasks", headers=headers, json={"product_ids": [product["id"]], "contents": ["video"]}
+    ).json()
+    draft = create_draft(client, headers, task, product, purpose="video")
+    photo(db, "company-image", "alpha", "alice")
+    output = CreationOutput(
+        id="company-result", creation_id=source["id"], execution_id="legacy",
+        output_index=0, version=3, status="approved", file_id="company-image", file_version=2,
+    )
+    db.add(output)
+    db.commit()
+    image = BytesIO()
+    Image.new("RGB", (64, 48), "red").save(image, "PNG")
+    storage = MemoryStorage({"sample-company-image": image.getvalue()})
+    monkeypatch.setitem(app.dependency_overrides, get_storage, lambda: storage)
+    canvas_url = f"{API}/tasks/{task['id']}/canvas"
+    node_id = "result:company-result"
+    preview_url = f"{canvas_url}/preview/{node_id}"
+    versions = {"file_version": 2, "source_version": 3}
+    assert client.get(preview_url, params=versions).status_code == 404
+
+    added = client.post(
+        f"{API}/creations/{draft['id']}/references", headers=headers,
+        json={
+            "expected_version": draft["version"], "kind": "result",
+            "source_id": output.id, "company_library": True, **versions,
+        },
+    )
+    assert added.status_code == 200, added.text
+    canvas = client.get(canvas_url).json()
+    node = next(node for node in canvas["nodes"] if node["id"] == node_id)
+    assert node["previewable"] and node["referenceable"]
+    assert node["source_creation_id"] is None
+    assert canvas["edges"][0]["source"] == node_id
+    response = client.get(preview_url, params=versions)
+    assert response.status_code == 200
+    with Image.open(BytesIO(response.content)) as preview:
+        assert preview.size == (64, 48)
+    assert client.get(preview_url, params={**versions, "file_version": 1}).status_code == 404
+
+    output.status = "revoked"
+    db.commit()
+    assert client.get(preview_url, params=versions).status_code == 404
 
 
 def test_library_targets_and_batch_replacement(client, db):

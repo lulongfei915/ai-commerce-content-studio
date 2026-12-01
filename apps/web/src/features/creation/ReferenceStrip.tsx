@@ -41,7 +41,7 @@ export function ReferenceStrip({
               {ref.media === 'video' ? (
                 <VideoCameraOutlined aria-hidden="true" />
               ) : src ? (
-                <img src={src} alt="" loading="lazy" />
+                <img src={src} alt="" />
               ) : (
                 <FileImageOutlined aria-hidden="true" />
               )}

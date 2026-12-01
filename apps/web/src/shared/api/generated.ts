@@ -590,40 +590,6 @@ export interface paths {
         patch: operations["edit_creation_api_v1_creations__creation_id__patch"];
         trace?: never;
     };
-    "/api/v1/creations/{creation_id}/storyboard": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Confirm Storyboard */
-        post: operations["confirm_storyboard_api_v1_creations__creation_id__storyboard_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/creations/{creation_id}/storyboard/clear": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Clear Storyboard */
-        post: operations["clear_storyboard_api_v1_creations__creation_id__storyboard_clear_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/creations/{creation_id}/reuse": {
         parameters: {
             query?: never;
@@ -1504,6 +1470,11 @@ export interface components {
              */
             kind: "optimize" | "reference";
             reference?: components["schemas"]["ReferenceInput"] | null;
+            /**
+             * Append
+             * @default false
+             */
+            append: boolean;
         };
         /** AssistanceView */
         AssistanceView: {
@@ -2497,15 +2468,6 @@ export interface components {
             referenceable: boolean;
             /** Status */
             status: string;
-        };
-        /** StoryboardInput */
-        StoryboardInput: {
-            /** Expected Version */
-            expected_version: number;
-            /** Position Id */
-            position_id: string;
-            /** Shots */
-            shots: components["schemas"]["Shot"][];
         };
         /** StoryboardView */
         StoryboardView: {
@@ -3854,6 +3816,7 @@ export interface operations {
             query: {
                 file_version: number;
                 source_version?: number | null;
+                detailed?: boolean;
             };
             header?: never;
             path: {
@@ -4209,76 +4172,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CreationEdit"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreationView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    confirm_storyboard_api_v1_creations__creation_id__storyboard_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                creation_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StoryboardInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreationView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    clear_storyboard_api_v1_creations__creation_id__storyboard_clear_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                creation_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VersionInput"];
             };
         };
         responses: {

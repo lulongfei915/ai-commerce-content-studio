@@ -131,10 +131,6 @@ def require_video_provider(settings: Settings) -> None:
         raise HTTPException(503, "video_provider_not_configured")
 
 
-def position_version(position: DeliveryPosition) -> list[str | int | None]:
-    return [module_for(position), position.ratio, position.resolution, position.duration]
-
-
 def video_snapshot(
     db: Session, source: InputSnapshot, settings: Settings, facts: dict[str, Any],
 ) -> dict[str, Any]:
@@ -204,33 +200,16 @@ def video_snapshot(
             ref.id: f"{'@' if version_25 else ''}{label}{index}"
             for index, ref in enumerate((ref for ref in ordered if ref.media == media), 1)
         })
-    storyboard = source.draft.storyboard
     prompt = source.draft.prompt
-    if storyboard:
-        start = 0
-        lines = []
-        for shot in storyboard.shots:
-            end = start + shot.duration
-            line = f"{start}-{end} 秒：{shot.visual}"
-            if shot.narration:
-                line += f"；文案或旁白：{shot.narration}"
-            if shot.fact_keys:
-                line += "；已确认商品事实：" + "、".join(
-                    str(facts[key]["value"]) for key in shot.fact_keys
-                )
-            lines.append(line)
-            start = end
-        prompt += "\n\n成片分镜：\n" + "\n".join(lines)
     if set(REFERENCE_TAG.findall(prompt)) - labels.keys():
         raise HTTPException(422, "reference_label_dangling")
     return {
-        **source.model_dump(exclude={"references"}),
+        **source.model_dump(exclude={"references": True, "draft": {"storyboard"}}),
         "references": [ref.model_dump() for ref in ordered],
         "media": "video",
         "provider": "ark",
         "model": model,
         "frame_size": frame_size,
-        "storyboard": storyboard.model_dump() if storyboard else None,
         "facts": facts,
         "video_request": {
             **params.model_dump(exclude={"model", "count"}),
@@ -279,10 +258,6 @@ def submit(
         raise HTTPException(422, "image_entry_required")
     video_params = VideoParameters.model_validate(draft.video_parameters or {})
     count = 1 if parent else video_params.count if is_video else int(draft.parameters["count"])
-    if is_video and not parent and draft.storyboard and (
-        draft.storyboard["confirmed_version"] != draft.version
-    ):
-        raise HTTPException(409, "video_delivery_confirmation_required")
     if is_video and db.scalar(
         select(CreationOutput.id)
         .join(Execution, Execution.id == CreationOutput.execution_id)
@@ -314,10 +289,6 @@ def submit(
                 }
     elif is_video:
         source = build_input_snapshot(db, draft, settings=settings)
-        if source.draft.storyboard and (
-            source.draft.storyboard.product_fact_version != source.product_fact_version
-        ):
-            raise HTTPException(409, "video_delivery_confirmation_required")
         product = get_product(db, tenant, draft.product_id)
         facts = get_fact(db, product, source.product_fact_version).facts
         snapshot = video_snapshot(db, source, settings, facts)
@@ -340,15 +311,11 @@ def submit(
     position = None
     if is_video:
         require_video_provider(settings)
-        storyboard = snapshot.get("storyboard")
-        if data.position_id and (
-            not storyboard or data.position_id != storyboard["position_id"]
-        ):
-            raise HTTPException(422, "video_delivery_confirmation_required")
-        if storyboard:
-            position = position_for(db, draft, storyboard["position_id"])
-            if not position or position_version(position) != storyboard["position_version"]:
-                raise HTTPException(409, "video_delivery_confirmation_required")
+        target_id = old_position if parent else data.position_id
+        if target_id:
+            position = position_for(db, draft, target_id)
+            if not position:
+                raise HTTPException(409, "position_unavailable")
             request = snapshot["video_request"]
             ratio = request["ratio"]
             if ratio == "adaptive" and position.ratio and snapshot.get("frame_size"):

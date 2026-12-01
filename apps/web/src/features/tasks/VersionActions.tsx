@@ -67,7 +67,8 @@ export function VersionActions({
   const versionTools = !reviewLayout || showVersionTools;
   const path = `/assets/${id}`;
   const compatible = task.positions.filter(
-    (p) => p.product_id === asset?.product_id && p.purpose === asset?.purpose,
+    (p) => p.product_id === asset?.product_id && p.purpose === asset?.purpose &&
+      (asset.media !== 'video' || (asset.matching_positions?.includes(p.id) ?? Boolean(lineage?.storyboard))),
   );
   const pos = !versionTools
     ? undefined
@@ -107,8 +108,7 @@ export function VersionActions({
     return () => ctl.abort();
   }, [path, revision, onAssetChange]);
   const canRevoke = !readOnly && asset?.status === 'approved' && session.permissions.includes('review');
-  const mayAdopt = !readOnly && pos && asset?.status === 'approved' &&
-    (asset.media !== 'video' || lineage?.storyboard) && session.permissions.includes('adopt');
+  const mayAdopt = !readOnly && pos && asset?.status === 'approved' && session.permissions.includes('adopt');
   const downloadLink = !deliveryLayout && asset?.status === 'approved' && receipt &&
     session.permissions.includes('download') && (
       <a href={receipt} download className={previewActions ? 'canvas-preview-command' : undefined}>

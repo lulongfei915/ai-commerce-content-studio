@@ -15,7 +15,6 @@ import type { CanvasPromptHandle } from './useCanvasPromptEditor';
 import { VideoFields } from './VideoFields';
 import { ImageProduction } from './ImageProduction';
 import type { ImageExecution } from './useImageExecution';
-import { StoryboardControl } from './StoryboardControl';
 import { BoundPhotos } from './BoundPhotos';
 import {
   actionError,
@@ -130,7 +129,8 @@ export function CreationEditor({
         }
         onSaved(updated);
         setPicker(undefined);
-        setNotice(mode === 'save' ? '草稿已保存' : '配置已更新');
+        if (mode === 'save') setNotice('草稿已保存');
+        else if (!inCanvas) setNotice('配置已更新');
       })
       .catch((cause: unknown) => setError(actionError(cause)))
       .finally(() => setBusy(false));
@@ -333,14 +333,6 @@ export function CreationEditor({
       {feedback}
     </div>
   );
-  async function prepareDraft() {
-    if (!dirty) return draft;
-    const saved = await saveDraftInputs(draft, token, values);
-    onSaved(saved);
-    onEdit(undefined);
-    return saved;
-  }
-
   function resetParameters() {
     edit({
       ...values,
@@ -379,12 +371,6 @@ export function CreationEditor({
       {saveDraft}
     </>
   );
-  const storyboard = isVideo && video && (
-    <StoryboardControl draft={draft} product={product} token={token} video={video}
-      busy={busy} dirty={dirty}
-      prepare={prepareDraft}
-      onSaved={onSaved} />
-  );
 
   return (
     <article
@@ -410,6 +396,7 @@ export function CreationEditor({
         <CanvasComposer
           execution={imageExecution}
           draft={draft}
+          sku={product.sku}
           token={token}
           values={{ ...values, video }}
           busy={busy}
@@ -417,8 +404,6 @@ export function CreationEditor({
           promptField={promptField}
           references={strip}
           canvasReference={canvasReference}
-          settings={outputSettings}
-          storyboard={storyboard}
           feedback={feedback}
           onSaved={onSaved}
           onInsertPreset={(value) => canvasPrompt.current?.insertText(value) ?? false}
@@ -471,7 +456,7 @@ export function CreationEditor({
               execution={imageExecution}
             />
           )}
-          <footer className="work-actions creative-footer">{storyboard}{draftActions}</footer>
+          <footer className="work-actions creative-footer">{draftActions}</footer>
         </>
       )}
       {picker === 'photos' && (

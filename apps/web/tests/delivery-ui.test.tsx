@@ -2,8 +2,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Session } from '../src/features/auth/session';
 import type { TaskResult } from '../src/features/creation/results';
+import { defaultVideo, defaults, type Draft } from '../src/features/creation/api';
 import type { Task } from '../src/features/tasks/api';
 import { CompanyResults } from '../src/features/tasks/CompanyResults';
+import { TaskStudio } from '../src/features/tasks/TaskStudio';
+import { useState } from 'react';
 
 const task: Task = {
   id: 'task', name: '商品上新', status: 'draft', version: 1,
@@ -20,6 +23,60 @@ const session: Session = {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+test('making a video from delivery carries the target and saves its specifications before submission', async () => {
+  const position = {
+    id: 'film', product_id: 'shoe', purpose: 'video', status: 'unfilled',
+    ratio: '9:16', resolution: '1080p', duration: 8,
+  } as const;
+  const current = { ...task, positions: [task.positions[0], position] };
+  const creator: Session = { ...session, permissions: [...session.permissions, 'create'] };
+  const draft: Draft = {
+    id: 'video-draft', task_id: task.id, product_id: 'shoe', entry: 'quick', slot: 'primary',
+    prompt: '平稳拍摄商品', purpose: 'video', version: 2, video_parameters: defaultVideo,
+    parameters: defaults, references: [], template_id: null, template_version: null,
+  };
+  const writes: { method?: string; body: Record<string, unknown> }[] = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/adoption')) return Response.json(null);
+    if (url.includes('/creations?')) return Response.json([draft]);
+    if (init?.method === 'PATCH' || init?.method === 'POST') {
+      const body = JSON.parse(String(init.body));
+      writes.push({ method: init.method, body });
+      return Response.json(init.method === 'PATCH' ? { ...draft, ...body, version: 3 } : {
+        id: 'job', media: 'video', outputs: [{ id: 'output', status: 'queued' }],
+      });
+    }
+    return Response.json([]);
+  });
+  function Fixture() {
+    const [target, setTarget] = useState<string>();
+    return target ? (
+      <TaskStudio task={current} session={creator} entry="quick" categories={[]} initialPosition={target}
+        onDirty={() => {}} onBack={() => {}} onAddProducts={() => {}} onTaskChange={() => {}}
+        onProductSaved={() => {}} />
+    ) : (
+      <CompanyResults current={current} session={creator} review={false} onReturn={() => {}}
+        onCreatePosition={setTarget} />
+    );
+  }
+  render(<Fixture />);
+  const videoCard = (await screen.findByRole('heading', { name: '带货视频' })).closest('article')!;
+  fireEvent.click(within(videoCard).getByRole('button', { name: '制作此位置' }));
+  const generate = await screen.findByRole('button', { name: '生成视频' });
+  await waitFor(() => expect(generate).toBeEnabled());
+  expect(screen.getByRole('button', { name: /画面规格.*9:16.*1080p/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /视频时长.*8 秒/ })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '成片分镜' })).toBeNull();
+  fireEvent.click(generate);
+  await waitFor(() => expect(writes).toEqual([
+    { method: 'PATCH', body: expect.objectContaining({
+      expected_version: 2,
+      video_parameters: expect.objectContaining({ ratio: '9:16', resolution: '1080p', duration: 8 }),
+    }) },
+    { method: 'POST', body: expect.objectContaining({ expected_version: 3, position_id: 'film' }) },
+  ]));
 });
 
 test('delivery compares V1 images and only changes the receipt after confirmation', async () => {

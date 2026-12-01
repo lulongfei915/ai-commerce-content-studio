@@ -49,22 +49,28 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
             .order_by(Creation.id)
         )
     ]
-    outputs = result_rows(db, tenant, task_id, newest_first=True)
-    active_status = {
-        output.creation_id: output.status
-        for output, owner, _ in outputs
-        if owner.entry == "canvas"
-        and output.status in {"queued", "running", "generating", "saving"}
-    }
     edges: list[CanvasEdge] = []
     references: dict[str, ReferenceView] = {}
+    result_products: dict[str, str] = {}
     for draft in creations:
         for ref in draft.references:
             source = f"{ref.kind}:{ref.source_id}"
             references[source] = ref
+            if ref.kind == "result":
+                result_products[ref.source_id] = draft.product_id
             edges.append(
                 CanvasEdge(id=ref.id, source=source, target=f"creation:{draft.id}", usage=ref.usage)
             )
+    outputs = result_rows(
+        db, tenant, task_id, newest_first=True, include_approved_versions=set(result_products)
+    )
+    active_status = {
+        output.creation_id: output.status
+        for output, owner, _ in outputs
+        if owner.task_id == task_id
+        and owner.entry == "canvas"
+        and output.status in {"queued", "running", "generating", "saving"}
+    }
     explicit = {point.id for point in layout.positions} | references.keys()
     case_ids = {key.split(":", 1)[1] for key in explicit if key.startswith("case:")}
     upload_ids = {key.split(":", 1)[1] for key in explicit if key.startswith("upload:")}
@@ -168,7 +174,18 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
         )
     for output, owner, file in outputs:
         node_id = f"result:{output.id}"
-        if owner.entry != "canvas" and node_id not in explicit:
+        local = owner.task_id == task_id
+        if not local:
+            ref = references[node_id]
+            if (
+                owner.product_id != result_products[output.id]
+                or output.file_id != ref.file_id
+                or output.file_version != ref.file_version
+                or output.version != ref.source_version
+                or not file_ready(file, ref.file_version)
+            ):
+                continue
+        elif owner.entry != "canvas" and node_id not in explicit:
             continue
         result = result_view(output, owner, file)
         nodes.append(
@@ -179,7 +196,7 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
                 label=result.label,
                 media=result.media,
                 product_id=result.product_id,
-                source_creation_id=owner.id if owner.entry == "canvas" else None,
+                source_creation_id=owner.id if local and owner.entry == "canvas" else None,
                 status=result.status,
                 file_id=result.file_id,
                 file_version=result.file_version,

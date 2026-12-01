@@ -271,12 +271,14 @@ async function checkResultPreview(browser, width) {
     });
     await page.route('**/delivery-positions/position/adoption', route => {
       if (route.request().method() === 'PUT') {
-        expect(route.request().postDataJSON()).toEqual({ version_id: 'result' });
+        expect(route.request().postDataJSON()).toEqual({
+          version_id: 'result', expected_version_id: null,
+        });
         receipt = { version_id: 'result', download: '/download' };
       }
       return route.fulfill({ json: receipt });
     });
-    await page.route('**/results/result/preview?*', route => route.fulfill({
+    await page.route('**/canvas/preview/result%3Aresult?*', route => route.fulfill({
       path: fileURLToPath(new URL('../src/features/tasks/sneaker-white.jpg', import.meta.url)),
       contentType: 'image/jpeg',
     }));

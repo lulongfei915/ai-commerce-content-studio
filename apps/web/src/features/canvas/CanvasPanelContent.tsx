@@ -16,7 +16,7 @@ import { attachCanvasReference, referenceCandidates } from './referenceCandidate
 import type { CanvasProps } from './CanvasPage';
 import { nodePreview } from './api';
 import type { Canvas } from './api';
-import { allowedUsages, type FlowNode } from './graph';
+import type { FlowNode } from './graph';
 
 export function CanvasPanelContent({
   panel,
@@ -192,9 +192,7 @@ export function CanvasPanelContent({
               ? nodePreview(task.id, source.id, source.file_version, source.source_version ?? undefined)
               : undefined,
             attach: async () => {
-              const updated = await attachCanvasReference(
-                draft, token, source, allowedUsages(source, draft)[0],
-              );
+              const updated = await attachCanvasReference(draft, token, source);
               const ref = updated.references.find((item) => item.file_id === source.file_id);
               if (!ref) throw new Error('reference_not_found');
               return { updated, ref };

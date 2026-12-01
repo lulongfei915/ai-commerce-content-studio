@@ -70,12 +70,13 @@ function ChoiceOptions<T extends string | number>({
 }
 
 export function QuickParameters({
-  value, onChange, disabled, targetSpec, canvas, anchored = Boolean(canvas),
+  value, onChange, disabled, targetSpec, fixedDuration, canvas, anchored = Boolean(canvas),
 }: {
   value: DraftEdits;
   onChange: (value: DraftEdits) => void;
   disabled: boolean;
   targetSpec?: TargetSpec;
+  fixedDuration?: number;
   anchored?: boolean;
   canvas?: {
     onReset: () => void;
@@ -108,6 +109,9 @@ export function QuickParameters({
   const countLabel = (option: number) => `${option} ${video ? '条' : '张'}`;
   const counts = Array.from({ length: video ? 6 : capabilities?.max_outputs ?? 6 }, (_, i) => i + 1);
   const specText = `${ratioLabel(spec.ratio)} · ${resolutionLabel(spec.resolution)}`;
+  const duration = video?.duration ?? 5;
+  const maxDuration = video?.model === 'seedance-2.5' ? 30 : 15;
+  const durations = Array.from({ length: maxDuration - 3 }, (_, i) => i + 4);
 
   function popover(field: Field) {
     return {
@@ -131,6 +135,7 @@ export function QuickParameters({
         .filter((id): id is keyof typeof videoLabels => Object.hasOwn(videoLabels, id));
       return (available.length ? available : ['seedance-2.0'] as const).map((id) => (
         <ModelChoice key={id} label={videoLabels[id]} selected={id === (video.model ?? 'seedance-2.0')}
+          disabled={id === 'seedance-2.0' && (fixedDuration ?? 0) > 15}
           onClick={() => {
             if (id !== video.model) onChange({ ...value, video: {
               ...video,
@@ -169,7 +174,9 @@ export function QuickParameters({
 
   function specOptions(): ReactNode {
     if (video) {
-      const ratios = video.model === 'seedance-2.5' ? [...videoRatios, 'adaptive'] as const : videoRatios;
+      if (targetSpec) return <span className="quick-parameter-label">交付规格 · {specText}</span>;
+      const ratios = video.model === 'seedance-2.5' || video.ratio === 'adaptive'
+        ? [...videoRatios, 'adaptive'] as const : videoRatios;
       return <>
         <RatioOptions options={ratios} value={video.ratio}
           onChange={(ratio) => onChange({ ...value, video: { ...video, ratio } })} />
@@ -212,16 +219,29 @@ export function QuickParameters({
         : composerModelLabel(model?.label ?? imageModelLabel(parameters.model))} width="compact" {...popover('model')}>
         {modelOptions}
       </QuickParameterPopover>
-      <QuickParameterPopover label="画面规格" value={canvas ? `${specText} · ${countLabel(count)}` : specText}
+      <QuickParameterPopover label="画面规格"
+        value={canvas ? `${specText}${video ? ` · ${duration}s` : ''} · ${countLabel(count)}` : specText}
         width="wide" icon={canvas && <BorderOutlined aria-hidden="true" />} {...popover('specs')}>
         {() => (
           <>
             {specOptions()}
             {canvas && (
               <>
-                {!capabilityStatus && (
-                  <ChoiceOptions options={counts} value={count} label="生成张数" caption={countLabel}
-                    onChange={(next) => onChange({ ...value, parameters: { ...parameters, count: next } })} />
+                {video && (
+                  <label className="canvas-video-duration">
+                    <span className="quick-parameter-label">时长</span>
+                    <select value={duration} onChange={(event) =>
+                      onChange({ ...value, video: { ...video, duration: Number(event.target.value) } })
+                    }>
+                      {duration > maxDuration && <option value={duration} disabled>{duration} 秒（超出上限）</option>}
+                      {durations.map((seconds) => <option key={seconds} value={seconds}>{seconds} 秒</option>)}
+                    </select>
+                  </label>
+                )}
+                {(video || !capabilityStatus) && (
+                  <ChoiceOptions options={counts} value={count} label={video ? '生成条数' : '生成张数'} caption={countLabel}
+                    onChange={(next) => onChange(video ? { ...value, video: { ...video, count: next } }
+                      : { ...value, parameters: { ...parameters, count: next } })} />
                 )}
                 <div className="canvas-spec-actions">
                   <button type="button" onClick={canvas.onReset}>恢复默认参数</button>
@@ -231,11 +251,11 @@ export function QuickParameters({
           </>
         )}
       </QuickParameterPopover>
-      {video && (
-        <QuickParameterPopover label="视频时长" value={`${video.duration ?? 5} 秒`} width="wide" {...popover('duration')}>
-          {(close) => <ChoiceOptions
-            options={Array.from({ length: (video.model === 'seedance-2.5' ? 30 : 15) - 3 }, (_, i) => i + 4)}
-            value={video.duration ?? 5} caption={(seconds) => `${seconds} 秒`}
+      {video && !canvas && (
+        <QuickParameterPopover label="视频时长" value={`${duration} 秒`} width="wide" {...popover('duration')}>
+          {(close) => fixedDuration ? <span className="quick-parameter-label">交付时长 · {fixedDuration} 秒</span> : <ChoiceOptions
+            options={durations}
+            value={duration} caption={(seconds) => `${seconds} 秒`}
             onChange={(duration) => { onChange({ ...value, video: { ...video, duration } }); close(); }} />}
         </QuickParameterPopover>
       )}

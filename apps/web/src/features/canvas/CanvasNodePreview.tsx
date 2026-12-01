@@ -21,14 +21,14 @@ export function CanvasNodePreview({
   onLocate: (id: string) => void;
 }) {
   const [failedPreview, setFailedPreview] = useState<string>();
+  const [loadedImage, setLoadedImage] = useState<string>();
   const result = node.kind === 'result';
   const video = node.media === 'video';
   const videoAllowed = !video || session.permissions.includes('download');
-  const mediaUrl = node.previewable && node.file_version && videoAllowed
+  const preview = node.previewable && node.file_version && videoAllowed
     ? nodePreview(task.id, node.id, node.file_version, node.source_version ?? undefined)
     : undefined;
-  const detailed = mediaUrl && result && node.media === 'image' ? `${mediaUrl}&detailed=true` : undefined;
-  const preview = detailed ?? mediaUrl;
+  const detailed = preview && result && !video ? `${preview}&detailed=true` : undefined;
   const source = node.source_creation_id;
   const locate = source ? () => onLocate(`creation:${source}`) : undefined;
   const status = (
@@ -58,11 +58,16 @@ export function CanvasNodePreview({
               onError={() => setFailedPreview(preview)}
             />
           ) : (
-            <img
-              src={preview}
-              alt={result ? '生成图片' : '图片素材'}
-              onError={() => setFailedPreview(preview)}
-            />
+            <>
+              {loadedImage !== preview && <p role="status">正在加载图片</p>}
+              <img
+                src={preview}
+                alt={result ? '生成图片' : '图片素材'}
+                hidden={loadedImage !== preview}
+                onLoad={() => setLoadedImage(preview)}
+                onError={() => setFailedPreview(preview)}
+              />
+            </>
           )
         ) : (
           <p role="status">

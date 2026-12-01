@@ -5,7 +5,7 @@ from app.modules.assets.preview import image_preview
 from app.modules.assets.routes import Storage, stream_private_file
 from app.modules.creation.batch_domain import submitted
 from app.modules.creation.models import CreationOutput
-from app.modules.creation.results import file_ready, preview_task_result
+from app.modules.creation.results import file_ready
 from app.modules.creation.service import get_creation
 from app.modules.identity.domain import Permission
 from app.modules.identity.security import (
@@ -102,6 +102,7 @@ def preview(
     db: Database,
     storage: Storage,
     source_version: int | None = None,
+    detailed: bool = False,
 ) -> Response:
     canvas = get_canvas(task_id, identity, db)
     node = next((node for node in canvas.nodes if node.id == node_id), None)
@@ -113,15 +114,13 @@ def preview(
         or (source_version is not None and node.source_version != source_version)
     ):
         raise HTTPException(404, "canvas_preview_unavailable")
-    if node.kind == "result":
-        return preview_task_result(
-            task_id, node.source_id, file_version, request, identity, db, storage, source_version
-        )
     file = query_files(db, identity.tenant.id, {node.file_id}).get(node.file_id)
     if not file_ready(file, file_version) or file is None or file.object_key is None:
         raise HTTPException(404, "canvas_preview_unavailable")
-    if node.media == "video":
+    if file.content_type == "video/mp4":
         return stream_private_file(file, request, identity, db, storage, inline=True)
     key = file.object_key
     db.rollback()
+    if node.kind == "result":
+        return image_preview(storage, key, max_bytes=20 * 1024 * 1024, edge=2048 if detailed else 384)
     return image_preview(storage, key)

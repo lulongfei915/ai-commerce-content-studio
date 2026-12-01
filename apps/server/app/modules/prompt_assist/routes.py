@@ -30,7 +30,7 @@ from app.modules.templates.schemas import VersionInput
 from app.shared.entitlements import PaidCallBlocked, check_provider_send
 from app.shared.studio_errors import check_version
 
-from .optimization import COMMON_RULES, ROLE_RULES
+from .optimization import APPEND_RULES, COMMON_RULES, QUICK_REWRITE_RULES, REWRITE_RULES, ROLE_RULES
 
 router = APIRouter(tags=["提示词辅助"])
 logger = getLogger(__name__)
@@ -39,6 +39,7 @@ logger = getLogger(__name__)
 class AssistanceInput(VersionInput):
     kind: Literal["optimize", "reference"]
     reference: ReferenceInput | None = None
+    append: bool = False
 
 
 class AssistanceView(BaseModel):
@@ -101,6 +102,8 @@ def assist(
     require_unsubmitted(db, draft)
     check_version(draft.version, data.expected_version)
     product = get_product(db, tenant, draft.product_id)
+    append = data.kind == "optimize" and data.append
+    quick_rewrite = data.kind == "optimize" and draft.entry in (None, "quick") and not append
     if data.kind == "optimize" and not draft.prompt.strip():
         raise HTTPException(422, "prompt_required")
     sources: list[tuple[str, str]] = []
@@ -109,6 +112,8 @@ def assist(
         "sku": product.sku,
         "facts": get_fact(db, product, product.fact_version).facts,
     }
+    reference_aliases: dict[str, str] = {}
+    expected_aliases: list[str] = []
     if data.kind == "reference":
         if not data.reference:
             raise HTTPException(422, "reference_required")
@@ -128,7 +133,19 @@ def assist(
             + "只借鉴参考图的构图、光线和背景。"
         )
     else:
-        instruction = COMMON_RULES + ROLE_RULES[draft.purpose]
+        rules = APPEND_RULES if append else REWRITE_RULES
+        if quick_rewrite:
+            rules = QUICK_REWRITE_RULES
+            reference_ids = REFERENCE_TAG.findall(draft.prompt)
+            reference_aliases = {
+                ref_id: str(index)
+                for index, ref_id in enumerate(dict.fromkeys(reference_ids), 1)
+            }
+            expected_aliases = [reference_aliases[ref_id] for ref_id in reference_ids]
+            context["prompt"] = REFERENCE_TAG.sub(
+                lambda match: f"[[ref:{reference_aliases[match[1]]}]]", draft.prompt,
+            )
+        instruction = COMMON_RULES + rules + ROLE_RULES[draft.purpose]
         if draft.purpose == "video":
             context["duration_seconds"] = VideoParameters.model_validate(
                 draft.video_parameters or {}
@@ -144,7 +161,11 @@ def assist(
         reserved_cents=settings.assistance_ceiling_cents,
         evidence={
             "model": assistance_model(settings, reference=bool(sources)),
-            "method_version": "prompt-assist-v3" if data.kind == "optimize" else "prompt-assist-v2",
+            "method_version": (
+                "prompt-assist-v5" if quick_rewrite else
+                "prompt-assist-v4" if append else
+                "prompt-assist-v3" if data.kind == "optimize" else "prompt-assist-v2"
+            ),
             "fact_version": product.fact_version,
             "reference": ref.model_dump() if sources else None,
         },
@@ -155,6 +176,13 @@ def assist(
         media = read_media(get_object_storage(), sources) if sources else []
         check_provider_send(settings)
         text, request, usage = suggest(settings, instruction, context, media)
+        if append:
+            text = f"{item.original}\n\n{text}"
+        if quick_rewrite:
+            if REFERENCE_TAG.findall(text) != expected_aliases:
+                raise ValueError("suggestion_reference_mismatch")
+            original_ids = {alias: ref_id for ref_id, alias in reference_aliases.items()}
+            text = REFERENCE_TAG.sub(lambda match: f"[[ref:{original_ids[match[1]]}]]", text)
         if len(text) > 6000:
             raise ValueError("suggestion_too_long")
         if Counter(REFERENCE_TAG.findall(text)) != Counter(REFERENCE_TAG.findall(item.original)):
@@ -171,10 +199,14 @@ def assist(
         raise HTTPException(503, str(exc)) from exc
     except Exception as exc:
         item.status = "unverified"
+        reason = exc.args[0] if type(exc) is ValueError and exc.args else None
         logger.warning(
-            "Prompt assistance %s failed (%s, status=%s)",
+            "Prompt assistance %s failed (%s, reason=%s, status=%s)",
             item.id,
             type(exc).__name__,
+            reason if reason in (
+                "empty_response", "suggestion_too_long", "suggestion_reference_mismatch",
+            ) else None,
             exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None,
         )
     db.commit()

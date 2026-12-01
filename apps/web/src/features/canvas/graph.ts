@@ -1,6 +1,6 @@
 import type { Edge, Node, XYPosition } from '@xyflow/react';
 
-import type { Draft, ReferenceUsage } from '../creation/api';
+import type { Draft } from '../creation/api';
 import type { ImageExecution } from '../creation/useImageExecution';
 import { activeImageStatuses } from '../creation/useImageExecution';
 import type { Canvas, CanvasNode, Positions } from './api';
@@ -174,15 +174,4 @@ export function referenceIssue(source: CanvasNode, target: Draft, edges: Edge[])
   if (source.media === 'video' && target.purpose !== 'video') return '图片生成不支持视频参考。';
   if (target.references.some((ref) => ref.file_id === source.file_id)) return '该文件已被引用。';
   return '';
-}
-
-export function allowedUsages(source: CanvasNode, draft: Draft): NonNullable<ReferenceUsage>[] {
-  if (source.media === 'video') return ['expression'];
-  return [
-    ...(source.kind === 'upload' && source.product_id ? ['product' as const] : []),
-    'expression',
-    'composition',
-    'lighting',
-    ...(draft.purpose === 'video' ? ['first_frame' as const, 'last_frame' as const] : []),
-  ];
 }

@@ -25,7 +25,6 @@ import { AddChoices, CanvasTools, ToolButton, type AddKind } from './CanvasTools
 import type { Canvas, CanvasNode, Positions, Viewport } from './api';
 import { canvasNodeRemoval } from './canvasNodeRemoval';
 import {
-  allowedUsages,
   defaultPositions,
   freePosition,
   movePositions,
@@ -52,6 +51,7 @@ type BoardProps = CanvasProps & {
   layout: SaveQueue<Positions>;
   viewport: SaveQueue<Viewport>;
   reload: () => Promise<Canvas>;
+  onReferenceSaved: (draft: Draft) => void;
   onReady: () => void;
 };
 
@@ -100,13 +100,13 @@ function Board(props: BoardProps) {
   const editing = panel?.kind === 'edit' ? byId.get(panel.id) : undefined;
   const reference = useCanvasReferenceMode({
     flow, stage, canvas, boardNodes: modelNodes, editing, drafts: props.drafts, busy, token, onBusy,
-    onSaved: refreshAfter,
+    onSaved: syncReference,
   });
-  const { active: pickingReference, candidates, source, files } = reference;
+  const { active: pickingReference, candidates, files } = reference;
   const referenceProduct = reference.draft?.product_id;
   const referenceProjection = useMemo(() => referenceProduct ? {
-    targetId: editing?.id, productId: referenceProduct, sourceId: source?.id, candidates, files,
-  } : undefined, [editing?.id, referenceProduct, source?.id, candidates, files]);
+    targetId: editing?.id, productId: referenceProduct, candidates, files,
+  } : undefined, [editing?.id, referenceProduct, candidates, files]);
   const { visibleNodes, visibleIds, visibleEdges } = useVisibleCanvas(
     nodes, edges, sku, relations, focused, selectedEdge, referenceProjection,
   );
@@ -115,7 +115,9 @@ function Board(props: BoardProps) {
     canvasNodes: canvas.nodes, visibleNodes, taskId: task.id, token,
     draft: props.drafts.find((item) => item.id === editing?.source_id),
     actionable: editable && !pickingReference && !busy,
-    openImageResult: (node) => { if (!pickingReference && !busy && !moving) open(node); },
+    openImageResult: (node) => {
+      if (!pickingReference && !busy) open(node);
+    },
   });
   useEffect(() => {
     setNodes((current) => {
@@ -158,8 +160,8 @@ function Board(props: BoardProps) {
       onSelect(target.id);
     }, {
       run: async () => {
-        const updated = await attachCanvasReference(target, token, source, allowedUsages(source, target)[0]);
-        await refreshAfter(updated);
+        const updated = await attachCanvasReference(target, token, source);
+        syncReference(updated);
       },
     });
   }
@@ -178,7 +180,7 @@ function Board(props: BoardProps) {
 
   function selectNode(event: MouseEvent, node: FlowNode) {
     if (pickingReference) {
-      reference.pick(node.data);
+      void reference.pick(node.data);
       return;
     }
     setMenu(undefined);
@@ -291,6 +293,11 @@ function Board(props: BoardProps) {
       setMenu(undefined);
       requestAnimationFrame(() => void camera('fit'));
     });
+  }
+
+  function syncReference(draft: Draft) {
+    props.onReferenceSaved(draft);
+    void refreshAfter();
   }
 
   async function refreshAfter(draft?: Draft) {
@@ -534,16 +541,10 @@ function Board(props: BoardProps) {
         </div>
         {reference.draft && (
           <CanvasReferenceMode
-            draft={reference.draft}
-            token={token}
-            source={source}
             busy={busy}
             error={reference.error}
             hasCandidates={Boolean(candidates.size)}
             onReturn={reference.leave}
-            onAdd={reference.add}
-            onSaved={(draft) => void refreshAfter(draft)}
-            onBusy={onBusy}
           />
         )}
         {addPicker && stage.current && (

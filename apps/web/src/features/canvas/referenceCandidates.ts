@@ -1,4 +1,4 @@
-import { draftWrite, type Draft, type ReferenceUsage } from '../creation/api';
+import { draftWrite, type Draft } from '../creation/api';
 import type { Canvas, CanvasNode } from './api';
 import { projectEdges, referenceIssue } from './graph';
 
@@ -11,12 +11,11 @@ export function attachCanvasReference(
   draft: Draft,
   token: string,
   source: CanvasNode,
-  usage: ReferenceUsage,
 ) {
   return draftWrite(draft, token, '/references', {
     kind: source.kind,
     source_id: source.source_id,
-    usage,
+    usage: source.media === 'image' && source.kind === 'upload' && source.product_id ? 'product' : 'expression',
     file_version: source.file_version,
     source_version: source.source_version,
   });

@@ -249,55 +249,65 @@ test('quick creation opens company templates in the toolbar and Escape returns f
   expect(trigger).toHaveFocus();
 });
 
-test('quick prompt optimization waits for adoption and can restore the original without generating', async () => {
+test.each(['ready', 'unverified'] as const)(
+  'quick prompt optimization handles %s without opening a dialog or generating',
+  async (status) => {
   const product: Product = {
     id: 'sku-1', sku: 'SHOE', name: '帆布鞋', category: 'apparel',
     version: 1, fact_version: 1, facts: {}, photos: [], readiness: {},
   };
   const draft: Draft = {
     id: 'draft-one', task_id: 'task-one', product_id: product.id, version: 1,
-    purpose: 'main', entry: 'quick', slot: 'primary', prompt: '白底正面拍',
-    parameters: defaults, references: [], template_id: null, template_version: null,
+    purpose: 'detail', entry: 'quick', slot: 'primary', prompt: '参考[[ref:photo]]生成一张白底商品图。',
+    parameters: defaults, references: [{
+      id: 'photo', kind: 'upload', origin: 'independent', usage: 'expression',
+      source_id: 'file', source_version: 1, file_id: 'file', file_version: 1,
+      label: '商品图', media: 'image',
+    }], template_id: null, template_version: null,
     video_parameters: null,
   };
-  const suggestion = '纯白背景，正面平视拍摄，柔光突出鞋面轮廓。';
+  const suggestion = '以[[ref:photo]]为商品参考，纯白背景下正面平视拍摄，柔光突出鞋面轮廓。';
+  const advice = deferredResponse();
   const posts: string[] = [];
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     if (init?.method !== 'POST') return Response.json([]);
     posts.push(path);
     if (path.endsWith('/creations/draft-one/assistances')) {
-      return Response.json({
-        id: 'advice', creation_id: draft.id, source_version: draft.version,
-        original: draft.prompt, suggestion, status: 'ready',
-      });
+      expect(JSON.parse(String(init.body))).toEqual({ kind: 'optimize', expected_version: 1 });
+      return advice.promise;
     }
     if (path.endsWith('/assistances/advice/apply'))
       return Response.json({ ...draft, version: 2, prompt: suggestion });
-    if (path.endsWith('/assistances/advice/undo'))
-      return Response.json({ ...draft, version: 3 });
     return new Response(null, { status: 404 });
   });
   function Editor() {
     const [selected, onSaved] = useState(draft);
     const [busy, onBusy] = useState(false);
-    return <QuickEditorFixture product={product} purpose="main" editorId={draft.id}
+    return <QuickEditorFixture product={product} purpose="detail" editorId={draft.id}
       categories={[]} token="test" selected={selected} busy={busy} loading={false}
       onCreate={vi.fn()} onEdit={vi.fn()} onBusy={onBusy} onSaved={onSaved} />;
   }
   render(<Editor />);
   const prompt = screen.getByRole('textbox', { name: '提示词' });
   fireEvent.click(screen.getByRole('button', { name: '优化提示词' }));
-  const dialog = within(await screen.findByRole('dialog', { name: '优化提示词' }));
-  expect(await dialog.findByText(suggestion)).toBeVisible();
-  expect(prompt).toHaveTextContent(draft.prompt);
-  fireEvent.click(dialog.getByRole('button', { name: '采用建议' }));
-  await waitFor(() => expect(prompt).toHaveTextContent(suggestion));
-  fireEvent.click(await dialog.findByRole('button', { name: '撤销建议' }));
-  await waitFor(() => expect(prompt).toHaveTextContent(draft.prompt));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '优化中…' })).toBeDisabled();
+  advice.resolve(Response.json({
+    id: 'advice', creation_id: draft.id, source_version: draft.version,
+    original: draft.prompt, suggestion: status === 'ready' ? suggestion : null, status,
+  }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '优化提示词' })).toBeEnabled());
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  if (status === 'ready') {
+    expect(prompt).toHaveTextContent(/^以图片 1为商品参考，纯白背景下正面平视拍摄，柔光突出鞋面轮廓。$/);
+  } else {
+    expect(prompt).toHaveTextContent(/^参考图片 1生成一张白底商品图。$/);
+    expect(screen.getByRole('alert')).toHaveTextContent('原提示词已保留');
+  }
+  expect(within(prompt).getAllByText('图片 1')).toHaveLength(1);
   expect(posts).toEqual([
     expect.stringMatching(/\/creations\/draft-one\/assistances$/),
-    expect.stringMatching(/\/assistances\/advice\/apply$/),
-    expect.stringMatching(/\/assistances\/advice\/undo$/),
+    ...(status === 'ready' ? [expect.stringMatching(/\/assistances\/advice\/apply$/)] : []),
   ]);
 });
 

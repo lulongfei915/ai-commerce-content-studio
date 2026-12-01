@@ -49,44 +49,34 @@ try {
     }, { session, taskId: task.id, entry });
     await page.reload();
   }
-  async function confirm(entry) {
-    await page.getByRole('button', { name: '成片分镜', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: `${sku.sku} · 成片分镜` });
-    const submit = dialog.getByRole('button', { name: '确认成片分镜' });
-    await expect(submit).toBeDisabled();
-    await dialog.getByLabel('画面', { exact: true }).fill(`${entry} 商品全景`);
-    await dialog.getByLabel('时长（秒）').fill('4');
-    await expect(submit).toBeDisabled();
-    await dialog.getByLabel('时长（秒）').fill('5');
-    await expect(submit).toBeEnabled();
+  async function verifyEditor(entry, submit) {
+    await expect(page.getByRole('button', { name: /成片分镜|已确认分镜/ })).toHaveCount(0);
     await page.screenshot({ path: resolve(output, `${entry}.png`) });
-    await submit.click();
-    await expect(dialog).toBeHidden();
-    await expect(page.getByRole('button', { name: '已确认分镜' })).toBeVisible();
+    await expect(submit).toBeEnabled();
   }
 
   await visit('quick');
   const continueTask = page.getByRole('button', { name: `继续创作：${task.name}` });
-  const quickStoryboard = page.getByRole('button', { name: '成片分镜', exact: true });
-  await expect(quickStoryboard.or(continueTask).first()).toBeVisible();
+  const generate = page.getByRole('button', { name: '生成视频', exact: true });
+  await expect(generate.or(continueTask).first()).toBeVisible();
   if (await continueTask.isVisible()) await continueTask.click();
-  await confirm('quick');
+  await verifyEditor('quick', generate);
 
   await visit('canvas');
   await page.locator(`.react-flow__node[data-id="creation:${drafts.canvas.id}"]`).dblclick();
-  await page.getByRole('button', { name: '提示词工具' }).waitFor();
-  await confirm('canvas');
+  await page.getByRole('button', { name: '预设提示词' }).waitFor();
+  await verifyEditor('canvas', generate);
 
   await visit('batch');
   const edit = page.getByRole('list', { name: /生成项清单|批量清单/ })
     .getByRole('button', { name: '编辑' });
-  if (!(await page.getByRole('button', { name: '成片分镜', exact: true }).isVisible())) await edit.click();
-  await page.getByRole('button', { name: '优化提示词' }).waitFor();
+  const optimize = page.getByRole('button', { name: '优化提示词' });
+  if (!(await optimize.isVisible())) await edit.click();
+  await optimize.waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
-  await confirm('batch');
   await page.keyboard.press('Escape');
   const submit = page.locator('.batch-submit button');
-  await expect(submit).toBeEnabled();
+  await verifyEditor('batch', submit);
   const [accepted] = await Promise.all([
     page.waitForResponse((response) => response.request().method() === 'POST' &&
       response.url().includes('/batches/video/executions')),
@@ -94,7 +84,7 @@ try {
   ]);
   expect(accepted.status(), await accepted.text()).toBe(202);
   expect(errors).toEqual([]);
-  console.log('M3 quick, canvas, batch storyboard passed; batch queued on mobile.');
+  console.log('M3 direct video controls passed; batch queued on mobile.');
 } finally {
   await browser.close();
 }

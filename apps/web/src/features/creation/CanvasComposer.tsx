@@ -2,14 +2,11 @@ import { useRef, useState, type ReactNode } from 'react';
 import {
   AppstoreOutlined,
   CloseCircleOutlined,
-  DownOutlined,
   EditOutlined,
   FolderOpenOutlined,
   ThunderboltFilled,
-  VideoCameraOutlined,
 } from '@ant-design/icons';
 import { Dropdown } from 'antd';
-import { Modal } from '../../shared/ui/Modal';
 import { apiWrite } from '../../shared/api/client';
 import type { Draft, DraftEdits } from './api';
 import { CompanyAssetDialog } from './CompanyAssetPicker';
@@ -23,6 +20,7 @@ import './canvas-composer.css';
 type Props = {
   draft: Draft;
   token: string;
+  sku: string;
   execution: ImageExecution;
   values: DraftEdits;
   busy: boolean;
@@ -30,8 +28,6 @@ type Props = {
   promptField: ReactNode;
   references: ReactNode;
   canvasReference?: ReactNode;
-  settings: ReactNode;
-  storyboard?: ReactNode;
   feedback: ReactNode;
   onSaved: (draft: Draft) => void;
   onInsertPreset: (prompt: string) => boolean;
@@ -48,15 +44,15 @@ type Props = {
 
 export function CanvasComposer(props: Props) {
   const { draft, token, values, busy, execution } = props;
-  const [section, setSection] = useState<'specs' | 'presets' | 'assets'>();
+  const [section, setSection] = useState<'presets' | 'assets'>();
   const [materialsOpen, setMaterialsOpen] = useState(false);
+  const materialsTrigger = useRef<HTMLButtonElement>(null);
   const [failedHistory, setFailedHistory] = useState<PromptPreset>();
   const [recording, setRecording] = useState(false);
   const historyAttempt = useRef(0);
   const [historyRevision, setHistoryRevision] = useState(0);
   const isVideo = draft.purpose === 'video';
   const parameters = values.parameters;
-  const video = values.video;
   const generating = execution.inProgress;
   const templateLabel = draft.template_version
     ? `切换模板 · V${draft.template_version}`
@@ -90,14 +86,14 @@ export function CanvasComposer(props: Props) {
             open={materialsOpen} onOpenChange={setMaterialsOpen}
             overlayClassName="composer-material-menu"
             menu={{ onClick: () => setMaterialsOpen(false), items: [
-              { key: 'assets', label: '公司资产', icon: <FolderOpenOutlined aria-hidden="true" />, onClick: () => setSection('assets') },
+              { key: 'assets', label: '公司素材', icon: <FolderOpenOutlined aria-hidden="true" />, onClick: () => setSection('assets') },
               { type: 'divider' },
               { key: 'template', label: templateLabel, icon: <AppstoreOutlined aria-hidden="true" />, onClick: props.onTemplate },
               ...(draft.template_id ? [{
                 key: 'clear', label: '取消应用模板', icon: <CloseCircleOutlined aria-hidden="true" />, onClick: props.onClearTemplate,
               }] : []),
             ] }} autoFocus>
-            <button type="button" aria-label="更多素材" title="更多素材" aria-haspopup="menu"
+            <button ref={materialsTrigger} type="button" aria-label="更多素材" title="更多素材" aria-haspopup="menu"
               aria-expanded={materialsOpen} data-material-open={materialsOpen || undefined}
               className="composer-material-trigger" disabled={busy}>
               <FolderOpenOutlined aria-hidden="true" />
@@ -117,29 +113,11 @@ export function CanvasComposer(props: Props) {
           {isVideo && <ImageExecutionStatus execution={execution} disabled={busy} />}
         </div>
         <footer className="composer-bar" role="group" aria-label="生成设置">
-          {isVideo ? (
-            <button
-              className="composer-spec-trigger"
-              type="button"
-              disabled={busy}
-              aria-label="视频参数"
-              title="选择模型与画面规格"
-              onClick={() => setSection('specs')}
-            >
-              <span><VideoCameraOutlined aria-hidden="true" /> Seedance 2.0</span>
-              {video && <span className="composer-spec-size">
-                {`${video.ratio} · ${video.resolution} · ${video.duration}s · ${video.count} 条`}
-              </span>}
-              <DownOutlined aria-hidden="true" />
-            </button>
-          ) : (
-            <div className="canvas-image-parameters">
-              <QuickParameters value={values} onChange={props.onChangeParameters} disabled={busy}
-                canvas={{ onReset: props.onResetParameters }} />
-            </div>
-          )}
+          <div className="canvas-composer-parameters">
+            <QuickParameters value={values} onChange={props.onChangeParameters} disabled={busy}
+              canvas={{ onReset: props.onResetParameters }} />
+          </div>
           <div className="composer-submit-actions">
-            {props.storyboard}
             <button
               type="button"
               className="image-generate"
@@ -152,18 +130,11 @@ export function CanvasComposer(props: Props) {
           </div>
         </footer>
       </div>
-      {section === 'specs' && (
-        <Modal title="视频参数" onClose={() => setSection(undefined)}>
-          {props.settings}
-          <div className="work-actions">
-            <button type="button" disabled={busy} onClick={props.onResetParameters}>
-              恢复默认参数
-            </button>
-          </div>
-        </Modal>
-      )}
-      {section === 'assets' && <CompanyAssetDialog draft={draft} token={token} onSaved={props.onSaved}
-        onClose={() => setSection(undefined)} />}
+      {section === 'assets' && <CompanyAssetDialog draft={draft} sku={props.sku} token={token} onSaved={props.onSaved}
+        onClose={() => {
+          setSection(undefined);
+          requestAnimationFrame(() => materialsTrigger.current?.focus());
+        }} />}
       {section === 'presets' && (
         <PromptPresetLibrary token={token} medium={isVideo ? 'video' : 'image'} historyRevision={historyRevision}
           onClose={() => setSection(undefined)} onApply={(item) => {

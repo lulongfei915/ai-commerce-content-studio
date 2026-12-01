@@ -24,9 +24,11 @@ def module_for(position: DeliveryPosition) -> str:
 
 
 def matches_module(position: DeliveryPosition, job: Execution | None) -> bool:
-    if position.purpose == "video" and (not job or not job.snapshot.get("storyboard")):
-        return False
     module = job.snapshot.get("delivery_module") if job else None
+    if position.purpose == "video":
+        return bool(job and job.snapshot.get("media") == "video" and (
+            module is None or module_for(position) == module
+        ))
     return module_for(position) == (module or LABELS[position.purpose])
 
 
@@ -115,6 +117,8 @@ def fill_open_position(db: Session, position: DeliveryPosition) -> None:
             continue
         job = db.get(Execution, output.execution_id)
         if not matches_module(position, job):
+            continue
+        if position.purpose == "video" and (not job or job.position_id != position.id):
             continue
         if job:
             try:

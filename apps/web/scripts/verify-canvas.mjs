@@ -493,7 +493,8 @@ try {
   await expect(page.locator('.react-flow__edge')).toHaveCount(0);
   await page.getByRole('button', { name: '添加节点', exact: true }).click();
   await page.getByRole('button', { name: '视频生成', exact: true }).click();
-  await expect(panel().getByRole('button', { name: '视频参数', exact: true })).toBeVisible();
+  await expect(panel().getByRole('button', { name: /^生成模型，/ })).toBeVisible();
+  await expect(panel().getByRole('button', { name: /^画面规格，/ })).toBeVisible();
   await shoot('04-video-editor');
   await page.keyboard.press('Escape');
   await expect(panel()).toHaveCount(0);

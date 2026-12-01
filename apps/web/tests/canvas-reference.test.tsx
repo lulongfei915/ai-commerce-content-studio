@@ -4,7 +4,7 @@ import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 
 import type { Canvas, CanvasNode } from '../src/features/canvas/api';
 import { CanvasWorkspace } from '../src/features/canvas/CanvasWorkspace';
-import { defaults, type Draft, type Reference } from '../src/features/creation/api';
+import { defaults, defaultVideo, type Draft, type Reference } from '../src/features/creation/api';
 import type { Product } from '../src/features/products/api';
 
 const product: Product = {
@@ -63,6 +63,7 @@ function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode
     m22 = 1;
   });
   let saved = initial;
+  const beforeCanvasRead = vi.fn<() => void | Promise<void>>();
   let removed = false;
   let resultStatus = 'approved';
   let receipt: { version_id: string; download: string } | null = null;
@@ -85,10 +86,18 @@ function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode
   });
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.endsWith('/creations/draft/references')) return write(init);
+    if (url.includes('/creations/draft/references/reference?') && init?.method === 'DELETE') {
+      saved = { ...saved, version: saved.version + 1, references: [] };
+      return Response.json(saved);
+    }
     if (url.includes('/canvas/creations/draft?') && init?.method === 'DELETE') return discard();
     if (url.endsWith('/tasks/task/canvas')) {
+      await beforeCanvasRead();
+      const draftNode = saved.purpose === 'video'
+        ? { ...target, label: '视频生成', media: 'video' as const }
+        : target;
       const canvas: Canvas = {
-        nodes: removed ? [source] : [source, target, ...extraNodes.map((node) =>
+        nodes: removed ? [source] : [source, draftNode, ...extraNodes.map((node) =>
           node.id === 'result:result-version' ? { ...node, status: resultStatus } : node,
         )], creations: removed ? [] : [saved],
         edges: (removed ? [] : saved.references).map((ref) => ({
@@ -110,7 +119,7 @@ function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode
     return Response.json([]);
   });
   render(<Fixture initial={initial} review={review} />);
-  return { write, discard, adopt, revoke };
+  return { write, discard, adopt, revoke, beforeCanvasRead };
 }
 
 async function connectFromNodeToolbar() {
@@ -140,6 +149,26 @@ test('connecting a canvas reference opens the generation editor with the saved t
   });
 });
 
+test('a saved canvas reference appears in the video composer before the canvas refresh finishes', async () => {
+  const { write, beforeCanvasRead } = renderCanvas({ ...original, purpose: 'video', video_parameters: defaultVideo });
+  fireEvent.click(await screen.findByLabelText(`视频生成 · ${product.sku}`));
+  const composer = await screen.findByRole('dialog', { name: '视频生成' });
+  fireEvent.click(within(composer).getByRole('button', { name: '画布参考' }));
+  expect(composer).not.toBeVisible();
+  beforeCanvasRead.mockImplementation(() => new Promise<void>(() => {}));
+
+  fireEvent.click(screen.getByLabelText(source.label));
+
+  expect(screen.queryByText('引用用途')).not.toBeInTheDocument();
+  const strip = await within(composer).findByRole('list', { name: '参考素材' });
+  expect(within(strip).getByRole('button', { name: '插入参考 1 标签' })).toBeVisible();
+  expect(screen.queryByRole('group', { name: '画布参考' })).not.toBeInTheDocument();
+  expect(write).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(write.mock.calls[0][0]?.body))).toMatchObject({
+    usage: 'expression', source_id: 'photo', file_version: 2,
+  });
+});
+
 test('connecting an already linked file leaves the saved references alone', async () => {
   const { write } = renderCanvas({ ...original, references: [reference] });
   await connectFromNodeToolbar();
@@ -155,6 +184,16 @@ test('a rejected connection reports the error without showing a reference thumbn
   expect(await screen.findByRole('alert')).toHaveTextContent('该文件已被引用。');
   expect(screen.queryByRole('list', { name: '参考素材' })).not.toBeInTheDocument();
   expect(write).toHaveBeenCalledOnce();
+});
+
+test('removing a canvas reference updates the thumbnail strip without a generic success notice', async () => {
+  renderCanvas({ ...original, references: [reference] });
+  fireEvent.click(await screen.findByLabelText(`${target.label} · ${product.sku}`));
+  const strip = await screen.findByRole('list', { name: '参考素材' });
+  fireEvent.click(within(strip).getByRole('button', { name: '移除参考 1' }));
+
+  await waitFor(() => expect(strip).not.toBeInTheDocument());
+  expect(screen.queryByText('配置已更新')).not.toBeInTheDocument();
 });
 
 test('Delete removes the selected generation draft but preserves normal prompt editing', async () => {
@@ -197,8 +236,12 @@ test('a result preview shows the detailed image link and keeps source metadata c
   renderCanvas(original, false, [result], true);
   const { resultNode, preview } = await openResultPreview();
   expect(screen.queryByLabelText('节点操作')).not.toBeInTheDocument();
-  expect(within(preview).getByRole('img', { name: '生成图片' })).toHaveAttribute('src',
-    expect.stringContaining('file_version=2&source_version=3&detailed=true'));
+  const image = within(preview).getByAltText('生成图片');
+  expect(image).toHaveAttribute('src', within(resultNode).getByRole('presentation', { hidden: true }).getAttribute('src'));
+  expect(within(preview).getByText('正在加载图片')).toBeVisible();
+  fireEvent.load(image);
+  expect(image).toBeVisible();
+  expect(within(preview).queryByText('正在加载图片')).not.toBeInTheDocument();
   expect(within(preview).getByRole('link', { name: '查看大图' })).toHaveAttribute('href',
     expect.stringContaining('file_version=2&source_version=3&detailed=true'));
   expect(within(preview).getByText('已批准')).toBeInTheDocument();
