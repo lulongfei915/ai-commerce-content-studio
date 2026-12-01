@@ -66,6 +66,34 @@ def add_product_photo_reference(
     return response.json()
 
 
+def test_canvas_includes_original_image_sizes(client: TestClient, db: Session) -> None:
+    headers, red, _, task = setup_task(client, db)
+    draft = create_draft(client, headers, task, red)
+    add_product_photo_reference(client, headers, draft, red["photos"][0])
+    upload = db.get(PrivateFile, "red-canvas")
+    assert upload is not None
+    upload.width, upload.height = 2048, 1152
+    photo(db, "canvas-render-file", "alpha", "alice")
+    result = db.get(PrivateFile, "canvas-render-file")
+    assert result is not None
+    result.width, result.height = 1440, 2560
+    db.add(CreationOutput(
+        id="canvas-render", creation_id=draft["id"], execution_id="canvas-execution",
+        output_index=0, version=1, status="pending_review", file_id=result.id,
+        file_version=result.version,
+    ))
+    db.commit()
+
+    response = client.get(f"{API}/tasks/{task['id']}/canvas")
+    assert response.status_code == 200, response.text
+    nodes = {node["id"]: node for node in response.json()["nodes"]}
+    upload_node = nodes["upload:red-canvas"]
+    result_node = nodes["result:canvas-render"]
+    assert (upload_node["width"], upload_node["height"]) == (2048, 1152)
+    assert (result_node["width"], result_node["height"]) == (1440, 2560)
+    assert nodes[f"creation:{draft['id']}"]["width"] is None
+
+
 def test_delete_canvas_draft_checks_version_and_releases_its_primary_slot(
     client: TestClient, db: Session
 ) -> None:

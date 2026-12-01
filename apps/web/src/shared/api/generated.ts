@@ -1579,6 +1579,10 @@ export interface components {
             file_version?: number | null;
             /** Source Version */
             source_version?: number | null;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
             /** Status */
             status: string;
             /** Allowed Purposes */

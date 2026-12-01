@@ -11,6 +11,7 @@ export type FlowNode = Node<CanvasNode & {
   sku?: string;
   purpose?: string;
   preview?: string;
+  imageLabel?: string;
   linkedReference?: boolean;
   imageResults?: { node: CanvasNode; preview: string }[];
   openImageResult?: (node: CanvasNode) => void;
@@ -49,6 +50,12 @@ export function projectNodes(
   const defaults = defaultPositions(visible, positions);
   const purposes = new Map(canvas.creations.map((draft) => [draft.id, purposeLabel[draft.purpose]]));
   const products = new Map(task.products.map((product) => [product.id, product.sku]));
+  const imageIds = new Set(visible.filter((node) => node.media === 'image' &&
+    (node.kind === 'creation' || (node.previewable && node.file_version))).map((node) => node.id));
+  const imageLabels = new Map(
+    [...new Set([...positions.keys(), ...imageIds])].filter((id) => imageIds.has(id))
+      .map((id, index) => [id, `图片${index + 1}`]),
+  );
   return visible.map((node) => {
     const sku = products.get(node.product_id ?? '');
     return {
@@ -59,6 +66,7 @@ export function projectNodes(
       data: {
         ...node,
         sku,
+        imageLabel: imageLabels.get(node.id),
         imageResults: node.kind === 'creation' ? imageResults.get(node.source_id) : undefined,
         purpose: node.kind === 'creation' ? purposes.get(node.source_id) : undefined,
         preview:

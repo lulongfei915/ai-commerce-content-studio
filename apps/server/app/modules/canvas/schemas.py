@@ -52,6 +52,8 @@ class CanvasNode(BaseModel):
     file_id: str | None = None
     file_version: int | None = None
     source_version: int | None = None
+    width: int | None = None
+    height: int | None = None
     status: str
     allowed_purposes: list[UsagePurpose] | None = None
     previewable: bool = False

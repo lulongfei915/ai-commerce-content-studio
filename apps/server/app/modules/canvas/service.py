@@ -135,6 +135,8 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
                 file_id=file.id,
                 file_version=file.version,
                 source_version=file.version,
+                width=file.width if ready and media == "image" else None,
+                height=file.height if ready and media == "image" else None,
                 previewable=ready,
                 referenceable=ready and (media == "video" or file.size_bytes <= 10 * 1024 * 1024),
             )
@@ -142,7 +144,8 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
     for case in cases:
         if case.file_id in hidden_files:
             continue
-        ready = file_ready(files.get(case.file_id), case.file_version)
+        file = files.get(case.file_id)
+        ready = file_ready(file, case.file_version)
         nodes.append(
             CanvasNode.model_validate(
                 {
@@ -155,6 +158,8 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
                     "file_id": case.file_id,
                     "file_version": case.file_version,
                     "source_version": case.version,
+                    "width": file.width if file and ready and case.media == "image" else None,
+                    "height": file.height if file and ready and case.media == "image" else None,
                     "allowed_purposes": case.usage_purposes,
                     "previewable": ready,
                     "referenceable": ready and bool(case.usage_scope),
@@ -179,6 +184,8 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
                 file_id=result.file_id,
                 file_version=result.file_version,
                 source_version=result.version,
+                width=result.width if result.previewable and result.media == "image" else None,
+                height=result.height if result.previewable and result.media == "image" else None,
                 execution_id=result.execution_id,
                 previewable=result.previewable,
                 referenceable=result.referenceable or pending_canvas_image(output, owner, file),

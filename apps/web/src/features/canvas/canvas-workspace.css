@@ -281,21 +281,48 @@
   border-color: transparent;
   background: transparent;
 }
-.canvas-image-asset .canvas-node-heading {
-  bottom: calc(100% + 4px);
+.canvas-background .canvas-image-present.canvas-node {
+  border: 0;
+  background: transparent;
+  container-type: inline-size;
+}
+.canvas-image-present .canvas-node-heading {
+  bottom: calc(100% + 5px);
+  min-width: 92px;
+  padding: 0;
   font-size: 11px;
 }
-.canvas-image-asset .canvas-node-media {
-  display: block;
-  aspect-ratio: auto;
+@container (max-width: 110px) {
+  .canvas-image-present .canvas-node-heading .anticon {
+    display: none;
+  }
 }
-.canvas-image-asset .canvas-node-media img {
+.canvas-image-present .canvas-image-node-status {
+  font-variant-numeric: tabular-nums;
+}
+.canvas-image-present .canvas-node-media {
+  position: relative;
   display: block;
+  aspect-ratio: 16 / 9;
+}
+.canvas-image-present .canvas-node-media img {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: auto;
-  min-height: 80px;
-  max-height: 142px;
-  object-fit: cover;
+  height: 100%;
+  object-fit: contain;
+}
+@container (max-width: 85px) {
+  .canvas-image-present .canvas-node-media {
+    overflow: visible;
+  }
+  .canvas-image-present .canvas-node-media img {
+    border-radius: inherit;
+  }
+  .canvas-image-present .canvas-node-media > :is(.canvas-inline-preview, .canvas-inline-controls) {
+    left: calc(100% - 2px);
+    right: auto;
+  }
 }
 .canvas-background .canvas-image-asset .react-flow__handle {
   width: 8px;
@@ -312,9 +339,44 @@
   aspect-ratio: 16 / 9;
   background: transparent;
 }
-.canvas-image-node .canvas-inline-result {
+.canvas-node-media > .canvas-inline-preview {
   position: absolute;
-  inset: 0;
+  inset: 8px 8px auto auto;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid #ffffff40;
+  border-radius: 6px;
+  background: #202023d9;
+  color: #fff;
+  font-size: 16px;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+.canvas-node-media:hover > .canvas-inline-preview,
+.canvas-node-media > .canvas-inline-preview:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.canvas-node-media > .canvas-inline-preview:is(:hover, :focus-visible) {
+  background: #202023;
+}
+.canvas-node-media > .canvas-inline-preview:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+@media (hover: none) {
+  .canvas-node-media > .canvas-inline-preview {
+    width: 40px;
+    min-height: 40px;
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 .canvas-inline-controls {
   position: absolute;
@@ -344,7 +406,17 @@
 .canvas-inline-controls button:is(:hover, :focus-visible) {
   background: #48484c;
 }
-.canvas-stage[data-reference-mode] .canvas-inline-controls {
+@media (hover: hover) {
+  .canvas-inline-controls {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .canvas-node-media:is(:hover, :focus-within) > .canvas-inline-controls {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+.canvas-stage[data-reference-mode] :is(.canvas-inline-controls, .canvas-inline-preview) {
   display: none;
 }
 .canvas-image-node .canvas-node-media:has(.canvas-image-activity) .canvas-media-symbol {
@@ -420,7 +492,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.canvas-image-node .canvas-node-heading {
+.canvas-image-node:not(.canvas-image-present) .canvas-node-heading {
   padding: 0;
   font-size: 10px;
 }
