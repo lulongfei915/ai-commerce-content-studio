@@ -205,13 +205,14 @@ def test_dispatch_can_hold_an_old_execution_without_holding_new_jobs(client, db,
     new = submit("newly-queued")
     published = []
     monkeypatch.setattr(scheduler, "SessionLocal", lambda: nullcontext(db))
+    monkeypatch.setattr(scheduler, "claim_delivery", lambda *_: "token")
     monkeypatch.setattr(
         scheduler.celery_app, "send_task",
-        lambda name, *, args, expires: published.append((name, args)),
+        lambda name, *, args, **options: published.append((name, args[0])),
     )
 
     scheduler.dispatch(held_executions=(old["id"],))
-    assert published == [("studio.process_image", [new["outputs"][0]["id"]])]
+    assert published == [("studio.process_image", new["outputs"][0]["id"])]
 
 
 def test_local_start_does_not_launch_services_when_broker_is_unavailable(tmp_path):

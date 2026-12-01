@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { apiFetch, apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
-import { activeImageStatuses } from './useImageExecution';
+import type { ResultUpdates } from './results';
+import { activeImageStatuses, archivedImageStatuses } from './useImageExecution';
 
 export type BatchExecution = components['schemas']['ItemExecution'];
 export type BatchConfig = components['schemas']['PublicState'];
@@ -11,6 +12,7 @@ export function useBatchProgress(path: string, taskId: string, token: string) {
   const [snapshot, setSnapshot] = useState<{ path: string; rows: BatchExecution[] }>();
   const [failedPath, setFailedPath] = useState('');
   const [revision, setRevision] = useState(0);
+  const visibleResults = useRef<{ path: string; ids: Set<string> }>();
   const rows = snapshot?.path === path ? snapshot.rows : undefined;
   const active = Boolean(rows?.some(({ execution }) =>
     execution.outputs.some(({ status }) => activeImageStatuses.has(status)),
@@ -24,7 +26,19 @@ export function useBatchProgress(path: string, taskId: string, token: string) {
           if (request.signal.aborted) return;
           setFailedPath('');
           setSnapshot({ path, rows: next });
-          if (active) window.dispatchEvent(new CustomEvent('studio-results', { detail: taskId }));
+          const ids = new Set(next.flatMap(({ execution }) =>
+            execution.outputs.filter(({ status }) => archivedImageStatuses.has(status))
+              .map(({ id }) => id),
+          ));
+          const previous = visibleResults.current;
+          visibleResults.current = { path, ids };
+          const versionIds = previous?.path === path
+            ? [...ids].filter((id) => !previous.ids.has(id))
+            : [];
+          if (versionIds.length)
+            window.dispatchEvent(new CustomEvent<ResultUpdates>('studio-results', {
+              detail: { taskId, versionIds },
+            }));
         })
         .catch(() => {
           if (!request.signal.aborted) setFailedPath(path);

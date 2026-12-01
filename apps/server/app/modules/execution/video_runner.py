@@ -21,6 +21,7 @@ from app.modules.assets.models import PrivateFile
 from app.modules.creation.models import CreationOutput
 from app.shared.config import Settings
 from app.shared.entitlements import PaidCallBlocked, check_provider_send
+from app.shared.generation_timing import generation_stage, log_duration
 
 from .archive import commit_leased_step
 from .models import Execution, ImageStep
@@ -96,11 +97,11 @@ def save_result(
 def process_video(
     db: Session, job: Execution, output: CreationOutput, step: ImageStep,
     storage: ObjectStorage, settings: Settings, now: datetime,
-) -> None:
+) -> str | None:
     phase = output.status
     if phase not in ("queued", "generating", "saving"):
         db.rollback()
-        return
+        return None
     if phase == "generating" and (
         not step.provider_id or now - job.created_at > timedelta(hours=24)
     ):
@@ -109,7 +110,7 @@ def process_video(
         )
         step.lease = None
         db.commit()
-        return
+        return output.status
 
     files = []
     if phase == "queued":
@@ -126,7 +127,7 @@ def process_video(
             or active.count(job.tenant_id) >= settings.image_tenant_slots
         ):
             db.rollback()
-            return
+            return None
         try:
             verify_sources(db, job.tenant_id, job.snapshot, allow_pending_canvas=True)
             for ref in job.snapshot["references"]:
@@ -138,12 +139,14 @@ def process_video(
             output.status, step.error = "generation_failed", "input_unavailable"
             step.fee_state, step.actual_cents = "released", 0
             db.commit()
-            return
+            return output.status
         output.status = "generating"
     lease = now + timedelta(seconds=max(300, settings.ark_timeout_seconds * 3))
     lease = lease.replace(microsecond=0)
     step.lease = lease
     db.commit()
+    if phase == "queued":
+        log_duration("queue_wait", (now - job.created_at).total_seconds(), output_id=output.id)
 
     sent = False
     cooldown = 0
@@ -158,12 +161,14 @@ def process_video(
             with ArkVideoClient(settings) as provider:
                 check_provider_send(settings)
                 sent = True
-                step.provider_id = provider.create_task(request).id
+                with generation_stage("provider_call"):
+                    step.provider_id = provider.create_task(request).id
             step.fee_state = "unverified"
             cooldown = 10
         elif phase == "generating":
             with ArkVideoClient(settings) as provider:
-                task = provider.get_task(step.provider_id or "")
+                with generation_stage("provider_poll"):
+                    task = provider.get_task(step.provider_id or "")
             if task.status == "succeeded":
                 step.result_url = str(task.video_url)
                 output.status = "saving"
@@ -173,7 +178,8 @@ def process_video(
                 output.status = "generation_failed"
                 step.error = f"video_provider_{task.status}"
         else:
-            save_result(db, job, output, step, storage, settings, now)
+            with generation_stage("archive"):
+                save_result(db, job, output, step, storage, settings, now)
     except PaidCallBlocked:
         output.status = "queued"
     except ArkVideoError as exc:
@@ -201,4 +207,6 @@ def process_video(
                 "unknown", "unverified", "provider_status_unknown",
             )
 
-    commit_leased_step(db, job, output, step, lease, cooldown)
+    if commit_leased_step(db, job, output, step, lease, cooldown):
+        return output.status
+    return None

@@ -64,7 +64,7 @@ def approval_positions(db: Session, job: Execution) -> Sequence[DeliveryPosition
 def commit_leased_step(
     db: Session, job: Execution, output: CreationOutput, step: ImageStep,
     lease: datetime, cooldown: int,
-) -> None:
+) -> bool:
     with db.no_autoflush:
         # Match the approval path's task and position lock order before claiming the output.
         positions = approval_positions(db, job) if output.status == "pending_review" else None
@@ -73,7 +73,7 @@ def commit_leased_step(
         )
     if owned != lease:
         db.rollback()
-        return
+        return False
     if positions is not None:
         output.status = "approved"
         step.decision = {
@@ -89,3 +89,4 @@ def commit_leased_step(
             fill_open_position(db, position)
     step.lease = datetime.utcnow() + timedelta(seconds=cooldown) if cooldown else None
     db.commit()
+    return True

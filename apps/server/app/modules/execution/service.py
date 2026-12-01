@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.entrypoints import generation_queue
 from app.modules.assets.models import PrivateFile
 from app.modules.commerce.models import ModelCall
 from app.modules.creation.capabilities import validate_parameters
@@ -441,6 +442,7 @@ def submit(
         db.flush()
     else:
         db.commit()
+        generation_queue.notify_scheduler(settings.redis_url)
     return state(db, job)
 
 

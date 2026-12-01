@@ -15,7 +15,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.adapters.ark_image import ArkImageClient, ImageGenerationResponse
 from app.adapters.object_storage import S3Storage
-from app.entrypoints import scheduler, worker
+from app.entrypoints import generation_queue, scheduler, worker
 from app.main import app
 from app.modules.assets.routes import get_storage
 from app.modules.execution import runner
@@ -65,6 +65,8 @@ def test_redis_loss_worker_and_private_download(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "image_budget_unlimited", False)
     monkeypatch.setattr("app.shared.db.SessionLocal", sessions)
     monkeypatch.setattr(scheduler, "SessionLocal", sessions)
+    monkeypatch.setattr(generation_queue, "DELIVERY_SECONDS", 2)
+    monkeypatch.setattr(scheduler, "DELIVERY_SECONDS", 2)
     monkeypatch.setattr(ArkImageClient, "generate", generate)
     monkeypatch.setattr(runner, "download", lambda *_: generated)
     real_send = worker.celery_app.send_task
@@ -159,8 +161,9 @@ def test_redis_loss_worker_and_private_download(tmp_path, monkeypatch):
                 for job in [*jobs, *batch_jobs] for output in job["outputs"]
             )
             scheduler.dispatch()
-            assert broker.llen(queue) == 8
-            broker.delete(queue)
+            with worker.celery_app.connection_for_read() as connection:
+                abandoned = connection.default_channel.queue_purge(queue)
+            assert abandoned == 8
             with start_worker(
                 worker.celery_app,
                 pool="solo",

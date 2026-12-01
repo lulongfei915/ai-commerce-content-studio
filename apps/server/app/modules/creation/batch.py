@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.entrypoints import generation_queue
 from app.modules.execution.models import Execution
 from app.modules.execution.service import ExecutionState, Submission, lock_budget, state, submit
 from app.modules.identity.domain import Permission
@@ -337,4 +338,5 @@ def start(
     except Exception:
         db.rollback()
         raise
+    generation_queue.notify_scheduler(settings.redis_url)
     return results

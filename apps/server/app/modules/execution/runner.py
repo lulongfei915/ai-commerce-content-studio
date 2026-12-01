@@ -20,6 +20,7 @@ from app.modules.creation.service import REFERENCE_TAG
 from app.modules.identity.models import Tenant
 from app.shared.config import Settings
 from app.shared.entitlements import PaidCallBlocked, check_provider_send, paid_call_block
+from app.shared.generation_timing import generation_stage, log_duration
 
 from .archive import commit_leased_step
 from .models import Execution, ImageStep
@@ -122,29 +123,28 @@ def measure_png(body: bytes) -> tuple[int, int]:
         raise InvalidImageResult from exc
 
 
-def process(db: Session, identifier: str, storage: ObjectStorage, settings: Settings) -> None:
+def process(db: Session, identifier: str, storage: ObjectStorage, settings: Settings) -> str | None:
     # Serialize slot acquisition across tenants. The transaction ends before any I/O.
     db.execute(select(Tenant.id).order_by(Tenant.id).limit(1).with_for_update())
     output = db.get(CreationOutput, identifier, with_for_update=True, populate_existing=True)
     step = db.get(ImageStep, identifier, with_for_update=True, populate_existing=True)
     if not step or not output:
         db.rollback()
-        return
+        return None
     job = db.get(Execution, step.execution_id)
     assert job
     now = datetime.utcnow()
     if step.lease and step.lease > now:
         db.rollback()
-        return
+        return None
     if output.status == "queued" and paid_call_block(settings):
         db.rollback()
-        return
+        return None
     snap = job.snapshot
     if snap.get("media") == "video":
         from .video_runner import process_video
 
-        process_video(db, job, output, step, storage, settings, now)
-        return
+        return process_video(db, job, output, step, storage, settings, now)
     gpt = snap.get("provider") == "gpt-image"
     phase = output.status
     recovery_key = (
@@ -159,10 +159,10 @@ def process(db: Session, identifier: str, storage: ObjectStorage, settings: Sett
         )
         step.lease = None
         db.commit()
-        return
+        return output.status
     if phase not in ("queued", "saving", "generating"):
         db.rollback()
-        return
+        return None
     try:
         if phase == "queued":
             active = list(
@@ -181,7 +181,7 @@ def process(db: Session, identifier: str, storage: ObjectStorage, settings: Sett
                 or active.count(job.tenant_id) >= settings.image_tenant_slots
             ):
                 db.rollback()
-                return
+                return None
             sources = frozen_media(db, job.tenant_id, snap)
             verify_sources(db, job.tenant_id, snap, allow_pending_canvas=True)
             output.status = "generating"
@@ -189,6 +189,8 @@ def process(db: Session, identifier: str, storage: ObjectStorage, settings: Sett
         lease = (now + timedelta(seconds=max(300, timeout * 3))).replace(microsecond=0)
         step.lease = lease
         db.commit()
+        if phase == "queued":
+            log_duration("queue_wait", (now - job.created_at).total_seconds(), output_id=identifier)
     except Exception:
         if phase == "queued":
             output.status, step.error = "generation_failed", "input_unavailable"
@@ -200,7 +202,7 @@ def process(db: Session, identifier: str, storage: ObjectStorage, settings: Sett
         else:
             output.status, step.error = "save_failed", "saving_failed"
         db.commit()
-        return
+        return output.status
     sent = False
     cooldown = 0
     try:
@@ -225,26 +227,31 @@ def process(db: Session, identifier: str, storage: ObjectStorage, settings: Sett
                 prompt += "\n返工意见：" + json.dumps(snap["feedback"], ensure_ascii=False)
             size = target_size(snap)
             if gpt:
-                references = gpt_media(storage, sources, settings.max_image_bytes)
+                with generation_stage("reference_read"):
+                    references = gpt_media(storage, sources, settings.max_image_bytes)
                 gpt_client = GptImageClient(settings)
                 check_provider_send(settings)
                 sent = True
-                inline = gpt_client.generate(
-                    snap["model"], prompt, size, snap["quality"], references,
-                )
+                with generation_stage("provider_call"):
+                    inline = gpt_client.generate(
+                        snap["model"], prompt, size, snap["quality"], references,
+                    )
                 step.provider_id = inline.request_id
                 object_key = inline_key(job.tenant_id, identifier, lease)
-                storage.put(object_key, BytesIO(inline.body), "image/png", len(inline.body))
+                with generation_stage("object_upload"):
+                    storage.put(object_key, BytesIO(inline.body), "image/png", len(inline.body))
                 step.result_object_key = object_key
             else:
-                images = read_media(storage, sources)
+                with generation_stage("reference_read"):
+                    images = read_media(storage, sources)
                 request = ImageGenerationRequest(
                     model=snap["model"], prompt=prompt, image=images or None, size=size,
                 )
                 with ArkImageClient(settings) as ark_client:
                     check_provider_send(settings)
                     sent = True
-                    result = ark_client.generate(request)
+                    with generation_stage("provider_call"):
+                        result = ark_client.generate(request)
                 step.provider_id = result.request_id
                 if not result.data[0].url:
                     raise ValueError("missing_result")
@@ -253,16 +260,20 @@ def process(db: Session, identifier: str, storage: ObjectStorage, settings: Sett
         else:
             if step.result_object_key:
                 key = step.result_object_key
-                body = read_object(storage, key, settings.max_image_bytes)
+                with generation_stage("object_read"):
+                    body = read_object(storage, key, settings.max_image_bytes)
             else:
                 key = f"generated/{job.tenant_id}/{identifier}.png"
-                body = download(step.result_url or "", settings.max_image_bytes)
-            width, height = measure_png(body)
+                with generation_stage("provider_result_download"):
+                    body = download(step.result_url or "", settings.max_image_bytes)
+            with generation_stage("image_validation"):
+                width, height = measure_png(body)
             step.result_size = f"{width}x{height}"
             if step.result_size != target_size(snap):
                 raise InvalidImageResult
             if not step.result_object_key:
-                storage.put(key, BytesIO(body), "image/png", len(body))
+                with generation_stage("object_upload"):
+                    storage.put(key, BytesIO(body), "image/png", len(body))
             file = PrivateFile(
                 id=identifier,
                 tenant_id=job.tenant_id,
@@ -309,4 +320,7 @@ def process(db: Session, identifier: str, storage: ObjectStorage, settings: Sett
             )
         else:
             output.status, step.error = "save_failed", "saving_failed"
-    commit_leased_step(db, job, output, step, lease, cooldown)
+    with generation_stage("archive" if phase == "saving" else "generation_commit"):
+        if commit_leased_step(db, job, output, step, lease, cooldown):
+            return output.status
+    return None

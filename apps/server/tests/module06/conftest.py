@@ -16,10 +16,11 @@ from ..module02.conftest import db as sqlite_db  # noqa: F401
 @pytest.fixture(autouse=True)
 def isolate_provider_credentials(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch):
     settings = get_settings()
-    if (
-        request.node.name != "test_concurrent_delivery_and_batch_workers"
-        or os.environ.get("STUDIO_M2_LIVE_PROVIDER") != "1"
-    ):
+    live_m2 = (request.node.name == "test_concurrent_delivery_and_batch_workers"
+               and os.environ.get("STUDIO_M2_LIVE_PROVIDER") == "1")
+    live_latency = (request.node.name == "test_live_generation_latency[ark]"
+                    and os.environ.get("STUDIO_LATENCY_LIVE_PROVIDER") == "1")
+    if not (live_m2 or live_latency):
         monkeypatch.setattr(settings, "ark_api_key", None)
     monkeypatch.setattr(settings, "itaiapi_api_key", None)
 

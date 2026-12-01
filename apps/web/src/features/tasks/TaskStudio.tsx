@@ -10,7 +10,7 @@ import { CanvasWorkspace } from '../canvas/CanvasWorkspace';
 import { actionError, createDraft, listDrafts } from '../creation/api';
 import type { Draft, DraftEdits } from '../creation/api';
 import { QuickCreation } from '../creation/QuickCreation';
-import { getTaskResults, type TaskResult } from '../creation/results';
+import { getResultUpdates, getTaskResults, type ResultUpdates, type TaskResult } from '../creation/results';
 import { useImageExecution } from '../creation/useImageExecution';
 import { BatchCreation } from '../creation/BatchCreation';
 import type { Category, Product } from '../products/api';
@@ -102,26 +102,39 @@ export function TaskStudio({
     targetPosition,
   );
   useEffect(() => {
-    const refresh = (e: Event) => {
-      if ((e as CustomEvent).detail === task.id) setResultsRetry((n) => n + 1);
-    };
-    window.addEventListener('studio-results', refresh);
-    return () => window.removeEventListener('studio-results', refresh);
-  }, [task.id]);
-
-  useEffect(() => {
     if (canvas) return;
     const request = new AbortController();
     setResultsError(false);
-    void getTaskResults(task.id, request.signal)
+    let load = getTaskResults(task.id, request.signal)
       .then((items) => {
         if (!request.signal.aborted) setResults(items);
       })
       .catch(() => {
         if (!request.signal.aborted) setResultsError(true);
       });
-    return () => request.abort();
-  }, [canvas, task.id, resultsRetry]);
+    const refresh = (event: Event) => {
+      const detail = (event as CustomEvent<string | ResultUpdates>).detail;
+      if (detail === task.id) refreshResults();
+      if (!detail || typeof detail === 'string' || detail.taskId !== task.id) return;
+      load = load.then(async () => {
+        if (request.signal.aborted) return;
+        const updates = await getResultUpdates(task.id, detail.versionIds, request.signal);
+        if (request.signal.aborted) return;
+        setResults((items) => {
+          if (!items) return items;
+          const ids = new Set(updates.map(({ version_id }) => version_id));
+          return [...items.filter(({ version_id }) => !ids.has(version_id)), ...updates];
+        });
+      }).catch(() => {
+        if (!request.signal.aborted) refreshResults();
+      });
+    };
+    window.addEventListener('studio-results', refresh);
+    return () => {
+      request.abort();
+      window.removeEventListener('studio-results', refresh);
+    };
+  }, [canvas, task.id, resultsRetry, refreshResults]);
 
   useEffect(() => {
     if (!canCreate || !quick) return;

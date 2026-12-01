@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import Field
 from sqlalchemy import select
 
+from app.entrypoints import generation_queue
 from app.modules.creation.models import Creation, CreationOutput
 from app.modules.creation.service import get_creation
 from app.modules.delivery.service import has_reservation
@@ -132,6 +133,7 @@ def retry(
     output.status, step.error, step.lease = following[output.status], None, None
     record(db, identity, "恢复生成输出", identifier)
     db.commit()
+    generation_queue.notify_scheduler(settings.redis_url)
     return state(db, job)
 
 

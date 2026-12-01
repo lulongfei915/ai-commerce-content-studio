@@ -10,13 +10,16 @@ from redis.exceptions import RedisError
 from sqlalchemy import case, or_, select
 
 from app.api.router import api_router  # noqa: F401
-from app.modules.creation.models import CreationOutput
+from app.modules.creation.models import Creation, CreationOutput
 from app.modules.execution.models import Execution, ImageStep
 from app.shared.config import get_settings
 from app.shared.db import SessionLocal
 from app.shared.entitlements import paid_call_block
 
+from .generation_queue import DELIVERY_SECONDS, WAKE_KEY, claim_delivery, release_delivery
 from .worker import celery_app
+
+RECOVERY_SECONDS = 5
 
 
 def dispatch_order(
@@ -40,14 +43,16 @@ def dispatch_order(
 
 
 def dispatch(after_tenant: str = "", *, held_executions: tuple[str, ...] = ()) -> str:
+    settings = get_settings()
     statuses: tuple[str, ...] = ("saving", "generating")
-    if not paid_call_block(get_settings()):
+    if not paid_call_block(settings):
         statuses += ("queued",)
     with SessionLocal() as db:
         query = (
-            select(ImageStep.output_id, Execution.tenant_id, CreationOutput.status)
+            select(ImageStep.output_id, Execution.tenant_id, CreationOutput.status, Creation.entry)
             .join(CreationOutput, CreationOutput.id == ImageStep.output_id)
             .join(Execution, Execution.id == ImageStep.execution_id)
+            .join(Creation, Creation.id == Execution.creation_id)
             .where(
                 CreationOutput.status.in_(statuses),
                 or_(ImageStep.lease.is_(None), ImageStep.lease <= datetime.utcnow()),
@@ -59,23 +64,44 @@ def dispatch(after_tenant: str = "", *, held_executions: tuple[str, ...] = ()) -
         )
         if held_executions:
             query = query.where(Execution.id.not_in(held_executions))
-        result = db.execute(query)
-        rows = [(identifier, tenant, status) for identifier, tenant, status in result]
+        result = list(db.execute(query))
+    batch = {
+        identifier for identifier, _, status, entry in result
+        if status == "queued" and entry == "batch"
+    }
+    rows = [(identifier, tenant, status) for identifier, tenant, status, _ in result]
+    rows.sort(key=lambda row: row[0] in batch)
     identifiers = dispatch_order(rows, after_tenant=after_tenant)
     queued = {identifier: tenant for identifier, tenant, status in rows if status == "queued"}
+    next_tenant = None
     for identifier in identifiers:
-        celery_app.send_task("studio.process_image", args=[identifier], expires=30)
-    return next((queued[item] for item in identifiers if item in queued), after_tenant)
+        token = claim_delivery(settings.redis_url, identifier)
+        if token is None:
+            continue
+        try:
+            celery_app.send_task(
+                "studio.process_image", args=[identifier, token], expires=DELIVERY_SECONDS,
+                priority=6 if identifier in batch else 0, retry=False,
+            )
+        except Exception:
+            release_delivery(settings.redis_url, identifier, token)
+            raise
+        next_tenant = next_tenant or queued.get(identifier)
+    return next_tenant or after_tenant
 
 
 def run(*, held_executions: tuple[str, ...] = ()) -> None:
     after_tenant = ""
-    while True:
-        try:
-            after_tenant = dispatch(after_tenant, held_executions=held_executions)
-        except Exception:
-            logging.getLogger(__name__).exception("Image dispatch unavailable")
-        sleep(5)
+    with Redis.from_url(
+        get_settings().redis_url, socket_connect_timeout=1, socket_timeout=RECOVERY_SECONDS + 2,
+    ) as broker:
+        while True:
+            try:
+                after_tenant = dispatch(after_tenant, held_executions=held_executions)
+                broker.brpop([WAKE_KEY], timeout=RECOVERY_SECONDS)
+            except Exception:
+                logging.getLogger(__name__).exception("Generation dispatch unavailable")
+                sleep(RECOVERY_SECONDS)
 
 
 def main() -> int:

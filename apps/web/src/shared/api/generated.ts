@@ -6031,7 +6031,9 @@ export interface operations {
     };
     list_task_results_api_v1_tasks__task_id__results_get: {
         parameters: {
-            query?: never;
+            query?: {
+                version_id?: string[] | null;
+            };
             header?: never;
             path: {
                 task_id: string;

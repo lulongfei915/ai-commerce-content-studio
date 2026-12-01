@@ -1,10 +1,10 @@
 from collections.abc import Sequence
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid5
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.assets.models import PrivateFile
@@ -13,6 +13,7 @@ from app.modules.assets.routes import Storage, stream_private_file
 from app.modules.execution.models import Execution
 from app.modules.identity.domain import Permission
 from app.modules.identity.security import ActiveIdentity, Database, require_permission
+from app.modules.products.schemas import ResourceId
 from app.modules.tasks.service import get_task
 
 from .models import Creation, CreationOutput
@@ -76,8 +77,17 @@ def pending_canvas_image(
 
 def result_rows(
     db: Session, tenant: str, task_id: str, *,
-    version_id: str | None = None, newest_first: bool = False,
+    version_id: str | None = None, version_ids: list[str] | None = None,
+    newest_first: bool = False,
+    include_approved_versions: set[str] | None = None,
 ) -> Sequence[tuple[CreationOutput, Creation, PrivateFile | None]]:
+    scope = Creation.task_id == task_id
+    if include_approved_versions:
+        scope = or_(
+            scope,
+            (CreationOutput.status == "approved")
+            & CreationOutput.id.in_(include_approved_versions),
+        )
     query = (
         select(CreationOutput, Creation, PrivateFile)
         .join(Creation, Creation.id == CreationOutput.creation_id)
@@ -85,10 +95,12 @@ def result_rows(
             PrivateFile,
             (PrivateFile.id == CreationOutput.file_id) & (PrivateFile.tenant_id == tenant),
         )
-        .where(Creation.tenant_id == tenant, Creation.task_id == task_id)
+        .where(Creation.tenant_id == tenant, scope)
     )
     if version_id is not None:
         query = query.where(CreationOutput.id == version_id)
+    if version_ids is not None:
+        query = query.where(CreationOutput.id.in_(version_ids))
     if newest_first:
         query = query.outerjoin(
             Execution,
@@ -139,13 +151,16 @@ def result_view(output: CreationOutput, owner: Creation, file: PrivateFile | Non
 
 
 @router.get("")
-def list_task_results(task_id: str, identity: ActiveIdentity, db: Database) -> list[TaskResult]:
+def list_task_results(
+    task_id: str, identity: ActiveIdentity, db: Database,
+    version_id: Annotated[list[ResourceId] | None, Query(max_length=100)] = None,
+) -> list[TaskResult]:
     require_permission(identity, Permission.VIEW)
     tenant = identity.tenant.id
     get_task(db, tenant, task_id)
     return [
         result_view(output, owner, file)
-        for output, owner, file in result_rows(db, tenant, task_id)
+        for output, owner, file in result_rows(db, tenant, task_id, version_ids=version_id)
         if file is not None
     ]
 

@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.shared.config import Settings
+from app.shared.generation_timing import generation_stage
 
 from .image_errors import ErrorCategory, ImageProviderError
 
@@ -62,16 +63,17 @@ class GptImageClient:
             raise _response_error(response, request_id)
 
         try:
-            data = response.json()["data"]
-            if not isinstance(data, list) or len(data) != 1:
-                raise ValueError
-            encoded = data[0]["b64_json"]
-            encoded_limit = 4 * ((self._limit + 2) // 3)
-            if not isinstance(encoded, str) or not encoded or len(encoded) > encoded_limit:
-                raise ValueError
-            body = base64.b64decode(encoded, validate=True)
-            if len(body) > self._limit:
-                raise ValueError
+            with generation_stage("provider_decode"):
+                data = response.json()["data"]
+                if not isinstance(data, list) or len(data) != 1:
+                    raise ValueError
+                encoded = data[0]["b64_json"]
+                encoded_limit = 4 * ((self._limit + 2) // 3)
+                if not isinstance(encoded, str) or not encoded or len(encoded) > encoded_limit:
+                    raise ValueError
+                body = base64.b64decode(encoded, validate=True)
+                if len(body) > self._limit:
+                    raise ValueError
         except (IndexError, KeyError, TypeError, ValueError) as exc:
             raise ImageProviderError(
                 "GPT Image 响应没有可用的图片数据", category="invalid_response",
@@ -88,14 +90,23 @@ class GptImageClient:
             headers=self._headers,
             transport=self._transport,
         ) as client:
-            if not references:
-                return await client.post("images/generations", json=fields)
-            field = "image" if len(references) == 1 else "image[]"
-            files = [
-                (field, (f"reference-{index}.{IMAGE_MIME_EXTENSIONS[mime]}", body, mime))
-                for index, (mime, body) in enumerate(references, start=1)
-            ]
-            return await client.post("images/edits", data=fields, files=files)
+            if references:
+                field = "image" if len(references) == 1 else "image[]"
+                files = [
+                    (field, (f"reference-{index}.{IMAGE_MIME_EXTENSIONS[mime]}", body, mime))
+                    for index, (mime, body) in enumerate(references, start=1)
+                ]
+                request = client.build_request("POST", "images/edits", data=fields, files=files)
+            else:
+                request = client.build_request("POST", "images/generations", json=fields)
+            with generation_stage("provider_response_headers"):
+                response = await client.send(request, stream=True)
+            try:
+                with generation_stage("provider_response_body"):
+                    await response.aread()
+            finally:
+                await response.aclose()
+            return response
 
 
 def _response_error(response: httpx.Response, request_id: str | None) -> ImageProviderError:

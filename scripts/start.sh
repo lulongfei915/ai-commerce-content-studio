@@ -9,6 +9,7 @@ API_HOST="${STUDIO_API_HOST:-127.0.0.1}"
 API_PORT="${STUDIO_API_PORT:-8000}"
 WEB_HOST="${STUDIO_WEB_HOST:-127.0.0.1}"
 WEB_PORT="${STUDIO_WEB_PORT:-5173}"
+WORKER_CONCURRENCY="${STUDIO_WORKER_CONCURRENCY:-2}"
 
 api_pid=""
 web_pid=""
@@ -64,7 +65,7 @@ run_backend uvicorn app.main:app \
 api_pid=$!
 
 run_backend celery -A app.entrypoints.worker:celery_app worker \
-  --loglevel=INFO --pool=solo --concurrency=1 --prefetch-multiplier=1 &
+  --loglevel=INFO --pool=threads --concurrency="$WORKER_CONCURRENCY" --prefetch-multiplier=1 &
 worker_pid=$!
 
 run_backend python -m app.entrypoints.scheduler &

@@ -3,6 +3,7 @@ import type { components } from '../../shared/api/generated';
 import { isSharedStudio, type Session } from '../auth/session';
 
 export type TaskResult = components['schemas']['TaskResult'];
+export type ResultUpdates = { taskId: string; versionIds: string[] };
 
 export function canReviewResult(asset: TaskResult, session: Session) {
   return asset.status === 'pending_review'
@@ -14,6 +15,16 @@ const path = (task: string) => `/tasks/${encodeURIComponent(task)}/results`;
 
 export function getTaskResults(task: string, signal: AbortSignal) {
   return apiFetch<TaskResult[]>(path(task), { signal });
+}
+
+export async function getResultUpdates(task: string, versionIds: string[], signal: AbortSignal) {
+  const chunks = [];
+  for (let offset = 0; offset < versionIds.length; offset += 100) {
+    const query = new URLSearchParams();
+    for (const id of versionIds.slice(offset, offset + 100)) query.append('version_id', id);
+    chunks.push(apiFetch<TaskResult[]>(`${path(task)}?${query}`, { signal }));
+  }
+  return (await Promise.all(chunks)).flat();
 }
 
 export function resultPreview(

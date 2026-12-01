@@ -80,6 +80,7 @@ def test_two_tenants_share_worker_capacity_and_do_not_resend(monkeypatch):
                 outputs.append(result.json()["outputs"][0]["id"])
     queue = []
     monkeypatch.setattr(scheduler, "SessionLocal", sessions)
+    monkeypatch.setattr(scheduler, "claim_delivery", lambda *_: "token")
     monkeypatch.setattr(scheduler.celery_app, "send_task",
                         lambda _, args, **options: queue.append(args[0]))
     scheduler.dispatch()
