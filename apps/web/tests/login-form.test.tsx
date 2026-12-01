@@ -8,6 +8,16 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+test('uses the workspace sidebar without showing task data behind the login form', () => {
+  const { container } = render(<LoginForm busy={false} error={null} onSubmit={vi.fn()} />);
+  const backdrop = container.querySelector('.login-backdrop');
+  expect(backdrop).toHaveAttribute('aria-hidden', 'true');
+  expect(backdrop?.querySelector('.work-sidebar')).toBeInTheDocument();
+  expect(backdrop).not.toHaveTextContent('暂无任务');
+  expect(backdrop).not.toHaveTextContent('项任务');
+  expect(backdrop).not.toHaveTextContent('DEMO-');
+});
+
 test('submits only an account and password without demo defaults', () => {
   vi.stubEnv('DEV', true);
   vi.stubEnv('VITE_STUDIO_DEMO_PASSWORD', 'demo-password');

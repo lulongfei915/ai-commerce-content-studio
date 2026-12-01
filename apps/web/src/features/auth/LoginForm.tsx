@@ -1,53 +1,42 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import {
-  ApartmentOutlined, AppstoreOutlined, EyeInvisibleOutlined, EyeOutlined, FileTextOutlined,
-  PictureOutlined, PlusOutlined, QuestionCircleOutlined, SearchOutlined, ThunderboltOutlined,
-} from '@ant-design/icons';
+import { EyeInvisibleOutlined, EyeOutlined, FileTextOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 
+import { creationEntries, creationModes, navigation } from '../tasks/navigation';
 import studioMark from '../tasks/studio-mark.svg';
+import '../tasks/workspace.css';
 import type { Credentials } from './session';
 import './login.css';
 
-const navigation = [
-  [FileTextOutlined, '全部任务'], [ThunderboltOutlined, '快捷生成'],
-  [ApartmentOutlined, '画布'], [AppstoreOutlined, '批量制作'],
-  [AppstoreOutlined, '商品资料'], [PictureOutlined, '案例灵感'], [AppstoreOutlined, '资产与交付'],
-] as const;
-
 function LoginBackdrop() {
   return (
-    <div className="login-backdrop" aria-hidden="true">
-      <aside>
-        <strong><img src={studioMark} alt="" width={32} height={32} />造物 Studio</strong>
-        <ul>
-          {navigation.map(([Icon, label]) => <li key={label}><Icon />{label}</li>)}
-        </ul>
-        <small><QuestionCircleOutlined /> 使用指南</small>
-      </aside>
-      <div className="login-backdrop-main">
-        <header><strong>全部任务</strong><span><PlusOutlined /> 新建制作</span></header>
-        <div className="login-backdrop-search">
-          <span><SearchOutlined /> 搜索任务、商品或 SKU</span><small>3 项任务</small>
+    <div className="workspace login-backdrop" aria-hidden="true">
+      <div className="work-mobile-bar"><strong>造物 Studio</strong></div>
+      <aside className="work-sidebar">
+        <div className="work-brand">
+          <img src={studioMark} alt="" width={32} height={32} />
+          <div className="work-brand-name"><strong>造物</strong><small>STUDIO</small></div>
         </div>
-        <table>
-          <thead>
-            <tr>{['任务 / 商品', '制作内容', '制作中', '待审核', '已批准', '交付配齐', ''].map((label) =>
-              <th key={label}>{label}</th>)}</tr>
-          </thead>
-          <tbody>
-            {[
-              ['新品主图制作', '主图', 2, 1, 0, '0/3'],
-              ['商品详情更新', '详情图', 0, 0, 3, '2/3'],
-              ['短视频制作', '视频', 1, 0, 1, '1/2'],
-            ].map(([name, ...cells], index) => (
-              <tr key={name}>
-                <td><b>示例 · {name}</b><small>示例商品 {String.fromCharCode(65 + index)} · DEMO-00{index + 1}</small></td>
-                {cells.map((cell, column) => <td key={column}>{cell}</td>)}
-                <td>继续创作 →</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="work-sidebar-nav">
+          <div className="work-creation-nav">
+            <span className="login-nav-item" aria-current="page"><FileTextOutlined /> 全部任务</span>
+            {creationEntries.map((id) => {
+              const { Icon, label } = creationModes[id];
+              return <span key={id} className="login-nav-item"><Icon /> {label}</span>;
+            })}
+          </div>
+          {navigation.filter(({ view }) => view !== 'reviews' && view !== 'templates')
+            .map(({ view, Icon, label }) =>
+              <span key={view} className="login-nav-item"><Icon /> {label}</span>,
+            )}
+        </div>
+        <div className="work-account">
+          <span className="login-nav-item"><QuestionCircleOutlined /> 使用指南</span>
+        </div>
+      </aside>
+      <div className="work-main">
+        <div className="work-title"><h2>全部任务</h2></div>
+        <div className="login-backdrop-filter" />
+        <div className="login-backdrop-table" />
       </div>
     </div>
   );
