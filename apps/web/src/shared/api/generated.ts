@@ -330,6 +330,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/name-suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suggest Name */
+        post: operations["suggestTaskName"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}": {
         parameters: {
             query?: never;
@@ -2585,6 +2602,11 @@ export interface components {
              */
             positions: number;
         };
+        /** TaskNameSuggestion */
+        TaskNameSuggestion: {
+            /** Name */
+            name: string;
+        };
         /** TaskProductAdd */
         TaskProductAdd: {
             /** Expected Version */
@@ -2666,6 +2688,13 @@ export interface components {
             /** Submitter Name */
             submitter_name?: string | null;
             progress?: components["schemas"]["ResultProgress"] | null;
+        };
+        /** TaskScope */
+        TaskScope: {
+            /** Product Ids */
+            product_ids: string[];
+            /** Contents */
+            contents: ("main" | "detail" | "video")[];
         };
         /** TaskUpdate */
         TaskUpdate: {
@@ -3549,6 +3578,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggestTaskName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskScope"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskNameSuggestion"];
                 };
             };
             /** @description Validation Error */

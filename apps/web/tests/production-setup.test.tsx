@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { App } from '../src/app/App';
+import { TaskSetup } from '../src/features/tasks/TaskSetup';
 
 const selectedProduct = {
   id: 'red',
@@ -79,6 +80,8 @@ test('starting from a catalog product preselects it and keeps the chosen scope w
         return Response.json([{ id: 'apparel', label: '鞋服', fields: [] }]);
       case '/api/v1/products':
         return Response.json({ items: [selectedProduct], next_cursor: null });
+      case '/api/v1/tasks/name-suggestion':
+        return Response.json({ name: '红色帆布鞋 · 主图 · 2026-12-01' });
       case '/api/v1/tasks':
         if (init?.method === 'POST') {
           payload = JSON.parse(String(init.body));
@@ -117,7 +120,7 @@ test('starting from a catalog product preselects it and keeps the chosen scope w
   fireEvent.click(within(setup).getByRole('checkbox', { name: '商品主图' }));
   fireEvent.click(within(setup).getByRole('radio', { name: '批量制作' }));
   fireEvent.click(within(setup).getByText('制作名称', { exact: true }));
-  expect(within(setup).getByLabelText('任务名称')).toHaveValue('红色帆布鞋');
+  expect(await within(setup).findByDisplayValue('红色帆布鞋 · 主图 · 2026-12-01')).toBeVisible();
   fireEvent.change(within(setup).getByLabelText('任务名称'), { target: { value: '上新一组' } });
   fireEvent.click(await within(setup).findByRole('button', { name: '添加新商品' }));
   const editor = await screen.findByRole('dialog', { name: '添加新商品' });
@@ -130,10 +133,63 @@ test('starting from a catalog product preselects it and keeps the chosen scope w
   expect(await screen.findByRole('heading', { name: '上新一组' })).toBeInTheDocument();
   expect(within(nav).getByRole('button', { name: '批量制作' })).toHaveAttribute('aria-current', 'page');
   expect(payload).toEqual({ product_ids: ['red'], contents: ['main'], name: '上新一组' });
-  expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+  expect(fetchMock.mock.calls.filter(([url, init]) =>
+    url === '/api/v1/tasks' && init?.method === 'POST',
+  )).toHaveLength(1);
 
   expect(screen.queryByRole('button', { name: '新建制作' })).not.toBeInTheDocument();
   fireEvent.click(within(nav).getByRole('button', { name: '全部任务' }));
   fireEvent.click(screen.getByRole('button', { name: '新建制作' }));
   expect(screen.getByRole('radio', { name: '快捷生成' })).toBeChecked();
+});
+
+test('selecting a product and changing contents refreshes the displayed default name', async () => {
+  const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
+    if (url === '/api/v1/tasks/name-suggestion') {
+      const { contents } = JSON.parse(String(init?.body));
+      return Response.json({
+        name: contents.includes('detail')
+          ? '红色帆布鞋 · 主图、详情素材 · 2026-12-01'
+          : '红色帆布鞋 · 主图 · 2026-12-01（2）',
+      });
+    }
+    return Response.json({ items: [selectedProduct], next_cursor: null });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  render(<TaskSetup categories={[]} token="csrf-test" onClose={vi.fn()} onSave={vi.fn()} />);
+
+  fireEvent.click(screen.getByText('制作名称', { exact: true }));
+  expect(screen.getByLabelText('任务名称')).toHaveValue('');
+  fireEvent.click(await screen.findByRole('checkbox', { name: /红色帆布鞋/ }));
+  expect(await screen.findByDisplayValue('红色帆布鞋 · 主图 · 2026-12-01（2）')).toBeVisible();
+  fireEvent.click(screen.getByRole('checkbox', { name: '详情素材' }));
+  expect(await screen.findByDisplayValue('红色帆布鞋 · 主图、详情素材 · 2026-12-01')).toBeVisible();
+});
+
+test.each(['keep', 'clear'])('submitting an optional %s default leaves name allocation to the server', async (action) => {
+  const suggested = '红色帆布鞋 · 主图 · 2026-12-01（2）';
+  const fetchMock = vi.fn<typeof fetch>(async (url) => {
+    if (url === '/api/v1/tasks/name-suggestion') return Response.json({ name: suggested });
+    if (url === '/api/v1/tasks') {
+      return Response.json({
+        id: 'task', name: suggested, status: 'draft', version: 1,
+        products: [selectedProduct], positions: [],
+      }, { status: 201 });
+    }
+    return Response.json({ items: [selectedProduct], next_cursor: null });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  const onSave = vi.fn();
+  render(<TaskSetup categories={[]} token="csrf-test" onClose={vi.fn()} onSave={onSave} />);
+
+  fireEvent.click(await screen.findByRole('checkbox', { name: /红色帆布鞋/ }));
+  fireEvent.click(screen.getByText('制作名称', { exact: true }));
+  const input = await screen.findByDisplayValue(suggested);
+  if (action === 'clear') fireEvent.change(input, { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: '创建并进入快捷生成' }));
+
+  const request = fetchMock.mock.calls.find(([url]) => url === '/api/v1/tasks');
+  expect(JSON.parse(String(request?.[1]?.body))).toEqual({
+    product_ids: ['red'], contents: ['main'],
+  });
 });

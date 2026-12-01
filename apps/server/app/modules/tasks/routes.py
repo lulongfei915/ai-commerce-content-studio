@@ -20,11 +20,13 @@ from .schemas import (
     TaskCreate,
     TaskLifecycleChange,
     TaskList,
+    TaskNameSuggestion,
     TaskProductAdd,
     TaskResponse,
+    TaskScope,
     TaskUpdate,
 )
-from .service import add_products, create_task, get_task, rename_task, task_view
+from .service import add_products, create_task, get_task, rename_task, suggest_task_name, task_view
 
 router = APIRouter(prefix="/tasks", tags=["任务"])
 
@@ -77,6 +79,12 @@ def list_tasks(
 def create(data: TaskCreate, identity: WriteIdentity, db: Database) -> TaskResponse:
     require_permission(identity, Permission.CREATE)
     return create_task(db, identity.tenant.id, identity.user.id, data)
+
+
+@router.post("/name-suggestion", operation_id="suggestTaskName")
+def suggest_name(data: TaskScope, identity: WriteIdentity, db: Database) -> TaskNameSuggestion:
+    require_permission(identity, Permission.CREATE)
+    return TaskNameSuggestion(name=suggest_task_name(db, identity.tenant.id, data))
 
 
 @router.get("/{task_id}", operation_id="getTask")

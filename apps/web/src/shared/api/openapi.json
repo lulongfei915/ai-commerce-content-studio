@@ -981,6 +981,47 @@
         }
       }
     },
+    "/api/v1/tasks/name-suggestion": {
+      "post": {
+        "tags": [
+          "任务"
+        ],
+        "summary": "Suggest Name",
+        "operationId": "suggestTaskName",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskScope"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskNameSuggestion"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{task_id}": {
       "get": {
         "tags": [
@@ -8594,6 +8635,19 @@
         "type": "object",
         "title": "TaskListProgress"
       },
+      "TaskNameSuggestion": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TaskNameSuggestion"
+      },
       "TaskProductAdd": {
         "properties": {
           "expected_version": {
@@ -8882,6 +8936,42 @@
           "referenceable"
         ],
         "title": "TaskResult"
+      },
+      "TaskScope": {
+        "properties": {
+          "product_ids": {
+            "items": {
+              "type": "string",
+              "maxLength": 36,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Product Ids"
+          },
+          "contents": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "main",
+                "detail",
+                "video"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Contents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_ids",
+          "contents"
+        ],
+        "title": "TaskScope"
       },
       "TaskUpdate": {
         "properties": {

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
   ArrowRightOutlined,
   PictureOutlined,
@@ -11,7 +11,7 @@ import { ProductPicker } from '../products/ProductPicker';
 import type { Category, Product } from '../products/api';
 import { ApiError } from '../../shared/api/client';
 import { Modal } from '../../shared/ui/Modal';
-import { addTaskProducts, createTask, purposeLabel, purposes } from './api';
+import { addTaskProducts, createTask, purposeLabel, purposes, suggestTaskName } from './api';
 import type { Purpose, Task } from './api';
 import type { CreationEntry } from './entryPreference';
 import { creationEntries, creationModes } from './navigation';
@@ -33,6 +33,7 @@ export function TaskSetup({
   const [selected, setSelected] = useState<Product[]>(initial ? [initial] : []);
   const [contents, setContents] = useState<Purpose[]>(task ? [] : ['main']);
   const [name, setName] = useState<string | null>(null);
+  const [suggested, setSuggested] = useState('');
   const [entry, setEntry] = useState<CreationEntry>(initialEntry);
   const [adding, setAdding] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -42,10 +43,23 @@ export function TaskSetup({
   const contentsHeading = useId();
   const entryHeading = useId();
   const title = task ? '添加商品到本次制作' : '新建制作';
-  const suggested =
-    selected.length
-      ? `${selected[0].name}${selected.length > 1 ? `等 ${selected.length} 件` : ''}`
-      : '';
+  const canSuggest = !task && selected.length > 0 && contents.length > 0;
+
+  useEffect(() => {
+    setSuggested('');
+    if (!canSuggest || name !== null) return;
+    const controller = new AbortController();
+    void suggestTaskName(
+      { product_ids: selected.map((product) => product.id), contents },
+      token,
+      controller.signal,
+    ).then(({ name: suggestion }) => {
+      if (!controller.signal.aborted) setSuggested(suggestion);
+    }).catch(() => {
+      // The server can still allocate a name at creation time.
+    });
+    return () => controller.abort();
+  }, [canSuggest, selected, contents, name, token]);
 
   async function submit() {
     if (busy || !selected.length || (!task && !contents.length)) return;
@@ -146,14 +160,14 @@ export function TaskSetup({
                   <summary>
                     <span>制作名称</span>{' '}
                     <span className="work-muted">
-                      {name?.trim() || suggested || '选择商品后自动命名'}
+                      {name?.trim() || suggested || (canSuggest ? '选填' : '选择商品和内容后自动命名')}
                     </span>
                   </summary>
                   <input
                     aria-label="任务名称"
                     maxLength={200}
                     value={name ?? suggested}
-                    placeholder={suggested}
+                    placeholder="选填"
                     onChange={(event) => setName(event.target.value)}
                   />
                 </details>

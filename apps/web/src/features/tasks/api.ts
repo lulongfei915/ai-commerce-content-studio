@@ -52,6 +52,15 @@ export function createTask(body: Schema['TaskCreate'], token: string) {
   return mutateTask('/tasks', 'POST', body, token);
 }
 
+export function suggestTaskName(body: Schema['TaskScope'], token: string, signal: AbortSignal) {
+  return apiFetch<Schema['TaskNameSuggestion']>('/tasks/name-suggestion', {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': token },
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
 export function addTaskProducts(task: Task, productIds: string[], token: string) {
   const body: Schema['TaskProductAdd'] = {
     expected_version: task.version,

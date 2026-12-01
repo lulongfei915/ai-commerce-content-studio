@@ -13,10 +13,17 @@ class TaskLifecycleChange(WriteSchema):
     expected_version: int = Field(ge=1)
 
 
-class TaskCreate(WriteSchema):
+class TaskScope(WriteSchema):
     product_ids: list[ResourceId] = Field(min_length=1, max_length=50)
     contents: list[Purpose] = Field(min_length=1, max_length=3)
+
+
+class TaskCreate(TaskScope):
     name: str | None = Field(default=None, max_length=200)
+
+
+class TaskNameSuggestion(BaseModel):
+    name: str
 
 
 class TaskProductAdd(WriteSchema):

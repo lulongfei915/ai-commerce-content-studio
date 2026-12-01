@@ -49,18 +49,48 @@ def create_product(client: TestClient, csrf: str, sku: str, **extra: object) -> 
     return response.json()
 
 
-def test_automatic_task_name_uses_only_the_product_name(client: TestClient) -> None:
+def test_automatic_task_name_uses_product_content_and_date(client: TestClient) -> None:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
     csrf = login(client)
     product = create_product(client, csrf, "NAME")
-    result = client.post(
-        f"{API}/tasks",
-        headers={"X-CSRF-Token": csrf},
-        json={"product_ids": [product["id"]], "contents": ["main", "detail", "video"]},
-    )
+    body = {"product_ids": [product["id"]], "contents": ["video", "main", "detail"]}
+    headers = {"X-CSRF-Token": csrf}
+    timezone = ZoneInfo("Asia/Shanghai")
+    start = datetime.now(timezone).date()
+    suggestion = client.post(f"{API}/tasks/name-suggestion", headers=headers, json=body)
+    assert suggestion.status_code == 200, suggestion.text
+    result = client.post(f"{API}/tasks", headers=headers, json=body)
     assert result.status_code == 201, result.text
-    task = result.json()
-    assert task["name"] == "帆布鞋"
-    assert len(task["positions"]) == 3
+    end = datetime.now(timezone).date()
+    expected = {f"帆布鞋 · 主图、详情素材、带货视频 · {day}" for day in (start, end)}
+    assert suggestion.json()["name"] in expected
+    assert result.json()["name"] in expected
+    assert len(result.json()["positions"]) == 3
+
+
+def test_automatic_task_names_skip_occupied_names_but_custom_names_can_repeat(
+    client: TestClient,
+) -> None:
+    csrf = login(client)
+    product = create_product(client, csrf, "DUPLICATE")
+    headers = {"X-CSRF-Token": csrf}
+    body = {"product_ids": [product["id"]], "contents": ["main"]}
+
+    def create(**extra: str) -> str:
+        result = client.post(f"{API}/tasks", headers=headers, json={**body, **extra})
+        assert result.status_code == 201, result.text
+        return result.json()["name"]
+
+    base = create()
+    assert create(name=base) == base
+    assert create(name=f"{base}（3）") == f"{base}（3）"
+    assert create(name="  ") == f"{base}（2）"
+    suggestion = client.post(f"{API}/tasks/name-suggestion", headers=headers, json=body)
+    assert suggestion.status_code == 200, suggestion.text
+    assert suggestion.json()["name"] == f"{base}（4）"
+    assert create() == f"{base}（4）"
 
 
 def photo(db: Session, file_id: str, tenant: str, user: str, status: str = "ready") -> None:

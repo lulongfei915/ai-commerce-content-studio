@@ -1,14 +1,19 @@
 from collections.abc import Sequence
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.modules.identity.models import Tenant
 from app.modules.products.models import Product
 from app.modules.products.service import product_views
 
 from .models import DeliveryPosition, Task, TaskProduct
-from .schemas import PositionResponse, TaskCreate, TaskResponse, TaskSummary, TaskUpdate
+from .schemas import PositionResponse, TaskCreate, TaskResponse, TaskScope, TaskSummary, TaskUpdate
+
+_PURPOSE_LABELS = {"main": "主图", "detail": "详情素材", "video": "带货视频"}
+_STUDIO_TIMEZONE = timezone(timedelta(hours=8))
 
 
 def get_task(
@@ -105,14 +110,43 @@ def _add_members(
     db.flush()
 
 
+def _available_name(
+    db: Session, tenant: str, products: list[Product], purposes: Sequence[str], *, lock: bool,
+) -> str:
+    product_name = products[0].name + (f"等 {len(products)} 件" if len(products) > 1 else "")
+    content = "、".join(label for purpose, label in _PURPOSE_LABELS.items() if purpose in purposes)
+    day = datetime.now(_STUDIO_TIMEZONE).date()
+    base = f"{product_name} · {content} · {day}"
+    query = select(Task.name).where(
+        Task.tenant_id == tenant,
+        Task.status != "deleted",
+        or_(Task.name == base, Task.name.startswith(f"{base}（", autoescape=True)),
+    )
+    if lock:
+        # Serialize automatic allocations and read names committed since authentication.
+        db.scalar(select(Tenant.id).where(Tenant.id == tenant).with_for_update())
+        query = query.with_for_update()
+    occupied = set(db.scalars(query))
+    candidate = base
+    number = 2
+    while candidate in occupied:
+        candidate = f"{base}（{number}）"
+        number += 1
+    return candidate
+
+
+def suggest_task_name(db: Session, tenant: str, data: TaskScope) -> str:
+    products = _products(db, tenant, data.product_ids)
+    return _available_name(db, tenant, products, data.contents, lock=False)
+
+
 def create_task(db: Session, tenant: str, user: str, data: TaskCreate) -> TaskResponse:
     products = _products(db, tenant, data.product_ids)
     purposes = list(dict.fromkeys(data.contents))
-    product_name = products[0].name + (f"等 {len(products)} 件" if len(products) > 1 else "")
     task = Task(
         tenant_id=tenant,
         created_by=user,
-        name=data.name or product_name,
+        name=data.name or _available_name(db, tenant, products, purposes, lock=True),
     )
     db.add(task)
     db.flush()
