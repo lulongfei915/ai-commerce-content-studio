@@ -13,7 +13,7 @@ from app.modules.assets.models import PrivateFile
 from app.modules.commerce.models import ModelCall
 from app.modules.creation.batch_domain import override, require_unsubmitted
 from app.modules.creation.references import resolve_reference
-from app.modules.creation.schemas import CreationView, ReferenceInput
+from app.modules.creation.schemas import CreationView, ReferenceInput, VideoParameters
 from app.modules.creation.service import REFERENCE_TAG, get_creation, view
 from app.modules.execution.runner import read_media
 from app.modules.execution.service import lock_budget, require_budget
@@ -29,6 +29,8 @@ from app.modules.products.service import get_fact, get_product
 from app.modules.templates.schemas import VersionInput
 from app.shared.entitlements import PaidCallBlocked, check_provider_send
 from app.shared.studio_errors import check_version
+
+from .optimization import COMMON_RULES, ROLE_RULES
 
 router = APIRouter(tags=["提示词辅助"])
 logger = getLogger(__name__)
@@ -102,7 +104,7 @@ def assist(
     if data.kind == "optimize" and not draft.prompt.strip():
         raise HTTPException(422, "prompt_required")
     sources: list[tuple[str, str]] = []
-    context = {
+    context: dict[str, object] = {
         "prompt": draft.prompt,
         "sku": product.sku,
         "facts": get_fact(db, product, product.fact_version).facts,
@@ -114,6 +116,23 @@ def assist(
         file = db.get(PrivateFile, ref.file_id)
         assert file and file.object_key
         sources.append((file.object_key, file.content_type))
+        medium = "视频" if draft.purpose == "video" else "图片"
+        instruction = (
+            f"为电商商品{medium}输出一份可直接生成的中文提示词，只返回正文。"
+            "保持用户原意和当前SKU已核实事实，不编造商品属性、功效或承诺。"
+            "原样保留 [[ref:...]] 素材标签，不添加或删除标签。"
+            + (
+                "按主体、场景、镜头运动和时间顺序组织画面。"
+                if medium == "视频" else "按主体、构图、光线和背景组织画面。"
+            )
+            + "只借鉴参考图的构图、光线和背景。"
+        )
+    else:
+        instruction = COMMON_RULES + ROLE_RULES[draft.purpose]
+        if draft.purpose == "video":
+            context["duration_seconds"] = VideoParameters.model_validate(
+                draft.video_parameters or {}
+            ).duration
     require_budget(db, tenant, settings, settings.assistance_ceiling_cents)
     item = ModelCall(
         tenant_id=tenant,
@@ -125,7 +144,7 @@ def assist(
         reserved_cents=settings.assistance_ceiling_cents,
         evidence={
             "model": assistance_model(settings, reference=bool(sources)),
-            "method_version": "prompt-assist-v2",
+            "method_version": "prompt-assist-v3" if data.kind == "optimize" else "prompt-assist-v2",
             "fact_version": product.fact_version,
             "reference": ref.model_dump() if sources else None,
         },
@@ -134,20 +153,6 @@ def assist(
     db.commit()
     try:
         media = read_media(get_object_storage(), sources) if sources else []
-        medium = "视频" if draft.purpose == "video" else "图片"
-        instruction = (
-            f"为电商商品{medium}输出一份可直接生成的中文提示词，只返回正文。"
-            "保持用户原意和当前SKU已核实事实，不编造商品属性、功效或承诺。"
-            "原样保留 [[ref:...]] 素材标签，不添加或删除标签。"
-            + (
-                "按主体、场景、镜头运动和时间顺序组织画面。"
-                if medium == "视频" else "按主体、构图、光线和背景组织画面。"
-            )
-        ) + (
-            "只借鉴参考图的构图、光线和背景。"
-            if sources
-            else ""
-        )
         check_provider_send(settings)
         text, request, usage = suggest(settings, instruction, context, media)
         if len(text) > 6000:

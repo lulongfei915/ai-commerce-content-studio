@@ -249,6 +249,58 @@ test('quick creation opens company templates in the toolbar and Escape returns f
   expect(trigger).toHaveFocus();
 });
 
+test('quick prompt optimization waits for adoption and can restore the original without generating', async () => {
+  const product: Product = {
+    id: 'sku-1', sku: 'SHOE', name: '帆布鞋', category: 'apparel',
+    version: 1, fact_version: 1, facts: {}, photos: [], readiness: {},
+  };
+  const draft: Draft = {
+    id: 'draft-one', task_id: 'task-one', product_id: product.id, version: 1,
+    purpose: 'main', entry: 'quick', slot: 'primary', prompt: '白底正面拍',
+    parameters: defaults, references: [], template_id: null, template_version: null,
+    video_parameters: null,
+  };
+  const suggestion = '纯白背景，正面平视拍摄，柔光突出鞋面轮廓。';
+  const posts: string[] = [];
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (init?.method !== 'POST') return Response.json([]);
+    posts.push(path);
+    if (path.endsWith('/creations/draft-one/assistances')) {
+      return Response.json({
+        id: 'advice', creation_id: draft.id, source_version: draft.version,
+        original: draft.prompt, suggestion, status: 'ready',
+      });
+    }
+    if (path.endsWith('/assistances/advice/apply'))
+      return Response.json({ ...draft, version: 2, prompt: suggestion });
+    if (path.endsWith('/assistances/advice/undo'))
+      return Response.json({ ...draft, version: 3 });
+    return new Response(null, { status: 404 });
+  });
+  function Editor() {
+    const [selected, onSaved] = useState(draft);
+    const [busy, onBusy] = useState(false);
+    return <QuickEditorFixture product={product} purpose="main" editorId={draft.id}
+      categories={[]} token="test" selected={selected} busy={busy} loading={false}
+      onCreate={vi.fn()} onEdit={vi.fn()} onBusy={onBusy} onSaved={onSaved} />;
+  }
+  render(<Editor />);
+  const prompt = screen.getByRole('textbox', { name: '提示词' });
+  fireEvent.click(screen.getByRole('button', { name: '优化提示词' }));
+  const dialog = within(await screen.findByRole('dialog', { name: '优化提示词' }));
+  expect(await dialog.findByText(suggestion)).toBeVisible();
+  expect(prompt).toHaveTextContent(draft.prompt);
+  fireEvent.click(dialog.getByRole('button', { name: '采用建议' }));
+  await waitFor(() => expect(prompt).toHaveTextContent(suggestion));
+  fireEvent.click(await dialog.findByRole('button', { name: '撤销建议' }));
+  await waitFor(() => expect(prompt).toHaveTextContent(draft.prompt));
+  expect(posts).toEqual([
+    expect.stringMatching(/\/creations\/draft-one\/assistances$/),
+    expect.stringMatching(/\/assistances\/advice\/apply$/),
+    expect.stringMatching(/\/assistances\/advice\/undo$/),
+  ]);
+});
+
 test('quick generation saves edits before submitting and retries with the same request key', async () => {
   const product: Product = {
     id: 'sku-1',

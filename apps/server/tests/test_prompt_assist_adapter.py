@@ -5,6 +5,22 @@ from app.adapters import vision
 from app.shared.config import Settings
 
 
+def test_default_prompt_model_matches_ark_example_and_disables_thinking(monkeypatch) -> None:
+    settings = Settings(_env_file=None, ark_api_key="test", ark_vision_model="vision-endpoint")
+
+    def post(url, *, headers, json, timeout):
+        assert url.endswith("/chat/completions")
+        assert json["model"] == "doubao-seed-2-1-pro-260915"
+        assert json["thinking"] == {"type": "disabled"}
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "id": "request-1",
+            "choices": [{"finish_reason": "stop", "message": {"content": "增强后的提示词"}}],
+        })
+
+    monkeypatch.setattr(vision.httpx, "post", post)
+    assert vision.suggest(settings, "输出提示词", {"prompt": "原文"}, [])[0] == "增强后的提示词"
+
+
 @pytest.mark.parametrize("model", ["doubao-text-endpoint", "deepseek-text-endpoint"])
 def test_prompt_optimization_can_use_a_text_endpoint_without_a_vision_model(
     monkeypatch, model,
@@ -35,6 +51,7 @@ def test_reference_analysis_keeps_the_vision_endpoint(monkeypatch) -> None:
 
     def post(url, *, headers, json: dict, timeout):
         assert json["model"] == "vision-endpoint"
+        assert "thinking" not in json
         assert json["messages"][1]["content"][1]["image_url"]["url"] == image
         return httpx.Response(
             200, request=httpx.Request("POST", url),

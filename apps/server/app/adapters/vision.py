@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 
-from app.shared.config import Settings
+from app.shared.config import DEFAULT_ARK_PROMPT_MODEL, Settings
 
 
 def data_url(mime: str, body: bytes) -> str:
@@ -37,17 +37,20 @@ def suggest(
             {"type": "text", "text": text_context},
             *({"type": "image_url", "image_url": {"url": image}} for image in images),
         ]
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": instruction},
+            {"role": "user", "content": content},
+        ],
+        "max_tokens": 1500,
+    }
+    if not images and model == DEFAULT_ARK_PROMPT_MODEL:
+        payload["thinking"] = {"type": "disabled"}
     response = httpx.post(
         f"{settings.ark_base_url.rstrip('/')}/chat/completions",
         headers={"Authorization": f"Bearer {api_key}"},
-        json={
-            "model": model,
-            "messages": [
-                {"role": "system", "content": instruction},
-                {"role": "user", "content": content},
-            ],
-            "max_tokens": 1500,
-        },
+        json=payload,
         timeout=settings.ark_timeout_seconds,
     )
     response.raise_for_status()

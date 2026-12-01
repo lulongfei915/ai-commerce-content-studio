@@ -6,6 +6,7 @@ from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_ARK_VIDEO_MODEL = "doubao-seedance-2-0-260128"
+DEFAULT_ARK_PROMPT_MODEL = "doubao-seed-2-1-pro-260915"
 
 
 def shared_production(settings: dict[str, Any]) -> bool:
@@ -58,7 +59,7 @@ class Settings(BaseSettings):
     image_tenant_slots: int = Field(default=4, gt=0)
     image_provider_slots: int = Field(default=8, gt=0)
     ark_vision_model: str = ""
-    ark_prompt_model: str = ""
+    ark_prompt_model: str = DEFAULT_ARK_PROMPT_MODEL
     assistance_budget_unlimited: bool = False
     assistance_ceiling_cents: int = Field(default=0, ge=0)
 
