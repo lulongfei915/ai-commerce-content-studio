@@ -284,11 +284,19 @@ test('image details keep source metadata collapsed', async () => {
   expect(within(preview).queryByText('正在加载图片')).not.toBeInTheDocument();
   expect(within(preview).queryByRole('link', { name: '查看大图' })).not.toBeInTheDocument();
   expect(within(preview).getByText('已批准')).toBeInTheDocument();
+  expect(await within(preview).findByText('当前账号无下载权限')).toBeVisible();
   expect(within(preview).getByText('素材信息').closest('details')).not.toHaveAttribute('open');
   expect(within(preview).queryByRole('button', { name: '采用至交付' })).not.toBeInTheDocument();
 
   fireEvent.keyDown(within(preview).getByRole('button', { name: '关闭画布浮层' }), { key: 'Escape' });
   await waitFor(() => expect(resultNode).toHaveFocus());
+});
+
+test('image details explain why an approved, unadopted result cannot be downloaded', async () => {
+  renderCanvas(original, false, [result], true, true, { download: true });
+  const { preview } = await openResultPreview();
+  expect(await within(preview).findByText('尚未选为交付版本')).toBeVisible();
+  expect(within(preview).getByRole('button', { name: '采用至交付' })).toBeVisible();
 });
 
 test('an approved result can be adopted without expanding any details', async () => {

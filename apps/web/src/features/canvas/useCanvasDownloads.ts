@@ -3,19 +3,17 @@ import { apiFetch } from '../../shared/api/client';
 import { isSharedStudio, type Session } from '../auth/session';
 import type { Adoption } from '../tasks/DeliveryChecklist';
 import type { Task } from '../tasks/api';
-import type { CanvasNode } from './api';
 
 type Submission = { status: string; selections: Record<string, string> };
 
-export function useCanvasDownloads(task: Task, session: Session, nodes: CanvasNode[]) {
+export function useCanvasDownloads(task: Task, session: Session, revision: number) {
   const [loaded, setLoaded] = useState<{ key: string; links: Map<string, string> }>();
   const shared = isSharedStudio(session);
   const adopted = task.positions.filter(({ status }) => status === 'adopted');
   const positionIds = adopted.map(({ id }) => id).join('\n');
   const eligible = session.permissions.includes('download') && adopted.length > 0 &&
-    (!shared || adopted.length === task.positions.length) &&
-    nodes.some((node) => node.kind === 'result' && node.media === 'image' && node.status === 'approved');
-  const key = JSON.stringify([task.id, task.version, shared, positionIds]);
+    (!shared || adopted.length === task.positions.length);
+  const key = JSON.stringify([task.id, task.version, shared, positionIds, revision]);
   const taskId = task.id;
 
   useEffect(() => {
@@ -41,7 +39,7 @@ export function useCanvasDownloads(task: Task, session: Session, nodes: CanvasNo
       )) });
     }).catch(() => {});
     return () => controller.abort();
-  }, [eligible, key, nodes, positionIds, shared, taskId]);
+  }, [eligible, key, positionIds, shared, taskId]);
 
   return eligible && loaded?.key === key ? loaded.links : undefined;
 }

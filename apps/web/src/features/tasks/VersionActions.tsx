@@ -4,6 +4,7 @@ import { CheckOutlined, DownloadOutlined, EllipsisOutlined, NodeIndexOutlined } 
 import { Dropdown } from 'antd';
 import { apiDelete, apiFetch, apiWrite } from '../../shared/api/client';
 import type { Session } from '../auth/session';
+import { isSharedStudio } from '../auth/session';
 import { actionError, type Draft } from '../creation/api';
 import { canReviewResult, resultPreview, type TaskResult } from '../creation/results';
 import { photoPreviewUrl } from '../products/preview';
@@ -43,12 +44,13 @@ export function VersionActions({
   readOnly?: boolean;
   disableAdoption?: boolean;
   deliveryActions?: { receipt: string; setBusy: (busy: boolean) => void };
-  previewActions?: { status: ReactNode; onLocate?: () => void };
+  previewActions?: { status: ReactNode; onLocate?: () => void; downloads?: ReadonlyMap<string, string> };
 }) {
   const [asset, setAsset] = useState<TaskResult>();
   const [reason, setReason] = useState('');
   const reasonInput = useRef<HTMLTextAreaElement>(null);
   const [fetchedReceipt, setReceipt] = useState('');
+  const [receiptCheck, setReceiptCheck] = useState<{ path: string; failed: boolean }>();
   const receipt = deliveryActions?.receipt ?? fetchedReceipt;
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -85,9 +87,13 @@ export function VersionActions({
     const ctl = new AbortController();
     void apiFetch<{ version_id: string; download: string } | null>(adoption, { signal: ctl.signal })
       .then((item) => {
-        if (!ctl.signal.aborted) setReceipt(item?.version_id === id ? item.download : '');
+        if (ctl.signal.aborted) return;
+        setReceipt(item?.version_id === id ? item.download : '');
+        setReceiptCheck({ path: adoption, failed: false });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!ctl.signal.aborted) setReceiptCheck({ path: adoption, failed: true });
+      });
     return () => ctl.abort();
   }, [adoption, pos, id, revision, deliveryLayout]);
   useEffect(() => {
@@ -111,12 +117,26 @@ export function VersionActions({
   }, [path, revision, onAssetChange]);
   const canRevoke = !readOnly && asset?.status === 'approved' && session.permissions.includes('review');
   const mayAdopt = !readOnly && !disableAdoption && pos && asset?.status === 'approved' && session.permissions.includes('adopt');
-  const downloadLink = !deliveryLayout && asset?.status === 'approved' && receipt &&
+  const sharedPreview = previewActions && isSharedStudio(session);
+  const previewReceipt = previewActions?.downloads?.get(id) ?? (!sharedPreview ? receipt : '');
+  const downloadUrl = previewActions ? previewReceipt : receipt;
+  const downloadLink = !deliveryLayout && asset?.status === 'approved' && downloadUrl &&
     session.permissions.includes('download') && (
-      <a href={receipt} download className={previewActions ? 'canvas-preview-command' : undefined}>
+      <a href={downloadUrl} download className={previewActions ? 'canvas-preview-command' : undefined}>
         <DownloadOutlined aria-hidden="true" /> 下载采用版本
       </a>
     );
+  let downloadReason = '';
+  if (previewActions && asset && !downloadLink) {
+    if (!session.permissions.includes('download')) downloadReason = '当前账号无下载权限';
+    else if (['pending_review', 'candidate', 'needs_review'].includes(asset.status)) downloadReason = '待审核';
+    else if (asset.status !== 'approved') downloadReason = '该版本未获批准';
+    else if (pos && receiptCheck?.path !== adoption) downloadReason = '正在核验交付版本';
+    else if (pos && receiptCheck?.failed) downloadReason = '暂时无法核验交付版本';
+    else if (sharedPreview && (receipt || (!pos && compatible.some((p) => p.status === 'adopted'))))
+      downloadReason = '等待交付齐套与审核通过';
+    else downloadReason = '尚未选为交付版本';
+  }
   const remove = () => void run(async () => { await apiDelete(adoption, token); setReceipt(''); });
   const adopt = () => void run(async () => {
     const current = await apiFetch<{ version_id: string } | null>(adoption);
@@ -145,7 +165,7 @@ export function VersionActions({
       closeMenu();
     }}>
       {previewActions.status}
-      {(mayAdopt || downloadLink || menuItems.length > 0) && (
+      {(mayAdopt || downloadLink || downloadReason || menuItems.length > 0) && (
         <div className="canvas-preview-actions">
           {mayAdopt && (receipt ? (
             <span className="canvas-preview-adopted"><CheckOutlined aria-hidden="true" /> 已采用</span>
@@ -153,6 +173,14 @@ export function VersionActions({
             <button type="button" className="work-primary" disabled={busy} onClick={adopt}>采用至交付</button>
           ))}
           {downloadLink}
+          {downloadReason && (
+            <span className="canvas-download-unavailable">
+              <button type="button" disabled aria-label="下载采用版本">
+                <DownloadOutlined aria-hidden="true" />
+              </button>
+              <small>{downloadReason}</small>
+            </span>
+          )}
           {menuItems.length > 0 && (
             <Dropdown
               trigger={['click']}

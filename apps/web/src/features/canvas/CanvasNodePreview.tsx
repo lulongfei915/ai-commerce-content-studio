@@ -1,7 +1,7 @@
 import { NodeIndexOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 
-import type { Session } from '../auth/session';
+import { canPreviewVideo, type Session } from '../auth/session';
 import { VersionActions } from '../tasks/VersionActions';
 import type { Task } from '../tasks/api';
 import { nodePreview, type CanvasNode } from './api';
@@ -11,12 +11,14 @@ export function CanvasNodePreview({
   node,
   task,
   session,
+  downloads,
   refresh,
   onLocate,
 }: {
   node: CanvasNode;
   task: Task;
   session: Session;
+  downloads?: ReadonlyMap<string, string>;
   refresh: () => void;
   onLocate: (id: string) => void;
 }) {
@@ -24,7 +26,7 @@ export function CanvasNodePreview({
   const [loadedImage, setLoadedImage] = useState<string>();
   const result = node.kind === 'result';
   const video = node.media === 'video';
-  const videoAllowed = !video || session.permissions.includes('download');
+  const videoAllowed = !video || canPreviewVideo(session);
   const preview = node.previewable && node.file_version && videoAllowed
     ? nodePreview(task.id, node.id, node.file_version, node.source_version ?? undefined)
     : undefined;
@@ -69,9 +71,9 @@ export function CanvasNodePreview({
           </p>
         )}
       </div>
-      {result && !video ? (
+      {result ? (
         <VersionActions id={node.source_id} task={task} session={session} refresh={refresh}
-          showMediaContext={false} previewActions={{ status, onLocate: locate }} />
+          showMediaContext={false} previewActions={{ status, onLocate: locate, downloads }} />
       ) : (
         <div className="canvas-preview-meta">
           {status}

@@ -24,6 +24,7 @@ export function CanvasPanelContent({
   sku,
   canvas,
   boardNodes,
+  downloads,
   task,
   categories,
   session,
@@ -47,6 +48,7 @@ export function CanvasPanelContent({
   sku: string;
   canvas: Canvas;
   boardNodes: FlowNode[];
+  downloads?: ReadonlyMap<string, string>;
   addPosition: (id: string, position?: XYPosition) => void;
   onClose: () => void;
   onRefresh: (draft?: Draft) => Promise<void>;
@@ -191,6 +193,7 @@ export function CanvasPanelContent({
           node={node}
           task={task}
           session={session}
+          downloads={downloads}
           onLocate={onLocate}
           refresh={() => void onRefresh()}
         />

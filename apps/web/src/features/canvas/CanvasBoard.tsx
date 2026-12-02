@@ -114,7 +114,8 @@ function Board(props: BoardProps) {
     nodes, edges, sku, relations, focused, selectedEdge, referenceProjection,
   );
   useInitialCanvasViewport(flow, visibleIds.size, Boolean(canvas.viewport), props.onReady);
-  const downloads = useCanvasDownloads(task, session, canvas.nodes);
+  const [downloadRevision, setDownloadRevision] = useState(0);
+  const downloads = useCanvasDownloads(task, session, downloadRevision);
   const { execution, executionNodes } = useCanvasExecution({
     canvasNodes: canvas.nodes, visibleNodes, taskId: task.id, session,
     draft: props.drafts.find((item) => item.id === editing?.source_id),
@@ -321,6 +322,7 @@ function Board(props: BoardProps) {
     if (draft) onSaved(draft);
     try {
       await reload();
+      setDownloadRevision((value) => value + 1);
     } catch (cause) {
       setError(actionError(cause));
     }
@@ -660,6 +662,7 @@ function Board(props: BoardProps) {
             stage={stage.current}
             sku={sku}
             boardNodes={modelNodes}
+            downloads={downloads}
             addPosition={addPosition}
             onClose={() => clearPanel()}
             pickingReference={pickingReference}
