@@ -69,9 +69,10 @@ test('shows a short reference label in both the batch row and its result heading
   }]);
 
   const list = within(await screen.findByRole('list', { name: '生成项清单' }));
-  const result = await list.findByRole('button', { name: '结果' });
-  fireEvent.click(result);
+  fireEvent.click(await screen.findByRole('button', { name: /^关闭$/ }));
   const title = '主图，参考素材，使用自然光';
+  fireEvent.click(await list.findByTitle(title));
+  expect(list.getByRole('button', { name: '结果' })).toHaveAttribute('aria-pressed', 'true');
   expect(list.getByTitle(title)).toHaveTextContent(title);
   expect(screen.getByRole('heading', { name: `01 · ${title}` })).toBeVisible();
 });

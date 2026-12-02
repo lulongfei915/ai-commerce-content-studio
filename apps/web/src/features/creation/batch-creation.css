@@ -69,6 +69,8 @@
   border-bottom: 1px solid #e8ece8;
 }
 .batch-items > li:last-child { border-bottom: 0; }
+.batch-items > [data-openable] { cursor: pointer; }
+.batch-items > [data-openable]:not(.batch-selected, .batch-invalid):hover { background: #f4f7f2; }
 .batch-items > .batch-selected { background: #eef4e8; box-shadow: inset 2px 0 #76955d; }
 .batch-items > .batch-invalid { background: #fff3ee; box-shadow: inset 2px 0 #ad5946; }
 .batch-items > .batch-empty { display: block; padding: 18px; color: var(--batch-muted); }

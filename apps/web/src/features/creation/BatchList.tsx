@@ -180,10 +180,16 @@ export function BatchList({ task, items, rows, results, selection, invalid, busy
           ? `${item.video_parameters.duration}s · ${parameters.count} 条` : `${parameters.count} 张`}`;
         const context = `${product?.name ?? ''} · ${product?.sku ?? ''} · ${slot?.module || purposeLabel[item.purpose]}`;
         const selected = selection === item.id;
+        const canOpen = Boolean((row || canCreate) && rows && !busy);
         return (
-          <li key={item.id} id={`batch-${item.id}`} className={[
+          <li key={item.id} id={`batch-${item.id}`} data-openable={canOpen || undefined} className={[
             selected && 'batch-selected', invalid === item.id && 'batch-invalid',
-          ].filter(Boolean).join(' ')}>
+          ].filter(Boolean).join(' ')} onClick={(event) => {
+            if (!canOpen || !(event.target instanceof Element) ||
+              event.target.closest('button, a, input, [role="menu"], [role="menuitem"]')) return;
+            const trigger = event.currentTarget.querySelector<HTMLButtonElement>('.batch-item-actions > button');
+            if (trigger) onOpen(item, trigger, row);
+          }}>
             <span className="batch-number">{number}</span>
             <div className="batch-item-content">
               <strong className="batch-item-title" title={batchPrompt(item)}>{batchPrompt(item)}</strong>
