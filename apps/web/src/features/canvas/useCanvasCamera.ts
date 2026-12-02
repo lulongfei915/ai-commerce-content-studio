@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 
 import type { Viewport } from './api';
 import type { FlowNode } from './graph';
+import type { CameraAction } from './CanvasTools';
 
 export function useInitialCanvasViewport(
   flow: ReactFlowInstance<FlowNode>,
@@ -43,9 +44,10 @@ export function useCanvasCamera(
     };
   }, []);
 
-  return async (action: 'in' | 'out' | 'fit' | 'focus', id = focused) => {
+  return async (action: CameraAction, id = focused) => {
     const options = { duration: 160 };
-    if (action === 'in') await flow.zoomIn(options);
+    if (typeof action === 'number') await flow.zoomTo(action, options);
+    else if (action === 'in') await flow.zoomIn(options);
     else if (action === 'out') await flow.zoomOut(options);
     else if (action === 'fit') await flow.fitView({ ...options, padding: 0.16 });
     else await flow.fitView({ ...options, nodes: [{ id }], padding: 0.45, maxZoom: 1.1 });

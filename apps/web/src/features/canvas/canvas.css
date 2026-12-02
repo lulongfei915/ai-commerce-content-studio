@@ -317,12 +317,74 @@
 .canvas-tool-group[aria-label='视口工具'] {
   margin-right: auto;
 }
-.canvas-zoom {
-  width: 40px;
-  text-align: center;
-  color: var(--canvas-muted);
+.canvas-zoom-control { position: relative; }
+.workspace .canvas-zoom {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 68px;
+  min-height: 34px;
+  padding-inline: 4px;
+  border-color: transparent;
+  background: transparent;
   font-variant-numeric: tabular-nums;
 }
+.workspace .canvas-zoom:is(:hover, [aria-expanded='true']) { background: #38383b; }
+.canvas-zoom .anticon { font-size: 10px; }
+.canvas-zoom-popover {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 0;
+  display: grid;
+  width: 158px;
+  padding: 5px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 8px;
+  background: var(--canvas-panel);
+  box-shadow: 0 8px 22px #090a0b66;
+}
+.canvas-zoom-popover form {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 4px;
+  padding-right: 9px;
+  border-radius: 5px;
+  background: #353538;
+}
+.workspace .canvas-zoom-popover input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.workspace .canvas-zoom-popover button {
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.workspace .canvas-zoom-popover button:hover { background: #38383b; }
+.canvas-zoom-popover button:nth-of-type(4) { border-top: 1px solid var(--canvas-border); }
+.canvas-select-icon { transform: rotate(-100deg); }
+[data-grab-mode] :is(.react-flow__pane, .react-flow__node, .canvas-node) { cursor: grab; }
+[data-grab-mode] :is(.react-flow__pane, .react-flow__node, .canvas-node):active { cursor: grabbing; }
+.canvas-restore-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.canvas-restore-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--canvas-border);
+}
+.canvas-restore-list li > div { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.canvas-restore-list small { color: var(--canvas-muted); }
+.canvas-restore-list button { flex: 0 0 auto; }
 .workspace .canvas-tool-button,
 .workspace .canvas-panel-header button {
   display: inline-grid;
@@ -447,13 +509,13 @@
   box-shadow: 0 10px 22px #090a0b66;
 }
 .canvas-add-menu-at-point {
-  top: clamp(8px, var(--menu-y), calc(100% - var(--add-menu-height, 232px)));
+  top: clamp(8px, var(--menu-y), calc(100% - var(--add-menu-height, 256px)));
   left: clamp(8px, var(--menu-x), calc(100% - 204px));
   bottom: auto;
   max-height: calc(100% - 16px);
 }
 .canvas-add-menu-expanded {
-  --add-menu-height: 264px;
+  --add-menu-height: 292px;
 }
 .canvas-menu-group {
   display: grid;
@@ -767,9 +829,59 @@
   padding: 12px;
   color: var(--canvas-muted);
 }
-.canvas-preview-original {
-  justify-self: end;
-  margin: 6px 6px 4px;
+.studio-dialog.canvas-image-lightbox {
+  inset: 0;
+  margin: auto;
+  width: min(1440px, calc(100% - 48px));
+  max-width: none;
+  height: calc(100dvh - 32px);
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #eee;
+  overflow: visible;
+  pointer-events: none;
+}
+.studio-dialog.canvas-image-lightbox[open] {
+  display: grid;
+  grid-template-rows: 40px minmax(0, 1fr) 12px;
+  justify-items: center;
+  align-items: center;
+}
+.canvas-image-lightbox::backdrop {
+  background: #09090aeb;
+}
+.canvas-image-lightbox > header {
+  margin: 0;
+  width: 100%;
+  justify-content: flex-end;
+}
+.studio-dialog.canvas-image-lightbox > header button {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid #ffffff33;
+  border-radius: 8px;
+  background: #242426;
+  color: #fff;
+  font-size: 24px;
+  line-height: 1;
+}
+.canvas-image-lightbox > img:not([hidden]) {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  pointer-events: auto;
+}
+.canvas-image-lightbox > p {
+  margin: 0;
 }
 .canvas-preview-meta,
 .canvas-preview-status,
@@ -882,6 +994,10 @@
 }
 
 @media (max-width: 940px) {
+  .canvas-zoom-popover {
+    left: auto;
+    right: -30px;
+  }
   .canvas-tool-group[aria-label='画布工具'] {
     position: static;
     translate: none;
@@ -917,10 +1033,6 @@
     width: 29px;
     flex-basis: 29px;
   }
-  .canvas-zoom {
-    width: 33px;
-    font-size: 11px;
-  }
   .canvas-start {
     gap: 18px;
   }
@@ -952,8 +1064,5 @@
   .workspace .canvas-tool-button {
     width: 24px;
     flex-basis: 24px;
-  }
-  .canvas-zoom {
-    width: 29px;
   }
 }

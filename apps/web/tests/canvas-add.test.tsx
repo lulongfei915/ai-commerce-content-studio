@@ -99,19 +99,32 @@ test('two image purposes are chosen before creating the node', async () => {
   expect(create).toHaveBeenCalledWith(cup.id, 'main', true);
 });
 
-test('the add menu can explicitly create an image outside the initial delivery scope', async () => {
-  const create = fixture();
+test('the add menu groups the same material sources as quick creation', async () => {
+  fixture();
   fireEvent.click(await screen.findByRole('button', { name: '添加节点' }));
-  fireEvent.click(screen.getByRole('button', { name: '选择图片用途' }));
-  const chooser = await screen.findByRole('dialog', { name: '选择图片用途' });
-  fireEvent.click(within(chooser).getByRole('button', { name: '主图' }));
-  expect(create).toHaveBeenCalledWith(cup.id, 'main', true);
+  const menu = within(screen.getByRole('group', { name: '添加节点' }));
+  expect(menu.queryByRole('button', { name: '选择图片用途' })).not.toBeInTheDocument();
+  for (const name of ['选择商品实拍', '从案例灵感选取', '本地上传', '本任务作品']) {
+    expect(menu.getByRole('button', { name })).toBeVisible();
+  }
+  expect(screen.queryByRole('button', { name: /^任务作品$/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^仅显示选中关系$/ })).not.toBeInTheDocument();
+});
+
+test('the zoom control opens the requested display options', async () => {
+  fixture();
+  fireEvent.click(await screen.findByRole('button', { name: '缩放' }));
+  const panel = within(screen.getByRole('group', { name: '画布缩放' }));
+  expect(panel.getByRole('spinbutton', { name: '缩放倍率' })).toHaveValue(100);
+  expect(panel.getAllByRole('button').map((button) => button.textContent)).toEqual([
+    '放大', '缩小', '适合屏幕', '缩放至 50%', '缩放至 100%',
+  ]);
 });
 
 test('the material picker displays product context without repeating the SKU selector', async () => {
   fixture();
-  fireEvent.click(await screen.findByRole('button', { name: '添加商品素材' }));
-  const picker = await screen.findByRole('dialog', { name: '添加商品素材' });
+  fireEvent.click(await screen.findByRole('button', { name: '选择商品实拍' }));
+  const picker = await screen.findByRole('dialog', { name: '选择商品实拍' });
   expect(within(picker).getByText('001 · 咖啡杯')).toBeInTheDocument();
   expect(within(picker).queryByRole('combobox')).not.toBeInTheDocument();
   expect(picker).toHaveAttribute('aria-modal', 'false');

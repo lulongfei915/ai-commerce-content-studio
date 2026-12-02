@@ -6,7 +6,7 @@ import type { CanvasNode } from './api';
 import type { FlowNode } from './graph';
 
 export function useCanvasExecution({
-  canvasNodes, visibleNodes, taskId, session, draft, actionable, openImageResult,
+  canvasNodes, visibleNodes, taskId, session, draft, actionable, imageActions,
 }: {
   canvasNodes: CanvasNode[];
   visibleNodes: FlowNode[];
@@ -14,7 +14,7 @@ export function useCanvasExecution({
   session: Session;
   draft?: Draft;
   actionable: boolean;
-  openImageResult: (node: CanvasNode) => void;
+  imageActions?: FlowNode['data']['imageActions'];
 }) {
   const canvasJobs = useMemo(() => {
     const jobs = new Map<string, string>();
@@ -28,7 +28,8 @@ export function useCanvasExecution({
   }, [canvasNodes]);
   const execution = useImageExecution(draft, session.csrf_token, taskId, undefined, canvasJobs);
   const executionNodes = visibleNodes.map((node) => {
-    if (node.data.kind !== 'creation' || node.data.media !== 'image') return node;
+    if (node.data.media !== 'image') return node;
+    if (node.data.kind !== 'creation') return { ...node, data: { ...node.data, imageActions } };
     const owner = node.data.source_id;
     const job = execution.jobs[owner];
     const activeId = canvasJobs.get(owner);
@@ -39,7 +40,7 @@ export function useCanvasExecution({
         imageJob: !activeId || activeId === job?.id ? job : undefined,
         updateImageJob:
           actionable && job && canControlExecution(session, job) ? execution.update : undefined,
-        openImageResult,
+        imageActions,
       },
     };
   });

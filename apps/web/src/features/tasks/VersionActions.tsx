@@ -138,7 +138,12 @@ export function VersionActions({
     ...(canRevoke ? [{ key: 'revoke', label: '撤回批准', danger: true }] : []),
   ];
   const previewRow = previewActions && (
-    <div className="canvas-preview-meta">
+    <div className="canvas-preview-meta" onKeyDownCapture={(event) => {
+      if (!menuOpen || event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu();
+    }}>
       {previewActions.status}
       {(mayAdopt || downloadLink || menuItems.length > 0) && (
         <div className="canvas-preview-actions">
@@ -159,7 +164,6 @@ export function VersionActions({
               autoFocus
               menu={{
                 items: menuItems,
-                onKeyDown: (event) => { if (event.key === 'Escape') closeMenu(); },
                 onClick: ({ key }) => {
                   closeMenu();
                   if (key === 'locate') previewActions.onLocate?.();
@@ -169,8 +173,7 @@ export function VersionActions({
               }}
             >
               <button ref={menuTrigger} type="button" className="canvas-preview-more" disabled={busy}
-                aria-label="更多操作" title="更多操作" aria-haspopup="menu" aria-expanded={menuOpen}
-                onKeyDown={(event) => { if (menuOpen && event.key === 'Escape') closeMenu(); }}>
+                aria-label="更多操作" title="更多操作" aria-haspopup="menu" aria-expanded={menuOpen}>
                 <EllipsisOutlined aria-hidden="true" />
               </button>
             </Dropdown>

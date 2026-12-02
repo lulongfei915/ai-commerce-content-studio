@@ -190,12 +190,18 @@ try {
           permissions: ['view', 'create', 'download'],
         });
       if (path === '/tasks') return ok({ items: [task], next_cursor: null });
+      if (previewOnly && path === '/tasks/t/review-submission') return ok(null);
+      if (previewOnly && path === '/delivery-positions/position/adoption') {
+        return ok({ version_id: 'o', download: '/src/features/tasks/sneaker-white.jpg' });
+      }
       if (path === '/tasks/t')
         return ok(materialsOnly ? {
           ...task, products: [{ ...product, photos: [...product.photos, sidePhoto] }],
         } : quick ? {
           ...task,
           positions: [{ ...task.positions[0], purpose: 'video' }],
+        } : previewOnly ? {
+          ...task, positions: [{ ...task.positions[0], status: 'adopted' }],
         } : task);
       if (path === '/tasks/t/creations') return ok(quick ? [draft] : []);
       if (path === '/assets' && companyMaterialsOnly) {
@@ -263,7 +269,7 @@ try {
         contentType: 'image/svg+xml',
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384"><rect width="384" height="384" fill="#888"/></svg>',
       });
-      if (previewOnly && path.endsWith('/canvas/preview/result%3Ao') && url.searchParams.has('detailed'))
+      if (previewOnly && path.endsWith('/canvas/preview/result%3Aportrait') && url.searchParams.has('detailed'))
         return route.fulfill({ status: 503 });
       if (path.endsWith('/canvas/preview/upload%3Aphoto')) photoReads++;
       if (path.includes('/preview'))
@@ -290,7 +296,7 @@ try {
             ...(!video && imageStatus ? [{
               id: 'result:o', kind: 'result', source_id: 'o', source_creation_id: draft.id,
               execution_id: 'job', media: 'image', label: '图片结果', product_id: product.id,
-              status: imageStatus, previewable: imageStatus === 'pending_review',
+              status: previewOnly ? 'approved' : imageStatus, previewable: imageStatus === 'pending_review',
               file_id: imageStatus === 'pending_review' ? 'generated-image' : null,
               file_version: imageStatus === 'pending_review' ? 1 : null,
               ...(previewOnly ? { width: 1100, height: 880 } : {}),
@@ -614,7 +620,9 @@ try {
       const target = page.locator('.react-flow__node[data-id="creation:d"]');
       const frame = target.locator('.canvas-node-media');
       const picture = frame.getByRole('img', { name: '生成图片' });
-      const button = frame.getByRole('button', { name: '预览生成图片' });
+      const actions = target.getByRole('group', { name: '图片操作' });
+      const button = actions.getByRole('button', { name: '预览' });
+      const download = actions.getByRole('link', { name: '下载采用版本' });
       const preview = page.getByRole('dialog', { name: '图片结果预览' });
       await expect.poll(() => picture.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
       const aspect = (element) => element.evaluate((el) => el.clientWidth / el.clientHeight);
@@ -630,31 +638,32 @@ try {
       }
       await expect(frame).toBeInViewport({ ratio: 0.99 });
       if (touch) {
-        await expect(button).toHaveCSS('opacity', '1');
-        await expect(button).toHaveCSS('min-height', '40px');
+        await expect(actions).toHaveCSS('opacity', '1');
+        await expect(button).toHaveCSS('min-height', '44px');
       } else {
-        await expect(button).toHaveCSS('opacity', '0');
-        await expect(button).toHaveCSS('pointer-events', 'none');
-        await frame.hover({ position: { x: 5, y: 48 } });
-        await expect(button).toHaveCSS('opacity', '1');
-        await expect(button).toHaveCSS('width', '32px');
-        await expect(button).toHaveCSS('height', '32px');
+        await expect(actions).toHaveCSS('opacity', '0');
+        await expect(actions).toHaveCSS('pointer-events', 'none');
+        await frame.hover();
+        await expect(actions).toHaveCSS('opacity', '1');
+        await expect(button).toHaveCSS('width', '34px');
         await button.hover();
-        await expect(button).toHaveCSS('opacity', '1');
+        await expect(actions).toHaveCSS('opacity', '1');
         await page.mouse.move(width - 1, 120);
-        await expect(button).toHaveCSS('opacity', '0');
+        await expect(actions).toHaveCSS('opacity', '0');
         await frame.hover();
         await button.hover();
       }
-      const [frameBox, buttonBox, portBox] = await Promise.all([
-        frame.boundingBox(), button.boundingBox(),
-        target.locator('[data-handleid="output"]').boundingBox(),
+      const [headingBox, actionBox] = await Promise.all([
+        target.locator('.canvas-node-heading').boundingBox(), actions.boundingBox(),
       ]);
-      const inset = touch ? 6 : 8;
-      assert(Math.abs(buttonBox.y - frameBox.y - inset) < 1);
-      assert(Math.abs(frameBox.x + frameBox.width - buttonBox.x - buttonBox.width - inset) < 1);
-      assert(buttonBox.x + buttonBox.width < portBox.x, 'Preview must clear the output port');
+      assert(actionBox.y + actionBox.height <= headingBox.y, 'Actions must stay above the node title');
+      await expect(actions).toBeInViewport({ ratio: 1 });
+      await expect(download).toHaveAttribute('href', '/src/features/tasks/sneaker-white.jpg');
+      const [saved] = await Promise.all([page.waitForEvent('download'), download.click()]);
+      assert.equal(saved.suggestedFilename(), 'sneaker-white.jpg');
       await page.screenshot({ path: resolve(artifacts, `image-preview-${width}.png`) });
+      const camera = page.locator('.react-flow__viewport');
+      const transform = await camera.evaluate((element) => element.style.transform);
       if (touch) {
         await button.tap();
       } else {
@@ -662,22 +671,20 @@ try {
         await expect(preview).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(preview).toBeHidden();
-        await page.mouse.move(width - 1, 120);
-        await target.focus();
-        await expect(button).toHaveCSS('opacity', '0');
-        await page.keyboard.press('Tab');
         await expect(button).toBeFocused();
-        await expect(button).toHaveCSS('opacity', '1');
-        await expect(button).toHaveCSS('outline-style', 'solid');
+        await expect(actions).toHaveCSS('opacity', '1');
         await page.keyboard.press('Enter');
       }
       await expect(preview).toBeVisible();
       const previewImage = preview.getByRole('img', { name: '生成图片' });
-      await expect(previewImage).toHaveAttribute('src', await picture.getAttribute('src'));
+      await expect(previewImage).toHaveAttribute('src', `${await picture.getAttribute('src')}&detailed=true`);
       await expect(previewImage).toBeVisible();
       await expect.poll(() => previewImage.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
-      await expect(preview.getByRole('link', { name: '查看大图' })).toHaveAttribute('href', /&detailed=true$/);
+      await expect(previewImage).toBeInViewport({ ratio: 1 });
+      await expect(preview.getByRole('link')).toHaveCount(0);
+      await page.screenshot({ path: resolve(artifacts, `image-lightbox-${width}.png`) });
       await page.keyboard.press('Escape');
+      await expect.poll(() => camera.evaluate((element) => element.style.transform)).toBe(transform);
       const edge = page.locator('.react-flow__edge-path');
       const initialEdge = await edge.getAttribute('d');
       const name = await target.locator('.canvas-node-heading b').textContent();
@@ -685,6 +692,11 @@ try {
       await target.getByRole('button', { name: '下一张' }).click();
       await expect(target.locator('.canvas-node-heading b')).toHaveText(name);
       await expect.poll(() => picture.evaluate((img) => img.naturalHeight)).toBe(1650);
+      await expect(download).toHaveCount(0);
+      await button.click();
+      await expect(previewImage).toHaveAttribute('src', await picture.getAttribute('src'));
+      await expect(previewImage).toBeVisible();
+      await preview.getByRole('button', { name: '关闭' }).click();
       if (previewLayout) {
         await expect(target.locator('.canvas-node-heading')).toContainText('1100 × 1650');
         await expect.poll(() => aspect(frame)).toBeCloseTo(1100 / 1650, 1);
@@ -708,14 +720,14 @@ try {
       if (previewLayout) await expect(target.locator('.canvas-node-heading')).toContainText('1100 × 880');
       await expect(edge).toHaveAttribute('d', initialEdge);
 
-      const moveCanvas = page.getByRole('button', { name: '移动画布', exact: true });
+      const moveCanvas = page.getByRole('button', { name: '抓手工具', exact: true });
       await moveCanvas.click();
       await expect(moveCanvas).toHaveAttribute('aria-pressed', 'true');
       if (touch) {
         await button.tap();
       } else {
         await frame.hover();
-        await expect(button).toHaveCSS('opacity', '1');
+        await expect(actions).toHaveCSS('opacity', '1');
         await button.click();
       }
       await expect(preview).toBeVisible();
@@ -880,7 +892,7 @@ try {
       await expect(entry.locator('.anticon')).toHaveCSS('color', 'rgb(228, 228, 228)');
       await expect(entry.locator('.anticon')).toHaveCSS('background-color', 'rgb(45, 45, 45)');
     }
-    await expect(page.getByRole('button', { name: '选择节点', exact: true }))
+    await expect(page.getByRole('button', { name: '选择工具', exact: true }))
       .toHaveCSS('background-color', 'rgb(232, 232, 232)');
     await page.screenshot({ path: resolve(artifacts, `empty-${width}.png`) });
     const addNode = page.getByRole('button', { name: '添加节点', exact: true });
@@ -902,15 +914,15 @@ try {
     await expect(focusTip).toBeHidden();
     await addNode.focus();
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('tooltip', { name: '任务作品', exact: true })).toBeVisible();
-    await start.getByRole('button', { name: '添加商品素材' }).click();
-    await expect(page.getByRole('dialog', { name: '添加商品素材' })).toBeVisible();
+    await expect(page.getByRole('tooltip', { name: '选择工具', exact: true })).toBeVisible();
+    await start.getByRole('button', { name: '选择商品实拍' }).click();
+    await expect(page.getByRole('dialog', { name: '选择商品实拍' })).toBeVisible();
     await page.keyboard.press('Escape');
     empty = false;
     await reloadTask();
     const target = page.locator('.react-flow__node[data-id="creation:d"]');
     const composer = page.getByRole('dialog', { name: '图片生成', exact: true });
-    const zoom = page.getByLabel('缩放倍率');
+    const zoom = page.getByRole('button', { name: '缩放', exact: true });
     await expect(target.locator('.canvas-node-media')).toBeVisible();
     await expect(target.locator('.canvas-node-heading')).toContainText('草稿');
     await expect(target.locator('.canvas-node-meta')).toHaveCount(0);

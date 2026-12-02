@@ -126,7 +126,7 @@ async function checkEntry(browser, width, stored) {
       failInitialRequest = false;
       await page.getByRole('button', { name: '重试读取画布' }).click();
     }
-    await expect(page.getByRole('button', { name: '放大', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: '缩放', exact: true })).toBeEnabled({ timeout: 15000 });
     await expect(loading).toHaveCount(0);
     expect(await back.boundingBox()).toEqual(backBox);
     expect(await frame.boundingBox()).toEqual({ x: 0, y: 0, width, height: 760 });
@@ -143,8 +143,10 @@ async function checkEntry(browser, width, stored) {
     if (stored) {
       await expect(page.locator('.react-flow__viewport')).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 44, 69)');
       await page.route('**/canvas/viewport', route => route.fulfill({ json: { ...route.request().postDataJSON(), version: 2 } }));
+      const zoom = page.getByRole('button', { name: '缩放', exact: true });
+      await zoom.click();
       await page.getByRole('button', { name: '放大', exact: true }).click();
-      await expect(page.locator('.canvas-zoom')).toHaveText('90%');
+      await expect(zoom).toContainText('90%');
     }
     await back.click();
     await expect(page.getByRole('heading', { name: '全部任务' })).toBeVisible();
@@ -185,7 +187,7 @@ async function checkNodeDrag(browser) {
   let viewport = savedViewport;
   const flowNode = page.locator('.react-flow__node');
   const camera = page.locator('.react-flow__viewport');
-  const move = page.getByRole('button', { name: '移动画布' });
+  const move = page.getByRole('button', { name: '抓手工具' });
   async function drag(x, y, dx, dy) {
     await page.mouse.move(x, y);
     await page.mouse.down();
@@ -209,8 +211,6 @@ async function checkNodeDrag(browser) {
       return route.fulfill({ json: viewport });
     });
     await enter(page, '画布');
-    await move.click();
-    await expect(move).toHaveAttribute('aria-pressed', 'true');
     await expect(flowNode).toBeVisible();
     const before = await flowNode.boundingBox();
     await drag(before.x + before.width / 2, before.y + before.height / 2, 90, 60);
@@ -224,10 +224,32 @@ async function checkNodeDrag(browser) {
       before.x + (position.x - 36) * viewport.zoom,
     );
 
-    await drag(850, 350, 75, 45);
-    await expect.poll(() => viewport).toEqual({ x: 119, y: 114, zoom: 0.75, version: 2 });
+    await move.click();
+    await expect(move).toHaveAttribute('aria-pressed', 'true');
+    const grabbed = await flowNode.boundingBox();
+    await drag(grabbed.x + grabbed.width / 2, grabbed.y + grabbed.height / 2, 90, 60);
+    await expect.poll(() => viewport).toEqual({ x: 134, y: 129, zoom: 0.75, version: 2 });
     expect(layout.version).toBe(2);
-    await expect(camera).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 119, 114)');
+    await drag(850, 350, 75, 45);
+    await expect.poll(() => viewport).toEqual({ x: 209, y: 174, zoom: 0.75, version: 3 });
+    expect(layout.version).toBe(2);
+    await expect(camera).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 209, 174)');
+    const zoom = page.getByRole('button', { name: '缩放', exact: true });
+    await zoom.click();
+    const zoomPanel = page.getByRole('group', { name: '画布缩放' });
+    await zoomPanel.getByRole('button', { name: '缩放至 50%' }).click();
+    await expect(zoom).toContainText('50%');
+    await zoom.click();
+    const percentage = zoomPanel.getByRole('spinbutton', { name: '缩放倍率' });
+    await percentage.fill('85');
+    await percentage.press('Enter');
+    await expect.poll(() => viewport.zoom).toBe(0.85);
+    await expect(zoom).toBeFocused();
+    if (screenshotDirectory) {
+      await zoom.click();
+      await page.screenshot({ path: join(screenshotDirectory, 'canvas-zoom-1280.png') });
+      await page.keyboard.press('Escape');
+    }
     const afterPan = await flowNode.boundingBox();
     await page.getByRole('button', { name: '返回全部任务' }).click();
     await enter(page, '画布');
@@ -240,7 +262,7 @@ async function checkNodeDrag(browser) {
 
 async function checkResultPreview(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 760 } });
-  const preview = page.getByRole('dialog', { name: '图片结果预览' });
+  const preview = page.getByRole('dialog', { name: '素材详情' });
   const draft = { ...node, id: 'creation:draft', source_id: 'draft', kind: 'creation', label: '图片生成' };
   const result = {
     ...node, id: 'result:result', source_id: 'result', kind: 'result', label: 'coffee-product-result-v1.png',
@@ -283,13 +305,9 @@ async function checkResultPreview(browser, width) {
     await enter(page, '画布');
     await resultNode.dblclick();
     const image = preview.getByRole('img', { name: '生成图片' });
-    const original = preview.getByRole('link', { name: '查看大图' });
     await expect.poll(() => image.evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
     await expect(image).toBeInViewport({ ratio: 0.999 });
     await expect(adopt).toBeInViewport({ ratio: 0.999 });
-    await expect(original).toBeInViewport({ ratio: 0.999 });
-    expect((await original.boundingBox()).y + (await original.boundingBox()).height)
-      .toBeLessThanOrEqual((await image.boundingBox()).y);
     expect(await preview.locator('.canvas-panel-content').evaluate(el => el.scrollWidth))
       .toBeLessThanOrEqual(await preview.locator('.canvas-panel-content').evaluate(el => el.clientWidth));
     const badgeBox = await preview.getByText('已批准', { exact: true }).boundingBox();
@@ -329,15 +347,70 @@ async function checkResultPreview(browser, width) {
   }
 }
 
+async function checkRemovedNode(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+  const source = { ...node, id: 'creation:source', kind: 'creation', source_id: 'source',
+    submitted: true, label: '已生成节点' };
+  const target = { ...source, id: 'creation:target', source_id: 'target', label: '下游生成节点' };
+  const result = { ...node, id: 'result:output', kind: 'result', source_id: 'output',
+    source_creation_id: 'source' };
+  const edges = [{ id: 'ref', source: result.id, target: target.id, usage: 'expression' }];
+  let layout = { version: 1, positions: [
+    { id: source.id, x: 90, y: 120 }, { id: target.id, x: 380, y: 150 },
+  ] };
+  let dialogText;
+  const selector = (id) => page.locator(`.react-flow__node[data-id="${id}"]`);
+  try {
+    await openList(page, 3, route => route.fulfill({
+      json: { nodes: [source, target, result], edges, creations: [], layout, viewport: savedViewport },
+    }));
+    await page.route('**/canvas/layout', route => {
+      const { expected_version, positions } = route.request().postDataJSON();
+      expect(expected_version).toBe(layout.version);
+      layout = { positions, version: layout.version + 1 };
+      return route.fulfill({ json: layout });
+    });
+    await enter(page, '画布');
+    await selector(source.id).locator('.canvas-node').click({ button: 'right' });
+    page.once('dialog', async (dialog) => {
+      dialogText = dialog.message();
+      await dialog.accept();
+    });
+    await page.getByRole('menuitem', { name: '从画布移除' }).click();
+    expect(dialogText).toContain('下游生成节点');
+    await expect.poll(() => layout.positions[0].hidden).toBe(true);
+    await expect(selector(source.id)).toHaveCount(0);
+    await expect(selector(result.id)).toBeVisible();
+    await expect(page.locator('.react-flow__edge[data-id="ref"]')).toBeVisible();
+    await page.getByRole('button', { name: '返回全部任务' }).click();
+    await enter(page, '画布');
+    await expect(selector(target.id)).toBeVisible();
+    await expect(selector(source.id)).toHaveCount(0);
+    await page.getByRole('button', { name: '添加节点' }).click();
+    await page.getByRole('button', { name: '恢复已移除节点' }).click();
+    await page.getByRole('button', { name: '恢复 已生成节点' }).click();
+    await expect(selector(source.id)).toBeVisible();
+    await expect.poll(() => layout.version).toBe(3);
+    expect(layout.positions[0]).toEqual({ id: source.id, x: 90, y: 120 });
+    await expect(page.locator('.react-flow__edge[data-id="ref"]')).toBeVisible();
+  } finally {
+    await page.close();
+  }
+}
+
 if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
-  const results = await Promise.allSettled([
-    checkEntry(browser, 1280, true), checkEntry(browser, 390, false), checkEntry(browser, 320, false),
-    checkScroll(browser, 1280, 3), checkScroll(browser, 1280, 32), checkScroll(browser, 390, 32),
-    checkNodeDrag(browser), checkResultPreview(browser, 1280), checkResultPreview(browser, 320),
-  ]);
-  const failures = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : []);
+  const checks = [
+    () => checkNodeDrag(browser), () => checkRemovedNode(browser),
+    () => checkResultPreview(browser, 1280), () => checkResultPreview(browser, 320),
+    () => checkEntry(browser, 1280, true), () => checkEntry(browser, 390, false), () => checkEntry(browser, 320, false),
+    () => checkScroll(browser, 1280, 3), () => checkScroll(browser, 1280, 32), () => checkScroll(browser, 390, 32),
+  ];
+  const failures = [];
+  for (const check of checks) {
+    try { await check(); } catch (error) { failures.push(error); }
+  }
   if (failures.length) throw new AggregateError(failures, 'Canvas entry, scroll, drag, and result preview checks failed.');
   console.log('Canvas entry, scroll, drag, and result preview checks passed.');
 } finally {

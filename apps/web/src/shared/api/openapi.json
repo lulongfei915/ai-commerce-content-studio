@@ -5860,6 +5860,18 @@
               }
             ],
             "title": "Execution Id"
+          },
+          "submitted": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted"
           }
         },
         "type": "object",
@@ -7228,6 +7240,18 @@
             "type": "string",
             "pattern": "^(creation|upload|case|result):[^:]{1,36}$",
             "title": "Id"
+          },
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
           }
         },
         "additionalProperties": false,

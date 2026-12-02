@@ -29,7 +29,7 @@ export function CanvasAddPicker({
   onProductDetails?: () => void;
 }) {
   const choosePhotos = product && photos;
-  const title = !product ? '选择商品 SKU' : photos ? '添加商品素材' : '选择图片用途';
+  const title = !product ? '选择商品 SKU' : photos ? '选择商品实拍' : '选择图片用途';
   return (
     <CanvasPanel title={title} stage={stage} point={point} trigger={origin} busy={busy}
       onClose={onClose} editor={false} nonmodal compact={!choosePhotos}>

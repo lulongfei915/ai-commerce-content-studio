@@ -1644,6 +1644,8 @@ export interface components {
             referenceable: boolean;
             /** Execution Id */
             execution_id?: string | null;
+            /** Submitted */
+            submitted?: true | null;
         };
         /** CanvasView */
         CanvasView: {
@@ -2098,6 +2100,8 @@ export interface components {
             y: number;
             /** Id */
             id: string;
+            /** Hidden */
+            hidden?: true | null;
         };
         /** OutputState */
         OutputState: {

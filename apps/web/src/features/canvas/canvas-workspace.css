@@ -319,7 +319,7 @@
   .canvas-image-present .canvas-node-media img {
     border-radius: inherit;
   }
-  .canvas-image-present .canvas-node-media > :is(.canvas-inline-preview, .canvas-inline-controls) {
+  .canvas-image-present .canvas-node-media > .canvas-inline-controls {
     left: calc(100% - 2px);
     right: auto;
   }
@@ -339,43 +339,65 @@
   aspect-ratio: 16 / 9;
   background: transparent;
 }
-.canvas-node-media > .canvas-inline-preview {
+.canvas-image-actions {
   position: absolute;
-  inset: 8px 8px auto auto;
+  inset: auto auto calc(100% + 24px) 50%;
+  translate: -50% 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #48484c;
+  border-radius: 8px;
+  background: #232325;
+  box-shadow: 0 4px 12px #08080965;
+  color: #f5f5f5;
+}
+.workspace .canvas-image-actions > :is(a, button) {
   display: grid;
   place-items: center;
-  box-sizing: border-box;
-  width: 32px;
-  height: 32px;
-  min-height: 0;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
   padding: 0;
-  border: 1px solid #ffffff40;
+  border: 0;
   border-radius: 6px;
-  background: #202023d9;
-  color: #fff;
+  background: transparent;
+  color: inherit;
   font-size: 16px;
   line-height: 1;
-  opacity: 0;
-  pointer-events: none;
+  text-decoration: none;
 }
-.canvas-node-media:hover > .canvas-inline-preview,
-.canvas-node-media > .canvas-inline-preview:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
+.workspace .canvas-image-actions > :is(a, button):is(:hover, :focus-visible) {
+  background: #414145;
 }
-.canvas-node-media > .canvas-inline-preview:is(:hover, :focus-visible) {
-  background: #202023;
-}
-.canvas-node-media > .canvas-inline-preview:focus-visible {
+.workspace .canvas-image-actions > :is(a, button):focus-visible {
   outline: 2px solid #fff;
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
-@media (hover: none) {
-  .canvas-node-media > .canvas-inline-preview {
-    width: 40px;
-    min-height: 40px;
+@media (hover: hover) {
+  .canvas-image-actions {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .react-flow__node:is(.canvas-focused, .selected) .canvas-image-actions,
+  .canvas-image-present:is(:hover, :focus-within) > .canvas-image-actions {
     opacity: 1;
     pointer-events: auto;
+  }
+  .canvas-image-actions::after {
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 24px;
+    content: '';
+  }
+}
+@media (hover: none) {
+  .workspace .canvas-image-actions > :is(a, button) {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
   }
 }
 .canvas-inline-controls {
@@ -416,7 +438,7 @@
     pointer-events: auto;
   }
 }
-.canvas-stage[data-reference-mode] :is(.canvas-inline-controls, .canvas-inline-preview) {
+.canvas-stage[data-reference-mode] :is(.canvas-inline-controls, .canvas-image-actions) {
   display: none;
 }
 .canvas-image-node .canvas-node-media:has(.canvas-image-activity) .canvas-media-symbol {

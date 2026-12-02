@@ -17,6 +17,7 @@ class Point(WriteSchema):
 
 class NodePosition(Point):
     id: NodeId
+    hidden: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class LayoutEdit(WriteSchema):
@@ -59,6 +60,7 @@ class CanvasNode(BaseModel):
     previewable: bool = False
     referenceable: bool = False
     execution_id: str | None = None
+    submitted: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class CanvasEdge(BaseModel):

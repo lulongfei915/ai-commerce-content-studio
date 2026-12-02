@@ -98,6 +98,14 @@ async function openBenchmark(task, client) {
 
 const node = (id, client = page) => client.locator(`.react-flow__node[data-id="${id}"]:visible`);
 const panel = () => page.getByRole('dialog');
+const openTaskWorks = async () => {
+  await page.getByRole('button', { name: '添加节点', exact: true }).click();
+  await page.getByRole('button', { name: '本任务作品', exact: true }).click();
+};
+const zoomBy = async (label, client = page) => {
+  await client.getByRole('button', { name: '缩放', exact: true }).click();
+  await client.getByRole('button', { name: label, exact: true }).click();
+};
 const shoot = (name, client = page) =>
   client.screenshot({ path: resolve(artifacts, `${name}.png`) });
 
@@ -146,7 +154,7 @@ async function verifySharedResults(task, sku, canvasDraft, quickDraft) {
   const count = (await api(`${base}/canvas`)).nodes.length;
   await navigateEntry('画布');
   await expect(page.getByRole('region', { name: '制作画布' })).toBeVisible();
-  await page.getByRole('button', { name: '任务作品' }).click();
+  await openTaskWorks();
   assert.equal(await preview(panel(), canvas), sharedUrl);
   assert.equal((await api(`${base}/canvas`)).nodes.length, count);
   await preview(panel(), pending);
@@ -155,7 +163,7 @@ async function verifySharedResults(task, sku, canvasDraft, quickDraft) {
   await shoot('08-canvas-shared-results');
   await panel().getByRole('button', { name: '引用到画布' }).click();
   await expect.poll(async () => (await api(`${base}/canvas`)).nodes.length).toBe(count + 1);
-  await page.getByRole('button', { name: '适应全部', exact: true }).click();
+  await zoomBy('适合屏幕');
   await node(`result:${quick.version_id}`).click();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: '移除素材节点' }).click();
@@ -219,7 +227,7 @@ async function verifySharedResults(task, sku, canvasDraft, quickDraft) {
   await page.keyboard.press('Escape');
   await navigateEntry('画布');
   await expect(page.getByRole('region', { name: '制作画布' })).toBeVisible();
-  await page.getByRole('button', { name: '任务作品' }).click();
+  await openTaskWorks();
   assert.equal(await preview(panel(), batch), batchUrl);
   await page.keyboard.press('Escape');
   assert.equal((await api(`${base}/canvas`)).nodes.length, count);
@@ -328,7 +336,7 @@ async function measure(client) {
   }, canvas);
   let drag = await dragTarget();
   if (!drag) {
-    await client.getByRole('button', { name: '适应全部', exact: true }).click();
+    await zoomBy('适合屏幕', client);
     await expect.poll(async () => Boolean((drag = await dragTarget()))).toBe(true);
   }
   assert(drag, 'Expected a generation node inside the test viewport.');
@@ -398,7 +406,7 @@ try {
   await expect(page.getByRole('navigation', { name: '工作区' })).toBeHidden();
   await expect(page.getByRole('button', { name: '返回工作台' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: '创作入口' })).toHaveCount(0);
-  await expect(page.getByLabel('缩放倍率')).toHaveText(/%/);
+  await expect(page.getByRole('button', { name: '缩放', exact: true })).toContainText('%');
   const stage = page.locator('.canvas-stage');
   const stageBox = await stage.boundingBox();
   assert(stageBox.width === 1280 && stageBox.height === 600, 'Canvas should fill the workspace.');
@@ -412,7 +420,7 @@ try {
   await page.keyboard.press('Escape');
   await expect(pointerMenu).toHaveCount(0);
   await shoot('01-empty');
-  await page.getByRole('button', { name: '添加商品素材', exact: true }).click();
+  await page.getByRole('button', { name: '选择商品实拍', exact: true }).click();
   await panel()
     .getByRole('button', { name: /实拍 1/ })
     .click();
@@ -467,18 +475,18 @@ try {
   assert.notEqual(quickDraft.id, firstDraft.id);
   assert.equal(firstDraft.prompt, prompt);
   await navigateEntry('画布');
-  await page.getByRole('button', { name: '适应全部', exact: true }).click();
+  await zoomBy('适合屏幕');
   await expect(page.getByText('已保存', { exact: true })).toBeVisible();
   await node(`creation:${firstDraft.id}`).click();
   await expect(panel().getByLabel('提示词')).toHaveText(prompt);
   await page.keyboard.press('Escape');
   await node(`upload:${redPhoto.id}`).click();
   const nodeBox = await node(`upload:${redPhoto.id}`).boundingBox();
-  const toolBox = await page.getByLabel('节点操作').boundingBox();
+  const toolBox = await node(`upload:${redPhoto.id}`).getByRole('group', { name: '图片操作' }).boundingBox();
   assert(Math.abs(toolBox.x + toolBox.width / 2 - nodeBox.x - nodeBox.width / 2) < 30);
-  await page.getByRole('button', { name: '引用节点', exact: true }).click();
+  await node(`upload:${redPhoto.id}`).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '引用到生成节点' }).click();
   await node(`creation:${firstDraft.id}`).click();
-  await panel().getByRole('button', { name: '连接参考', exact: true }).click();
   await expect(page.locator('.react-flow__edge')).toHaveCount(1);
   await node(`creation:${firstDraft.id}`).click();
   await panel().getByRole('button', { name: '插入参考 1 标签' }).click();
@@ -527,7 +535,7 @@ try {
     .click();
   await expect(page.getByText('已保存', { exact: true })).toBeVisible();
   const beforeZoom = (await api(canvasPath)).viewport;
-  await page.getByRole('button', { name: '缩小', exact: true }).click();
+  await zoomBy('缩小');
   await expect
     .poll(async () => (await api(canvasPath)).viewport?.zoom)
     .toBeLessThan(beforeZoom.zoom);
@@ -619,10 +627,11 @@ try {
     .scrollIntoViewIfNeeded();
   await shoot('06-image-assets');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '仅显示选中关系', exact: true }).click();
+  await node(`creation:${baseDrafts[10].id}`).locator('.canvas-node').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '仅显示选中关系', exact: true }).click();
   await expect(page.locator('.react-flow__edge')).toHaveCount(5);
-  await page.getByRole('button', { name: '仅显示选中关系', exact: true }).click();
-  await page.getByRole('button', { name: '适应全部', exact: true }).click();
+  await page.getByRole('button', { name: '显示全部节点', exact: true }).click();
+  await zoomBy('适合屏幕');
   const desktop = await measure(page);
 
   const shared = process.env.DATABASE_URL
@@ -632,11 +641,11 @@ try {
   await mobilePage.setViewportSize({ width: 390, height: 844 });
   await mobilePage.goto(origin);
   const mobileOpenMs = await openBenchmark(benchmark, mobilePage);
-  await mobilePage.getByRole('button', { name: '适应全部', exact: true }).click();
+  await zoomBy('适合屏幕', mobilePage);
   await expectCanvasMedia(mobilePage);
   const mobile = await measure(mobilePage);
   const mobileNode = node(`creation:${baseDrafts[10].id}`, mobilePage);
-  await mobilePage.getByRole('button', { name: '适应全部', exact: true }).click();
+  await zoomBy('适合屏幕', mobilePage);
   await mobileNode.dblclick();
   const mobilePanel = mobilePage.getByRole('dialog');
   await expect(mobilePanel.getByLabel('提示词')).toBeInViewport();

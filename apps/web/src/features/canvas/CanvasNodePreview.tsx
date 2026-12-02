@@ -1,4 +1,4 @@
-import { ExpandOutlined, NodeIndexOutlined } from '@ant-design/icons';
+import { NodeIndexOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 
 import type { Session } from '../auth/session';
@@ -28,7 +28,6 @@ export function CanvasNodePreview({
   const preview = node.previewable && node.file_version && videoAllowed
     ? nodePreview(task.id, node.id, node.file_version, node.source_version ?? undefined)
     : undefined;
-  const detailed = preview && result && !video ? `${preview}&detailed=true` : undefined;
   const source = node.source_creation_id;
   const locate = source ? () => onLocate(`creation:${source}`) : undefined;
   const status = (
@@ -42,11 +41,6 @@ export function CanvasNodePreview({
   return (
     <div className="canvas-preview">
       <div className="canvas-preview-media">
-        {detailed && (
-          <a className="canvas-preview-original canvas-preview-command" href={detailed} target="_blank" rel="noreferrer">
-            <ExpandOutlined aria-hidden="true" /> 查看大图
-          </a>
-        )}
         {preview && failedPreview !== preview ? (
           video ? (
             <video

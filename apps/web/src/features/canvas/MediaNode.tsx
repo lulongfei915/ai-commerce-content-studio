@@ -2,9 +2,12 @@ import { Handle, Position } from '@xyflow/react';
 import type { NodeProps } from '@xyflow/react';
 import { memo, useState, type MouseEvent } from 'react';
 import {
-  EyeOutlined, LeftOutlined, PictureFilled, PictureOutlined, RightOutlined, VideoCameraOutlined,
+  DownloadOutlined, ExpandOutlined, FileTextOutlined, LeftOutlined, LinkOutlined,
+  PictureFilled, PictureOutlined, RightOutlined, VideoCameraOutlined,
 } from '@ant-design/icons';
+import { Dropdown, Tooltip } from 'antd';
 
+import type { CanvasNode } from './api';
 import type { FlowNode } from './graph';
 import { CanvasImageActivity } from './CanvasImageActivity';
 import { statusLabel } from './status';
@@ -39,46 +42,50 @@ function originalSize(node: Pick<FlowNode['data'], 'width' | 'height'>, preview?
   return { width, height };
 }
 
-function ImageResultControls({ data, results }: {
-  data: FlowNode['data'];
-  results: ReturnType<typeof useImageResults>;
+function ImageActions({ actions, image }: {
+  actions: NonNullable<FlowNode['data']['imageActions']>;
+  image: CanvasNode;
 }) {
-  const { result, index, count, change } = results;
-  if (!result) return null;
-
-  function stop(event: MouseEvent) {
-    event.stopPropagation();
-  }
-
+  const download = image.kind === 'result' && image.status === 'approved'
+    ? actions.downloads?.get(image.source_id) : undefined;
   return (
-    <>
-      {data.openImageResult && (
-        <button
-          type="button"
-          className="canvas-inline-preview nodrag nopan"
-          aria-label="预览生成图片"
-          title="预览生成图片"
-          onClick={(event) => {
-            stop(event);
-            data.openImageResult?.(result.node);
-          }}
-          onDoubleClick={stop}
-        >
-          <EyeOutlined aria-hidden="true" />
+    <div className="canvas-image-actions nodrag nopan" role="group" aria-label="图片操作"
+      onClick={stop} onDoubleClick={stop}>
+      {download && (
+        <Tooltip title="下载采用版本" trigger={['hover', 'focus']} mouseEnterDelay={0.2}>
+          <a href={download} download aria-label="下载采用版本">
+            <DownloadOutlined aria-hidden="true" />
+          </a>
+        </Tooltip>
+      )}
+      <Tooltip title="预览" trigger={['hover', 'focus']} mouseEnterDelay={0.2}>
+        <button type="button" aria-label="预览" onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true });
+          actions.preview(image);
+        }}>
+          <ExpandOutlined aria-hidden="true" />
         </button>
-      )}
-      {count > 1 && (
-        <div className="canvas-inline-controls nodrag nopan" onClick={stop} onDoubleClick={stop}>
-          <button type="button" aria-label="上一张" title="上一张" onClick={() => change(-1)}>
-            <LeftOutlined aria-hidden="true" />
-          </button>
-          <span aria-live="polite">{index + 1}/{count}</span>
-          <button type="button" aria-label="下一张" title="下一张" onClick={() => change(1)}>
-            <RightOutlined aria-hidden="true" />
-          </button>
-        </div>
-      )}
-    </>
+      </Tooltip>
+    </div>
+  );
+}
+
+function stop(event: MouseEvent) {
+  event.stopPropagation();
+}
+
+function ImageResultControls({ index, count, change }: ReturnType<typeof useImageResults>) {
+  if (count < 2) return null;
+  return (
+    <div className="canvas-inline-controls nodrag nopan" onClick={stop} onDoubleClick={stop}>
+      <button type="button" aria-label="上一张" title="上一张" onClick={() => change(-1)}>
+        <LeftOutlined aria-hidden="true" />
+      </button>
+      <span aria-live="polite">{index + 1}/{count}</span>
+      <button type="button" aria-label="下一张" title="下一张" onClick={() => change(1)}>
+        <RightOutlined aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 
@@ -92,6 +99,8 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
   const imageAsset = kind !== 'creation' && media === 'image' && Boolean(preview);
   const inlineResult = imageDraft ? results.result : undefined;
   const imageUrl = inlineResult?.preview ?? (imageAsset ? preview : undefined);
+  const image = inlineResult?.node ?? (imageAsset ? data : undefined);
+  const actions = data.imageActions;
   const previewSize = loaded && loaded.url === imageUrl ? loaded.size : undefined;
   const dimensions = imageUrl ? originalSize(inlineResult?.node ?? data, previewSize) : undefined;
   const imageSize = dimensions ?? previewSize;
@@ -104,8 +113,9 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
   const title = [inlineResult?.node.label ?? label, context, imageAsset ? state : ''].filter(Boolean).join(' · ');
   const imageClass = imageDraft ? ' canvas-image-node' : imageAsset ? ' canvas-image-asset' : '';
   const displayLabel = imageUrl ? data.imageLabel ?? label : label;
-  return (
+  const content = (
     <div className={`canvas-node canvas-node-${kind}${imageClass}${imageUrl ? ' canvas-image-present' : ''}`}
+      data-canvas-node-menu={Boolean(data.nodeMenu || (image && actions)) || undefined}
       style={frameWidth ? { width: frameWidth } : undefined}>
       {kind === 'creation' && (
         <Handle id="input" type="target" position={Position.Left} isConnectable={isConnectable} />
@@ -134,7 +144,7 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
             {media === 'video' ? <VideoCameraOutlined /> : imageDraft ? <PictureFilled /> : <PictureOutlined />}
           </span>
         )}
-        {inlineResult && <ImageResultControls data={data} results={results} />}
+        {inlineResult && <ImageResultControls {...results} />}
         {imageDraft && <CanvasImageActivity data={data} />}
       </div>
       {!imageDraft && !imageAsset && <div className="canvas-node-meta">
@@ -156,6 +166,28 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
           isConnectable={isConnectable && data.referenceable}
         />
       )}
+      {image && actions && <ImageActions image={image} actions={actions} />}
     </div>
+  );
+  if ((!image || !actions) && !data.nodeMenu) return content;
+  return (
+    <Dropdown trigger={['contextMenu']} autoFocus overlayClassName="studio-canvas-menu"
+      menu={{
+        items: [
+          ...(image && actions ? [{ key: 'details', label: '素材详情', icon: <FileTextOutlined aria-hidden="true" /> }] : []),
+          ...(kind !== 'creation' && actions?.reference && data.referenceable
+            ? [{ key: 'reference', label: '引用到生成节点', icon: <LinkOutlined aria-hidden="true" /> }]
+            : []),
+          ...(data.nodeMenu?.items ?? []),
+        ],
+        onClick: (event) => {
+          event.domEvent.stopPropagation();
+          if (event.key === 'reference') actions?.reference?.(data);
+          else if (event.key === 'details' && image) actions?.details(image);
+          else data.nodeMenu?.onClick?.(event);
+        },
+      }}>
+      {content}
+    </Dropdown>
   );
 });

@@ -15,7 +15,7 @@ import { CanvasNodePreview } from './CanvasNodePreview';
 import { attachCanvasReference, referenceCandidates } from './referenceCandidates';
 import type { CanvasProps } from './CanvasPage';
 import { nodePreview } from './api';
-import type { Canvas } from './api';
+import type { Canvas, CanvasNode } from './api';
 import type { FlowNode } from './graph';
 
 export function CanvasPanelContent({
@@ -39,6 +39,8 @@ export function CanvasPanelContent({
   pickingReference,
   execution,
   onPickReference,
+  removedNodes,
+  onRestore,
 }: CanvasProps & {
   panel: PanelState;
   stage: HTMLElement;
@@ -52,6 +54,8 @@ export function CanvasPanelContent({
   pickingReference: boolean;
   execution: ImageExecution;
   onPickReference: () => void;
+  removedNodes: CanvasNode[];
+  onRestore: (id: string) => void;
 }) {
   const [error, setError] = useState('');
   const token = session.csrf_token;
@@ -64,16 +68,16 @@ export function CanvasPanelContent({
   );
   const product = task.products.find((item) => item.id === draft?.product_id);
   const title = {
-    photos: '添加商品素材',
-    cases: '加入案例',
-    upload: '上传素材',
-    results: '任务作品',
+    photos: '选择商品实拍',
+    cases: '从案例灵感选取',
+    upload: '本地上传',
+    results: '本任务作品',
+    restore: '恢复已移除节点',
     image: '图片生成',
     video: '视频生成',
     edit: node?.label ?? '创作设置',
-    preview: node?.kind === 'result'
-      ? node.media === 'video' ? '视频结果预览' : '图片结果预览'
-      : '素材预览',
+    preview: node?.media === 'image' ? '素材详情'
+      : node?.kind === 'result' ? '视频结果预览' : '素材预览',
   }[panel.kind];
   const anchorId = 'id' in panel
     ? node?.source_creation_id && !boardNodes.some((item) => item.id === node.id)
@@ -103,6 +107,7 @@ export function CanvasPanelContent({
       anchor={anchor}
       returnFocusId={anchorId}
       busy={busy}
+      trigger={'origin' in panel ? panel.origin : undefined}
       editor={panel.kind === 'edit'}
       preview={panel.kind === 'preview'}
       suspended={pickingReference}
@@ -161,6 +166,24 @@ export function CanvasPanelContent({
               : undefined
           }
         />
+      )}
+      {panel.kind === 'restore' && (
+        <ul className="canvas-restore-list">
+          {removedNodes.map((item) => {
+            const source = drafts.find((draft) => draft.id === item.source_id);
+            const product = task.products.find((product) => product.id === item.product_id);
+            return (
+              <li key={item.id}>
+                <div>
+                  <strong>{source?.prompt?.trim().slice(0, 48) || item.label}</strong>
+                  {product && <small>{product.sku} · {product.name} · {item.label}</small>}
+                </div>
+                <button type="button" disabled={busy} aria-label={`恢复 ${source?.prompt?.trim().slice(0, 48) || item.label}`}
+                  onClick={() => onRestore(item.id)}>恢复到画布</button>
+              </li>
+            );
+          })}
+        </ul>
       )}
       {panel.kind === 'preview' && (node ? (
         <CanvasNodePreview

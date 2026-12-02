@@ -73,6 +73,22 @@ def test_pending_canvas_image_is_available_for_same_sku_iteration(client, db, mo
     assert (ref["source_id"], ref["source_version"], ref["file_version"]) == (output.id, 1, 2)
     assert client.get(f"{base}/canvas").json()["edges"][0]["id"] == ref["id"]
 
+    layout_path = f"{base}/canvas/layout"
+    point = {"id": f"creation:{source['id']}", "x": 150, "y": 90}
+    hidden = client.put(layout_path, headers=headers, json={
+        "expected_version": 0, "positions": [{**point, "hidden": True}],
+    })
+    assert hidden.status_code == 200, hidden.text
+    canvas = client.get(f"{base}/canvas").json()
+    assert canvas["layout"]["positions"] == [{**point, "hidden": True}]
+    assert canvas["edges"][0]["id"] == ref["id"]
+    assert next(node for node in canvas["nodes"] if node["id"] == point["id"])["submitted"]
+    assert client.get(f"{base}/results").json()[0]["status"] == "pending_review"
+    assert client.put(layout_path, headers=headers, json={
+        "expected_version": 1, "positions": [point],
+    }).status_code == 200
+    assert client.get(f"{base}/canvas").json()["layout"]["positions"] == [point]
+
     path = f"{API}/creations/{target['id']}"
     assert client.get(f"{path}/readiness").json() == {"issues": []}
     monkeypatch.setattr(get_settings(), "image_budget_cents", 2)

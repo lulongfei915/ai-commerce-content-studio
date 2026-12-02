@@ -1,4 +1,5 @@
 import type { Edge, Node, XYPosition } from '@xyflow/react';
+import type { MenuProps } from 'antd';
 
 import type { Draft } from '../creation/api';
 import type { ImageExecution } from '../creation/useImageExecution';
@@ -14,14 +15,20 @@ export type FlowNode = Node<CanvasNode & {
   imageLabel?: string;
   linkedReference?: boolean;
   imageResults?: { node: CanvasNode; preview: string }[];
-  openImageResult?: (node: CanvasNode) => void;
+  imageActions?: {
+    preview: (node: CanvasNode) => void;
+    details: (node: CanvasNode) => void;
+    reference?: (node: CanvasNode) => void;
+    downloads?: ReadonlyMap<string, string>;
+  };
   imageJob?: ImageExecution['job'];
   updateImageJob?: ImageExecution['update'];
+  nodeMenu?: MenuProps;
 }, 'studio'>;
 
 export function projectNodes(
   canvas: Canvas,
-  positions: Map<string, XYPosition>,
+  positions: ReadonlyMap<string, XYPosition & { hidden?: true | null }>,
   task: Task,
 ): FlowNode[] {
   const explicitlyShown = new Set([...positions.keys(), ...canvas.edges.map((edge) => edge.source)]);
@@ -30,6 +37,8 @@ export function projectNodes(
     .map((node) => node.source_id));
   const imageResults = new Map<string, NonNullable<FlowNode['data']['imageResults']>>();
   const inlineIds = new Set<string>();
+  const hiddenOwners = new Set([...positions].filter(([id, point]) => id.startsWith('creation:') && point.hidden)
+    .map(([id]) => id.slice('creation:'.length)));
   for (const node of canvas.nodes) {
     if (node.kind !== 'result' || node.media !== 'image' ||
       !node.source_creation_id || !imageOwners.has(node.source_creation_id)) continue;
@@ -43,6 +52,9 @@ export function projectNodes(
     imageResults.set(node.source_creation_id, results);
   }
   const visible = canvas.nodes.filter((node) => !(
+    positions.get(node.id)?.hidden ||
+    (node.kind === 'result' && node.source_creation_id && hiddenOwners.has(node.source_creation_id) &&
+      !explicitlyShown.has(node.id)) ||
     inlineIds.has(node.id) ||
     (node.kind === 'result' && node.media === 'image' && node.source_creation_id &&
       !node.file_id && (activeImageStatuses.has(node.status) || node.status === 'cancelled'))

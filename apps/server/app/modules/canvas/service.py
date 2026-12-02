@@ -10,6 +10,7 @@ from app.modules.creation.models import Creation
 from app.modules.creation.results import file_ready, pending_canvas_image, result_rows, result_view
 from app.modules.creation.schemas import ReferenceView
 from app.modules.creation.service import view
+from app.modules.execution.models import Execution
 from app.modules.products.models import ProductPhotoBinding
 from app.modules.tasks.models import Task, TaskProduct
 from app.shared.studio_errors import reject
@@ -64,6 +65,15 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
     outputs = result_rows(
         db, tenant, task_id, newest_first=True, include_approved_versions=set(result_products)
     )
+    creation_ids = {draft.id for draft in creations}
+    submitted_ids = {owner.id for _, owner, _ in outputs if owner.id in creation_ids}
+    without_outputs = creation_ids - submitted_ids
+    if without_outputs:
+        submitted_ids.update(db.scalars(
+            select(Execution.creation_id).where(
+                Execution.tenant_id == tenant, Execution.creation_id.in_(without_outputs),
+            ).distinct()
+        ))
     active_status = {
         output.creation_id: output.status
         for output, owner, _ in outputs
@@ -115,6 +125,7 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
             media="video" if draft.purpose == "video" else "image",
             product_id=draft.product_id,
             status=active_status.get(draft.id, "draft"),
+            submitted=True if draft.id in submitted_ids else None,
         )
         for draft in creations
     ]
@@ -242,6 +253,10 @@ def check_positions(canvas: CanvasView, previous: LayoutView) -> None:
     added = set(incoming) - existing
     if added - nodes.keys():
         reject("positions", "canvas_node_unknown")
+    for point in canvas.layout.positions:
+        node = nodes.get(point.id)
+        if point.hidden and node is not None and not (node.kind == "creation" and node.submitted):
+            reject("positions", "canvas_node_not_hideable")
     for identifier in added:
         node = nodes[identifier]
         if node.kind == "result" and node.source_creation_id is None and not node.referenceable:

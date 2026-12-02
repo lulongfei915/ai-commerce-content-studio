@@ -32,18 +32,22 @@ const noop = () => {};
 
 beforeAll(async () => { await import('../src/features/canvas/CanvasPage'); });
 
-function Fixture({ initial, review }: { initial: Draft; review: boolean }) {
+function Fixture({ initial, review, download, adopted }: {
+  initial: Draft; review: boolean; download: boolean; adopted: boolean;
+}) {
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   return (
     <CanvasWorkspace
       task={{ id: 'task', name: '参考测试', status: 'active', version: 1, products: [product],
-        positions: review ? [{ id: 'position', product_id: product.id, purpose: 'main', status: 'unfilled' }] : [],
+        positions: review || adopted ? [{ id: 'position', product_id: product.id, purpose: 'main',
+          status: adopted ? 'adopted' : 'unfilled' }] : [],
       }}
       categories={[]}
       session={{
         user_id: 'person', email: 'studio@example.test', tenant: { id: 'company', slug: 'studio', name: 'Studio' },
-        role: 'designer', permissions: review ? ['view', 'create', 'review', 'adopt'] : ['view', 'create'],
+        role: 'designer', permissions: ['view', 'create',
+          ...(review ? ['review', 'adopt'] as const : []), ...(download ? ['download'] as const : [])],
         csrf_token: 'csrf-test',
       }}
       active="" drafts={[draft]} edits={{}} busy={busy} onBusy={setBusy}
@@ -53,7 +57,8 @@ function Fixture({ initial, review }: { initial: Draft; review: boolean }) {
   );
 }
 
-function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode[] = [], positioned = false, review = false) {
+function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode[] = [], positioned = false,
+  review = false, { download = false, adopted = false } = {}) {
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     unobserve() {}
@@ -66,7 +71,8 @@ function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode
   const beforeCanvasRead = vi.fn<() => void | Promise<void>>();
   let removed = false;
   let resultStatus = 'approved';
-  let receipt: { version_id: string; download: string } | null = null;
+  let receipt: { version_id: string; download: string } | null =
+    adopted ? { version_id: 'result-version', download: '/download' } : null;
   const adopt = vi.fn(() => {
     receipt = { version_id: 'result-version', download: '/download' };
     return Response.json(receipt);
@@ -111,6 +117,7 @@ function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode
     if (url.endsWith('/delivery-positions/position/adoption')) {
       return init?.method === 'PUT' ? adopt() : Response.json(receipt);
     }
+    if (url.endsWith('/tasks/task/review-submission')) return Response.json(null);
     if (url.endsWith('/assets/result-version/revoke')) return revoke(init);
     if (url.endsWith('/assets/result-version')) return Response.json({
       media: 'image', status: resultStatus, task_id: 'task', version: 3, file_version: 2,
@@ -118,13 +125,14 @@ function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode
     });
     return Response.json([]);
   });
-  render(<Fixture initial={initial} review={review} />);
+  render(<Fixture initial={initial} review={review} download={download} adopted={adopted} />);
   return { write, discard, adopt, revoke, beforeCanvasRead };
 }
 
 async function connectFromNodeToolbar() {
-  fireEvent.click(await screen.findByLabelText(source.label));
-  fireEvent.click(await screen.findByRole('button', { name: '引用节点' }));
+  const node = await screen.findByLabelText(source.label);
+  fireEvent.contextMenu(within(node).getByRole('presentation', { hidden: true }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '引用到生成节点' }));
   fireEvent.click(screen.getByLabelText(`${target.label} · ${product.sku}`));
 }
 
@@ -225,14 +233,46 @@ const result: CanvasNode = {
 async function openResultPreview() {
   const resultNode = await screen.findByLabelText(`${result.label} · ${product.sku}`);
   fireEvent.click(resultNode);
-
-  const tools = screen.getByLabelText('节点操作');
-  expect(tools).not.toHaveTextContent(result.label);
-  fireEvent.click(within(tools).getByRole('button', { name: '预览节点' }));
-  return { resultNode, preview: await screen.findByRole('dialog', { name: '图片结果预览' }) };
+  fireEvent.doubleClick(resultNode);
+  return { resultNode, preview: await screen.findByRole('dialog', { name: '素材详情' }) };
 }
 
-test('a result preview shows the detailed image link and keeps source metadata collapsed', async () => {
+test('image preview opens the detailed image directly and returns focus on close', async () => {
+  renderCanvas(original, false, [result], true);
+  const node = await screen.findByLabelText(`${result.label} · ${product.sku}`);
+  const button = within(within(node).getByLabelText('图片操作')).getByLabelText('预览');
+  button.focus();
+  fireEvent.click(button);
+  const preview = await screen.findByRole('dialog', { name: '图片结果预览' });
+  const image = within(preview).getByAltText('生成图片');
+  expect(image).toHaveAttribute('src', expect.stringContaining('file_version=2&source_version=3&detailed=true'));
+  expect(within(preview).getByText('正在加载图片')).toBeVisible();
+  fireEvent.load(image);
+  expect(image).toBeVisible();
+  expect(within(preview).queryByRole('link', { name: '查看大图' })).not.toBeInTheDocument();
+  fireEvent.click(within(preview).getByRole('button', { name: '关闭' }));
+  expect(preview).not.toBeInTheDocument();
+  expect(button).toHaveFocus();
+});
+
+test('only a permitted adopted version has a download in the image actions', async () => {
+  renderCanvas(original, false, [result], true, false, { download: true, adopted: true });
+  const node = await screen.findByLabelText(`${result.label} · ${product.sku}`);
+  const tools = within(node).getByLabelText('图片操作');
+  expect(await within(tools).findByLabelText('下载采用版本')).toHaveAttribute('href', '/download');
+  const upload = screen.getByLabelText(source.label);
+  expect(within(upload).queryByRole('link', { name: '下载采用版本' })).not.toBeInTheDocument();
+});
+
+test('an adopted image has no download action for a viewer without download permission', async () => {
+  renderCanvas(original, false, [result], true, false, { adopted: true });
+  const node = await screen.findByLabelText(`${result.label} · ${product.sku}`);
+  const tools = within(node).getByLabelText('图片操作');
+  expect(within(tools).getByLabelText('预览')).toBeInTheDocument();
+  expect(within(tools).queryByLabelText('下载采用版本')).not.toBeInTheDocument();
+});
+
+test('image details keep source metadata collapsed', async () => {
   renderCanvas(original, false, [result], true);
   const { resultNode, preview } = await openResultPreview();
   expect(screen.queryByLabelText('节点操作')).not.toBeInTheDocument();
@@ -242,8 +282,7 @@ test('a result preview shows the detailed image link and keeps source metadata c
   fireEvent.load(image);
   expect(image).toBeVisible();
   expect(within(preview).queryByText('正在加载图片')).not.toBeInTheDocument();
-  expect(within(preview).getByRole('link', { name: '查看大图' })).toHaveAttribute('href',
-    expect.stringContaining('file_version=2&source_version=3&detailed=true'));
+  expect(within(preview).queryByRole('link', { name: '查看大图' })).not.toBeInTheDocument();
   expect(within(preview).getByText('已批准')).toBeInTheDocument();
   expect(within(preview).getByText('素材信息').closest('details')).not.toHaveAttribute('open');
   expect(within(preview).queryByRole('button', { name: '采用至交付' })).not.toBeInTheDocument();
@@ -289,7 +328,7 @@ test('generated images stay on their source node, with each result available for
   expect(within(draftNode).getByAltText('生成图片')).toHaveAttribute('src', expect.stringContaining('result-version'));
   fireEvent.click(within(draftNode).getByLabelText('下一张'));
   expect(within(draftNode).getByAltText('生成图片')).toHaveAttribute('src', expect.stringContaining('second'));
-  fireEvent.click(within(draftNode).getByLabelText('上一张'));
-  fireEvent.click(within(draftNode).getByLabelText('预览生成图片'));
-  await screen.findByRole('dialog', { name: '图片结果预览' });
+  fireEvent.click(within(draftNode).getByLabelText('预览'));
+  const preview = await screen.findByRole('dialog', { name: '图片结果预览' });
+  expect(within(preview).getByAltText('生成图片')).toHaveAttribute('src', expect.stringContaining('result%3Asecond'));
 });
