@@ -283,10 +283,9 @@ try {
   const assetDrawer = page.getByRole('dialog', { name: '素材详情' });
   await thumbnail.click();
   await expect(assetDrawer.getByRole('img', { name: 'already-saved' })).toBeVisible();
-  await expect(assetDrawer.getByText('商品实拍对照')).toBeVisible();
-  await assetDrawer.getByRole('button', { name: '查看实拍 1' }).click();
+  await expect(assetDrawer.getByRole('group', { name: '商品实拍' })).toBeVisible();
   await expect(assetDrawer.getByRole('img', { name: `${sku.name} · 商品实拍` })).toBeVisible();
-  await assetDrawer.getByRole('button', { name: '查看实拍 1' }).click();
+  await page.screenshot({ path: resolve(output, 'asset-comparison-1280.png') });
   await assetDrawer.getByRole('button', { name: '驳回返工' }).click();
   await expect(assetDrawer.getByLabel('审核意见（驳回必填）')).toBeFocused();
   await page.keyboard.press('Escape');
@@ -298,6 +297,11 @@ try {
   await page.setViewportSize({ width: 390, height: 600 });
   const detail = drawer.getByRole('button', { name: '预览与审核' }).first();
   await detail.click();
+  await expect(assetDrawer.getByRole('group', { name: '生成成果' })).toBeVisible();
+  await assetDrawer.getByRole('button', { name: '实拍', exact: true }).click();
+  await expect(assetDrawer.getByRole('group', { name: '商品实拍' })).toBeVisible();
+  await expect(assetDrawer.getByRole('group', { name: '生成成果' })).toBeHidden();
+  await page.screenshot({ path: resolve(output, 'asset-comparison-390.png') });
   await expect(assetDrawer.getByRole('button', { name: '批准此版本' })).toBeInViewport();
   const previewBox = await assetDrawer.locator('.asset-detail-preview').boundingBox();
   const headingBox = await assetDrawer.getByRole('heading', { name: new RegExp(sku.name) }).boundingBox();

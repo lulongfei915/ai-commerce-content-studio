@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 const origin = process.env.STUDIO_PREVIEW_URL ?? 'http://127.0.0.1:5173';
 const batchEditingOnly = process.argv.includes('--batch-editing-only');
+const feedbackOnly = process.argv.includes('--feedback-only');
 const output = resolve(import.meta.dirname, '../../../output/playwright/workspace-styles');
 const photo = resolve(import.meta.dirname, '../../../prototype/assets/sneaker-white.jpg');
 const uploadName = '微信图片_20261129175037_251_60_reference.jpg';
@@ -36,6 +37,11 @@ try {
       parameters: index ? { ...parameters, ratio: '16:9', count: 2 } : parameters,
       batch_overrides: index ? ['prompt', 'count', 'ratio', 'resolution'] : [],
     }));
+    const result = {
+      task_id: task.id, asset_id: 'asset', version_id: 'v1', label: '咖啡杯主图',
+      product_id: product.id, creation_id: 'first', execution_id: 'job', purpose: 'main',
+      media: 'image', status: 'pending_review', version: 1, file_version: 1, previewable: true,
+    };
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript(() => {
       localStorage.setItem('zaowu-studio-task:studio:user', 'task');
@@ -60,6 +66,12 @@ try {
       }
       if (path === '/tasks/task') return json(task);
       if (path === '/tasks/task/batches/image') return json({ ...parameters, prompt: '', version: 0 });
+      if (feedbackOnly && path === '/tasks/task/batches/image/executions') return json([{
+        item_id: 'first', execution: { id: 'job', media: 'image', submitted_by: 'operator',
+          outputs: [{ id: 'v1', status: 'pending_review' }] },
+      }]);
+      if (feedbackOnly && path === '/tasks/task/results') return json([result]);
+      if (feedbackOnly && path === '/assets/v1') return json(result);
       if (batchEditingOnly && path === '/tasks/task/creations') {
         return json(new URL(route.request().url()).searchParams.get('entry') === 'batch' ? drafts : []);
       }
@@ -150,6 +162,54 @@ try {
       if (await open.isVisible()) await open.click();
       await page.getByRole('navigation', { name: '工作区' }).getByRole('button', { name, exact: true }).click();
     };
+    if (feedbackOnly) {
+      await nav('批量制作');
+      const list = page.getByRole('list', { name: '生成项清单' });
+      const resultRow = list.locator('#batch-first');
+      const editRow = list.locator('#batch-second');
+      const resultAction = resultRow.getByRole('button', { name: '结果', exact: true });
+      await expect(resultAction).toBeEnabled();
+      if (width >= 1100) {
+        await page.getByRole('button', { name: '关闭', exact: true }).click();
+      }
+      await editRow.locator('.batch-item-title').click();
+      await expect(page.getByRole('textbox', { name: '提示词' })).toHaveText('展示商品细节');
+      await page.getByRole('button', { name: '关闭', exact: true }).click();
+      await resultRow.getByRole('button', { name: '第 01 项更多操作' }).click();
+      await expect(page.getByRole('menuitem', { name: '复制生成项' })).toBeVisible();
+      await expect(resultAction).toHaveAttribute('aria-pressed', 'false');
+      await page.keyboard.press('Escape');
+      await resultRow.locator('.batch-item-state').click();
+      const open = page.getByRole('button', { name: '预览第 1 份图片' });
+      await open.click();
+      const detail = page.getByRole('dialog', { name: '素材详情' });
+      const generated = detail.getByRole('group', { name: '生成成果' });
+      const original = detail.getByRole('group', { name: '商品实拍' });
+      await expect(generated).toBeVisible();
+      await expect.poll(() => generated.locator('img').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+      if (hasTouch) {
+        await expect(original).toBeHidden();
+        await detail.getByRole('button', { name: '实拍', exact: true }).click();
+        await expect(generated).toBeHidden();
+      } else {
+        const [left, right] = await Promise.all([generated.boundingBox(), original.boundingBox()]);
+        expect(left.x + left.width).toBeLessThan(right.x);
+      }
+      await expect(original).toBeVisible();
+      const compare = original.getByRole('img', { name: '咖啡杯 · 商品实拍' });
+      await original.getByRole('button', { name: '查看实拍 2' }).click();
+      await expect(compare).toHaveAttribute('src', /detail-photo/);
+      await expect.poll(() => compare.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+      await expect(detail.getByRole('button', { name: '批准此版本' })).toBeInViewport();
+      expect(await detail.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: resolve(output, `asset-comparison-${width}.png`) });
+      await page.keyboard.press('Escape');
+      await expect(open).toBeFocused();
+      expect(errors).toEqual([]);
+      await page.close();
+      console.log(`${width}px batch row and asset comparison passed`);
+      continue;
+    }
     if (batchEditingOnly) {
       await nav('批量制作');
       const list = page.getByRole('list', { name: '生成项清单' });

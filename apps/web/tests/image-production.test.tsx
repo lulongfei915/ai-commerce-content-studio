@@ -238,7 +238,11 @@ test('quick generation reserves result slots before submission and replaces them
   expect(within(cards()[2]).getByTitle('older.png')).toHaveTextContent('帆布鞋 · 主图');
   fireEvent.click(within(cards()[0]).getByRole('button', { name: '查看 new.png' }));
   const detail = screen.getByRole('dialog', { name: '素材详情' });
-  expect(within(detail).getByText('原文件名：new.png')).toBeVisible();
+  expect(within(detail).getByRole('group', { name: '生成成果' })).toBeVisible();
+  expect(within(detail).getByRole('group', { name: '商品实拍' })).toBeVisible();
+  const filename = within(detail).getByText('原文件名：new.png');
+  expect(filename).not.toBeVisible();
+  fireEvent.click(within(detail).getByText('文件信息', { selector: 'summary' }));
 }, 6000);
 
 test('selecting a prompt card previews it without starting a model call', async () => {

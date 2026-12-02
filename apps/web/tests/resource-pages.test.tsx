@@ -284,8 +284,7 @@ test.each(['approved', 'rejected'] as const)(
       'src', expect.stringContaining('detailed=true'),
     );
     expect(dialog.getByText('SHOE · 主图 · 版本 V2')).toBeVisible();
-    expect(dialog.getByRole('heading', { name: '商品实拍对照' })).toBeVisible();
-    fireEvent.click(dialog.getByRole('button', { name: '查看实拍 1' }));
+    expect(dialog.getByRole('group', { name: '商品实拍' })).toBeVisible();
     expect(dialog.getByRole('img', { name: '帆布鞋 · 商品实拍' })).toBeVisible();
 
     const reason = decision === 'rejected' ? '主体与实拍不一致' : '';
