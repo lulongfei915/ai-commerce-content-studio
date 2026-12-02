@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Literal
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -14,7 +15,7 @@ from app.adapters.ark_video import (
     VideoReference,
     matches_video_dimensions,
 )
-from app.adapters.media_probe import InvalidMedia, inspect_media
+from app.adapters.media_probe import InvalidMedia, MediaUnavailable, inspect_media
 from app.adapters.object_storage import ObjectStorage, S3Storage
 from app.adapters.vision import data_url
 from app.modules.assets.models import PrivateFile
@@ -30,6 +31,14 @@ from .sources import verify_sources
 
 REJECTED = {"configuration", "authentication", "invalid_request", "rate_limited"}
 POLL_RETRY = {"provider_timeout", "provider_unavailable", "rate_limited", "invalid_response"}
+VIDEO_VALIDATION_ERRORS = {
+    "invalid_video", "media_type_mismatch", "unsupported_video_dimensions_or_duration",
+    "video_spec_mismatch", "invalid_result_url", "result_too_large", "video_result_url_unavailable",
+}
+
+
+class VideoResultDownloadFailed(Exception):
+    pass
 
 
 def reference_payload(
@@ -57,11 +66,21 @@ def save_result(
     db: Session, job: Execution, output: CreationOutput, step: ImageStep,
     storage: ObjectStorage, settings: Settings, now: datetime,
 ) -> None:
-    body = download(step.result_url or "", settings.max_video_bytes)
+    try:
+        body = download(step.result_url or "", settings.max_video_bytes)
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in (401, 403, 404, 410):
+            raise InvalidMedia("video_result_url_unavailable") from exc
+        raise VideoResultDownloadFailed from exc
+    except httpx.RequestError as exc:
+        raise VideoResultDownloadFailed from exc
+    except ValueError as exc:
+        raise InvalidMedia(str(exc)) from exc
     with TemporaryDirectory(prefix="studio-generated-video-") as directory:
         path = Path(directory) / "result.mp4"
         path.write_bytes(body)
         info = inspect_media(path, "video/mp4")
+    step.result_size = f"{info.width}x{info.height}"
     spec = job.snapshot["video_request"]
     if (
         not matches_video_dimensions(
@@ -88,7 +107,6 @@ def save_result(
         object_key=key,
         expires_at=now,
     ))
-    step.result_size = f"{info.width}x{info.height}"
     step.result_object_key = key
     step.result_url = None
     output.file_id, output.file_version, output.status = output.id, 1, "pending_review"
@@ -193,9 +211,18 @@ def process_video(
             cooldown = 30
         else:
             output.status, step.fee_state = "unknown", "unverified"
-    except InvalidMedia:
-        output.status, step.error = "result_unavailable", "invalid_result"
-        step.result_url = None
+    except InvalidMedia as exc:
+        reason = str(exc)
+        if reason == "media_probe_timeout":
+            output.status, step.error = "save_failed", reason
+        else:
+            output.status = "result_unavailable"
+            step.error = reason if reason in VIDEO_VALIDATION_ERRORS else "invalid_result"
+            step.result_url = None
+    except VideoResultDownloadFailed:
+        output.status, step.error = "save_failed", "result_download_failed"
+    except MediaUnavailable:
+        output.status, step.error = "save_failed", "media_probe_unavailable"
     except Exception:
         if phase == "saving":
             output.status, step.error = "save_failed", "saving_failed"

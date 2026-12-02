@@ -125,6 +125,23 @@
   align-items: center;
   gap: 5px;
 }
+.composer-cancel-slot:empty,
+.composer-execution:empty {
+  display: none;
+}
+.composer-execution ul {
+  list-style: none;
+  padding: 0;
+}
+.composer-execution li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.canvas-composer[data-media='video'] .image-generate {
+  min-inline-size: 112px;
+}
 .workspace .composer-prompt-actions button {
   display: inline-flex;
   align-items: center;

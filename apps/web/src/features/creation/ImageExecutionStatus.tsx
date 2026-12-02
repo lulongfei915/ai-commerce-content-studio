@@ -1,19 +1,27 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { actionError } from './api';
 import { canRetryExecution, executionStatus, type ImageExecution } from './useImageExecution';
 
 export function ImageExecutionStatus({
   execution,
   disabled,
+  compact,
 }: {
   execution: ImageExecution;
   disabled: boolean;
+  compact?: { actions: HTMLElement | null };
 }) {
   const { job, update } = execution;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (!job?.outputs.length) return null;
-  const canCancel = job.outputs.some((output) => output.status === 'queued');
+  const canCancel = job?.outputs.some((output) => output.status === 'queued');
+  const outputs = job?.outputs.filter((output) => !compact ||
+    ['save_failed', 'generation_failed', 'unknown', 'result_unavailable', 'failed'].includes(output.status));
+  const cancel = canCancel && job && (
+    <button type="button" disabled={disabled || busy}
+      onClick={() => void run(`/executions/${job.id}/cancel`)}>取消排队</button>
+  );
 
   async function run(path: string) {
     setBusy(true);
@@ -27,13 +35,13 @@ export function ImageExecutionStatus({
     }
   }
 
-  return (
-    <div className="image-execution">
+  const details = !!outputs?.length && job && (
+    <>
       <ul aria-live="polite">
-        {job.outputs.map((output, index) => (
+        {outputs.map((output) => (
           <li key={output.id}>
             <span className="image-output-status" data-status={output.status}>
-              {job.media === 'video' ? '视频' : '图片'} {index + 1} ·{' '}
+              {job.media === 'video' ? '视频' : '图片'} {job.outputs.indexOf(output) + 1} ·{' '}
               {executionStatus(job.media, output)}
             </span>
             {canRetryExecution(job.media, output) && (
@@ -42,21 +50,21 @@ export function ImageExecutionStatus({
                 disabled={disabled || busy}
                 onClick={() => void run(`/outputs/${output.id}/retry`)}
               >
-                重试该步骤
+                {job.media === 'video' && output.status === 'save_failed' ? '重试保存' : '重试该步骤'}
               </button>
             )}
           </li>
         ))}
       </ul>
-      {canCancel && (
-        <button
-          type="button"
-          disabled={disabled || busy}
-          onClick={() => void run(`/executions/${job.id}/cancel`)}
-        >
-          取消排队
-        </button>
-      )}
+      {compact && <small className="work-muted">执行编号 {job.id}</small>}
+    </>
+  );
+  return (
+    <div className={compact ? 'composer-execution' : 'image-execution'}>
+      {compact && job && job.outputs.length > 1 && outputs?.length ? (
+        <details><summary>{outputs.length} 条视频需要处理</summary>{details}</details>
+      ) : details}
+      {compact ? compact.actions && cancel && createPortal(cancel, compact.actions) : cancel}
       {error && (
         <p className="work-error" role="alert">
           {error}

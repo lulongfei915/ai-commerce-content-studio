@@ -16,6 +16,17 @@ const videoErrors: Record<string, string> = {
   video_provider_failed: 'Seedance 生成失败',
   video_provider_cancelled: 'Seedance 已取消任务',
   video_provider_expired: 'Seedance 任务已过期',
+  invalid_result: '视频文件校验失败',
+  invalid_video: '视频文件无法解码',
+  media_type_mismatch: '返回的文件不是预期的视频格式',
+  unsupported_video_dimensions_or_duration: '视频尺寸、时长或帧率超出支持范围',
+  video_spec_mismatch: '视频规格与提交参数不符',
+  result_too_large: '视频文件超过大小上限',
+  invalid_result_url: '视频结果地址无效',
+  video_result_url_unavailable: '视频结果地址已失效或无访问权限',
+  result_download_failed: '视频取回失败，可重试保存',
+  media_probe_timeout: '视频校验超时，可重试保存',
+  media_probe_unavailable: '视频校验服务不可用，请联系管理员',
 };
 
 export function executionStatus(media: Job['media'], output: Pick<Output, 'status' | 'error' | 'result_size'>) {
@@ -23,7 +34,7 @@ export function executionStatus(media: Job['media'], output: Pick<Output, 'statu
     return `尺寸不符${output.result_size ? `（${output.result_size.replace('x', '×')}）` : ''}`;
   if (media === 'image' && output.error === 'provider_timeout')
     return '图片服务响应超时，结果待核实';
-  if (media === 'video' && output.status === 'generation_failed' && output.error) {
+  if (media === 'video' && output.error) {
     const message = videoErrors[output.error];
     if (message) return message;
   }

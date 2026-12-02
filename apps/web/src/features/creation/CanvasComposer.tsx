@@ -15,6 +15,7 @@ import { PromptPresetLibrary, type PromptPreset } from './PromptPresetLibrary';
 import { QuickMaterialMenu } from './QuickMaterials';
 import { QuickParameters } from './QuickParameters';
 import type { ImageExecution } from './useImageExecution';
+import { activeImageStatuses, archivedImageStatuses } from './useImageExecution';
 import './canvas-composer.css';
 
 type Props = {
@@ -51,9 +52,20 @@ export function CanvasComposer(props: Props) {
   const [recording, setRecording] = useState(false);
   const historyAttempt = useRef(0);
   const [historyRevision, setHistoryRevision] = useState(0);
+  const [cancelSlot, setCancelSlot] = useState<HTMLSpanElement | null>(null);
   const isVideo = draft.purpose === 'video';
   const parameters = values.parameters;
   const generating = execution.inProgress;
+  const outputs = execution.job?.outputs ?? [];
+  const active = outputs.filter(({ status }) => activeImageStatuses.has(status));
+  const completed = outputs.filter(({ status }) => archivedImageStatuses.has(status)).length;
+  let videoLabel = '生成视频';
+  if (generating) {
+    if (outputs.length > 1 && completed) videoLabel = `${completed}/${outputs.length} 已完成`;
+    else if (active.some(({ status }) => status === 'generating' || status === 'running')) videoLabel = '生成中';
+    else if (active.some(({ status }) => status === 'saving')) videoLabel = '保存中';
+    else videoLabel = '排队中';
+  }
   const templateLabel = draft.template_version
     ? `切换模板 · V${draft.template_version}`
     : '应用模板';
@@ -110,7 +122,7 @@ export function CanvasComposer(props: Props) {
               <button type="button" disabled={recording} onClick={() => void record(failedHistory)}>重试</button>
             </div>
           )}
-          {isVideo && <ImageExecutionStatus execution={execution} disabled={busy} />}
+          {isVideo && <ImageExecutionStatus execution={execution} disabled={busy} compact={{ actions: cancelSlot }} />}
         </div>
         <footer className="composer-bar" role="group" aria-label="生成设置">
           <div className="canvas-composer-parameters">
@@ -118,14 +130,19 @@ export function CanvasComposer(props: Props) {
               canvas={{ onReset: props.onResetParameters }} />
           </div>
           <div className="composer-submit-actions">
+            {isVideo && <span ref={setCancelSlot} className="composer-cancel-slot" />}
             <button
               type="button"
               className="image-generate"
               disabled={busy || generating || props.dangling || !values.prompt.trim()}
-              onClick={() => void props.onGenerate(execution.submit)}
+              onClick={() => {
+                if (isVideo && outputs.some(({ status }) => status === 'result_unavailable' || status === 'save_failed') &&
+                  !window.confirm('重新生成会提交新的模型任务，可能再次计费。确定继续？')) return;
+                void props.onGenerate(execution.submit);
+              }}
             >
               <ThunderboltFilled aria-hidden="true" />{' '}
-              {isVideo ? (generating ? '生成中' : '生成视频') : `生成 ${parameters.count} 张`}
+              {isVideo ? videoLabel : `生成 ${parameters.count} 张`}
             </button>
           </div>
         </footer>

@@ -20,8 +20,9 @@ from ..module05.test_canvas import API, create_draft, setup_task
 @pytest.mark.parametrize("entry", ["quick", "canvas"])
 @pytest.mark.parametrize("unlimited", [False, True])
 @pytest.mark.parametrize("studio", [False, True])
+@pytest.mark.parametrize("archive", ["normal", "retry", "invalid"])
 def test_video_submission_polls_existing_task_and_archives_result(
-    client, db, monkeypatch, entry, unlimited, studio,
+    client, db, monkeypatch, entry, unlimited, studio, archive,
 ):
     headers, _, product, task = setup_task(client, db)
     if studio:
@@ -73,9 +74,18 @@ def test_video_submission_polls_existing_task_and_archives_result(
     monkeypatch.setattr(ArkVideoClient, "__init__", lambda self, settings: init(
         self, settings, transport=httpx.MockTransport(provider),
     ))
-    monkeypatch.setattr(video_runner, "download", lambda *_: b"mp4")
+    attempts = 0
+
+    def fetch_result(*_):
+        nonlocal attempts
+        attempts += 1
+        if archive == "retry" and attempts == 1:
+            raise httpx.ReadTimeout("temporary timeout")
+        return b"mp4"
+
+    monkeypatch.setattr(video_runner, "download", fetch_result)
     monkeypatch.setattr(video_runner, "inspect_media", lambda *_: SimpleNamespace(
-        width=1280, height=720, duration_seconds=5,
+        width=1280, height=720, duration_seconds=8 if archive == "invalid" else 5,
     ))
 
     class Store:
@@ -95,13 +105,33 @@ def test_video_submission_polls_existing_task_and_archives_result(
     store = Store()
     app.dependency_overrides[get_storage] = lambda: store
     final_status = "approved" if studio else "pending_review"
-    for status in ("generating", "generating", "saving", final_status):
+    for status in ("generating", "generating", "saving"):
         runner.process(db, output, store, settings)
         actual = client.get(f"{API}/executions/{job['id']}").json()["outputs"][0]
         assert actual["status"] == status
         step = db.get(ImageStep, output)
         step.lease = None
         db.commit()
+
+    def current():
+        return client.get(f"{API}/executions/{job['id']}").json()["outputs"][0]
+
+    runner.process(db, output, store, settings)
+    if archive == "invalid":
+        assert (current()["status"], current()["error"]) == (
+            "result_unavailable", "video_spec_mismatch",
+        )
+        assert client.post(f"{API}/outputs/{output}/retry", headers=headers).status_code == 409
+        assert not store.files
+        return
+    if archive == "retry":
+        assert (current()["status"], current()["error"]) == (
+            "save_failed", "result_download_failed",
+        )
+        resumed = client.post(f"{API}/outputs/{output}/retry", headers=headers)
+        assert resumed.status_code == 200, resumed.text
+        runner.process(db, output, store, settings)
+    assert current()["status"] == final_status
     assert calls == ["POST", "GET", "GET"]
     result = client.get(f"{API}/tasks/{task['id']}/results").json()[0]
     assert (result["media"], result["previewable"], result["duration"]) == ("video", True, 5)
