@@ -5,8 +5,8 @@ import {
   CompressOutlined,
   DownOutlined,
   FileImageOutlined,
-  FolderOpenOutlined,
   HistoryOutlined,
+  UnorderedListOutlined,
   PlusOutlined,
   PictureOutlined,
   SendOutlined,
@@ -28,7 +28,6 @@ const Icon = {
   video: VideoCameraOutlined,
   cases: PictureOutlined,
   upload: UploadOutlined,
-  results: FolderOpenOutlined,
   restore: HistoryOutlined,
 };
 const labels = {
@@ -37,7 +36,6 @@ const labels = {
   video: '视频生成',
   cases: '从案例灵感选取',
   upload: '本地上传',
-  results: '本任务作品',
   restore: '恢复已移除节点',
 };
 
@@ -58,7 +56,7 @@ export function AddChoices({
   hasRemoved?: boolean;
   editable?: boolean;
 }) {
-  function option(kind: AddKind) {
+  function option(kind: Exclude<AddKind, 'results'>) {
     const Symbol = Icon[kind];
     return (
       <button type="button" key={kind} disabled={disabled} onClick={(event) => onChoose(kind, event.currentTarget)}>
@@ -92,11 +90,10 @@ export function AddChoices({
         {option('image')}
         {option('video')}
       </div>}
-      <div className="canvas-menu-group">
+      {editable && <div className="canvas-menu-group">
         <span>添加素材</span>
-        {editable && (['photos', 'cases', 'upload'] as const).map(option)}
-        {option('results')}
-      </div>
+        {(['photos', 'cases', 'upload'] as const).map(option)}
+      </div>}
       {editable && hasRemoved && <div className="canvas-menu-group">{option('restore')}</div>}
     </div>
   );
@@ -112,7 +109,7 @@ export function ToolButton({
 }: {
   label: string;
   children: ReactNode;
-  onClick: () => void;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   disabled?: boolean;
   pressed?: boolean;
   tooltip?: boolean;
@@ -154,6 +151,8 @@ export function CanvasTools({
   moving,
   selected,
   opened,
+  listOpen,
+  onList,
   onAdd,
   onMove,
   onSelect,
@@ -164,6 +163,8 @@ export function CanvasTools({
   moving: boolean;
   selected: boolean;
   opened: boolean;
+  listOpen: boolean;
+  onList: (origin: HTMLButtonElement) => void;
   onAdd: () => void;
   onMove: () => void;
   onSelect: () => void;
@@ -173,9 +174,9 @@ export function CanvasTools({
   return (
     <div className="canvas-tools">
       <div className="canvas-tool-group" aria-label="画布工具">
-          <DockButton label={editable ? '添加节点' : '添加素材'} pressed={opened} onClick={onAdd}>
+          {editable && <DockButton label="添加节点" pressed={opened} onClick={onAdd}>
             {opened ? <CloseOutlined /> : <PlusOutlined />}
-          </DockButton>
+          </DockButton>}
         <DockButton label="选择工具" pressed={!moving} onClick={onSelect}>
           <SendOutlined className="canvas-select-icon" aria-hidden="true" />
         </DockButton>
@@ -190,6 +191,9 @@ export function CanvasTools({
             <CompressOutlined />
           </DockButton>
         )}
+        <DockButton label="节点列表" pressed={listOpen} onClick={(event) => onList(event.currentTarget)}>
+          <UnorderedListOutlined aria-hidden="true" />
+        </DockButton>
       </div>
       <div className="canvas-tool-group" aria-label="视口工具">
         <ZoomControl onCamera={onCamera} />

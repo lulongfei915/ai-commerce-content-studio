@@ -398,10 +398,68 @@ async function checkRemovedNode(browser) {
   }
 }
 
+async function checkNodeList(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: 740 } });
+  let item = {
+    task_id: task.id, product_id: product.id, asset_id: 'asset', version_id: 'output',
+    version: 1, creation_id: 'draft', execution_id: 'run', purpose: 'main', media: 'image',
+    status: 'approved', label: 'opaque.png', file_id: 'output', file_version: 1,
+    previewable: true, referenceable: true, node_list_editable: true,
+  };
+  try {
+    await openList(page, 3, route => route.fulfill({
+      json: { nodes: [], creations: [], edges: [], layout: { positions: [], version: 1 }, viewport: savedViewport },
+    }));
+    await page.route('**/results?node_list=true', route => route.fulfill({ json: item ? [item] : [] }));
+    await page.route('**/results/output/preview?*', route => route.fulfill({
+      path: join(import.meta.dirname, '../src/features/cases/skincare.jpg'),
+    }));
+    await page.route('**/results/output/node-list', route => {
+      if (route.request().method() === 'DELETE') {
+        item = undefined;
+        return route.fulfill({ status: 204 });
+      }
+      item = { ...item, display_name: route.request().postDataJSON().name };
+      return route.fulfill({ json: item });
+    });
+    await enter(page, '画布');
+    const toggle = page.getByRole('button', { name: '节点列表', exact: true });
+    const hand = page.getByRole('button', { name: '抓手工具' });
+    await hand.click();
+    await toggle.click();
+    const panel = page.getByRole('dialog', { name: '节点列表' });
+    await panel.getByRole('button', { name: /CUP-01 · 主图 · V1/ }).click();
+    await expect.poll(() => panel.getByRole('img', { name: 'CUP-01 · 主图 · V1' })
+      .evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+    const tools = panel.getByRole('group', { name: '作品操作' });
+    await expect(tools.getByRole('button')).toHaveCount(4);
+    await expect(tools.getByRole('button', { name: '下载采用版本' })).toBeDisabled();
+    const [panelBox, toggleBox] = await Promise.all([panel.boundingBox(), toggle.boundingBox()]);
+    expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(width);
+    expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(toggleBox.y);
+    if (screenshotDirectory) await page.screenshot({
+      path: join(screenshotDirectory, `node-list-${width}.png`),
+    });
+    await tools.getByRole('button', { name: '重命名' }).click();
+    await panel.getByRole('textbox', { name: '作品名称' }).fill('咖啡杯主图');
+    await panel.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(panel.getByRole('button', { name: /咖啡杯主图/ })).toBeVisible();
+    page.once('dialog', dialog => dialog.accept());
+    await tools.getByRole('button', { name: '从节点列表移除' }).click();
+    await expect(panel.getByText('暂无任务作品')).toBeVisible();
+    await toggle.click();
+    await expect(panel).toBeHidden();
+    await expect(hand).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    await page.close();
+  }
+}
+
 if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
   const checks = [
+    () => checkNodeList(browser, 1280), () => checkNodeList(browser, 320),
     () => checkNodeDrag(browser), () => checkRemovedNode(browser),
     () => checkResultPreview(browser, 1280), () => checkResultPreview(browser, 320),
     () => checkEntry(browser, 1280, true), () => checkEntry(browser, 390, false), () => checkEntry(browser, 320, false),

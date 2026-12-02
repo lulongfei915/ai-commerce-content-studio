@@ -99,8 +99,7 @@ async function openBenchmark(task, client) {
 const node = (id, client = page) => client.locator(`.react-flow__node[data-id="${id}"]:visible`);
 const panel = () => page.getByRole('dialog');
 const openTaskWorks = async () => {
-  await page.getByRole('button', { name: '添加节点', exact: true }).click();
-  await page.getByRole('button', { name: '本任务作品', exact: true }).click();
+  await page.getByRole('button', { name: '节点列表', exact: true }).click();
 };
 const zoomBy = async (label, client = page) => {
   await client.getByRole('button', { name: '缩放', exact: true }).click();
@@ -139,9 +138,10 @@ async function verifySharedResults(task, sku, canvasDraft, quickDraft) {
   const preview = async (scope, result, previewScope = scope) => {
     await expect(locator(scope, result)).toHaveAttribute('data-asset-id', result.asset_id);
     await locator(scope, result).getByRole('button').first().click();
-    const image = previewScope.getByRole('img', { name: result.label, exact: true });
+    const image = previewScope.locator('.task-result-picker[data-node-list] .task-result-preview img')
+      .or(previewScope.getByRole('img', { name: result.label, exact: true }));
     await expect.poll(() => image.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0);
-    return image.getAttribute('src');
+    return (await image.getAttribute('src')).replace('&detailed=true', '');
   };
 
   await openTask(task.name);

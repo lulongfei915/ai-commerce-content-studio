@@ -104,11 +104,40 @@ test('the add menu groups the same material sources as quick creation', async ()
   fireEvent.click(await screen.findByRole('button', { name: '添加节点' }));
   const menu = within(screen.getByRole('group', { name: '添加节点' }));
   expect(menu.queryByRole('button', { name: '选择图片用途' })).not.toBeInTheDocument();
-  for (const name of ['选择商品实拍', '从案例灵感选取', '本地上传', '本任务作品']) {
+  expect(menu.queryByRole('button', { name: '本任务作品' })).not.toBeInTheDocument();
+  for (const name of ['选择商品实拍', '从案例灵感选取', '本地上传']) {
     expect(menu.getByRole('button', { name })).toBeVisible();
   }
   expect(screen.queryByRole('button', { name: /^任务作品$/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^仅显示选中关系$/ })).not.toBeInTheDocument();
+});
+
+test('the independent node list toggles without changing the hand tool mode', async () => {
+  const result = {
+    task_id: 'task', product_id: 'cup', asset_id: 'asset', version_id: 'output', version: 1,
+    creation_id: 'draft', execution_id: 'job', purpose: 'detail', media: 'image', status: 'approved',
+    label: 'opaque.png', file_id: 'output', file_version: 1, previewable: true, referenceable: true,
+    node_list_editable: true,
+  };
+  vi.stubGlobal('fetch', async (input: string) =>
+    Response.json(input.includes('/results?') ? [result] : emptyCanvas));
+  fixture();
+  const tools = within(await screen.findByLabelText('画布工具'));
+  const hand = tools.getByRole('button', { name: '抓手工具' });
+  fireEvent.click(hand);
+  const list = tools.getByRole('button', { name: '节点列表' });
+  fireEvent.click(list);
+  const panel = within(await screen.findByRole('dialog', { name: '节点列表' }));
+  fireEvent.click(await panel.findByRole('button', { name: /001.*详情素材.*V1/ }));
+  expect(panel.getByRole('img', { name: '001 · 详情素材 · V1' })).toHaveAttribute('src', expect.stringContaining('detailed=true'));
+  for (const name of ['重命名', '复制预览链接', '下载采用版本', '从节点列表移除']) {
+    expect(panel.getByRole('button', { name })).toBeVisible();
+  }
+  expect(list).toHaveAttribute('aria-pressed', 'true');
+  expect(hand).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(list);
+  expect(screen.queryByRole('dialog', { name: '节点列表' })).not.toBeInTheDocument();
+  expect(hand).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('the zoom control opens the requested display options', async () => {

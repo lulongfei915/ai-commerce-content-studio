@@ -1401,6 +1401,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/results/{version_id}/node-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Node Result */
+        delete: operations["remove_node_result_api_v1_tasks__task_id__results__version_id__node_list_delete"];
+        options?: never;
+        head?: never;
+        /** Rename Node Result */
+        patch: operations["rename_node_result_api_v1_tasks__task_id__results__version_id__node_list_patch"];
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/results/{version_id}/preview": {
         parameters: {
             query?: never;
@@ -2488,6 +2506,11 @@ export interface components {
             /** Duration */
             duration?: number | null;
         };
+        /** ResultName */
+        ResultName: {
+            /** Name */
+            name: string;
+        };
         /** ResultProgress */
         ResultProgress: {
             /** Index */
@@ -2788,6 +2811,10 @@ export interface components {
             /** Submitter Name */
             submitter_name?: string | null;
             progress?: components["schemas"]["ResultProgress"] | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Node List Editable */
+            node_list_editable?: boolean | null;
         };
         /** TaskScope */
         TaskScope: {
@@ -6239,6 +6266,7 @@ export interface operations {
             query?: {
                 version_id?: string[] | null;
                 scope?: ("mine" | "team") | null;
+                node_list?: boolean;
             };
             header?: never;
             path: {
@@ -6255,6 +6283,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskResult"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_node_result_api_v1_tasks__task_id__results__version_id__node_list_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_node_result_api_v1_tasks__task_id__results__version_id__node_list_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResultName"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskResult"];
                 };
             };
             /** @description Validation Error */

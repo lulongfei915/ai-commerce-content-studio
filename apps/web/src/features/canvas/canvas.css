@@ -586,6 +586,13 @@
   min-height: 41px;
   border-bottom: 1px solid var(--canvas-border);
 }
+.canvas-panel.canvas-panel-side {
+  left: 12px;
+  top: 70px;
+  bottom: auto;
+  width: min(384px, calc(100% - 24px));
+  max-height: calc(100% - 134px);
+}
 .canvas-panel-header h3 {
   font-size: 15px;
 }
@@ -1025,6 +1032,10 @@
     bottom: 4px;
     width: calc(100% - 8px);
     max-height: calc(100% - 8px);
+  }
+  .canvas-panel.canvas-panel-side {
+    top: 88px;
+    max-height: calc(100% - 144px);
   }
   .canvas-tools {
     left: 5px;

@@ -36,3 +36,59 @@
   margin: 0 auto 8px;
   object-fit: contain;
 }
+.task-result-picker[data-node-list] ul {
+  max-height: min(32dvh, 240px);
+}
+.task-result-picker[data-node-list] li button {
+  min-height: 50px;
+}
+.task-result-picker[data-node-list] li button > span:not(.reference-thumbnail) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-result-picker[data-node-list] li small {
+  color: var(--canvas-muted);
+  white-space: nowrap;
+}
+.task-result-picker[data-node-list] .task-result-preview {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--canvas-border);
+}
+.task-result-picker[data-node-list] .task-result-preview :is(img, video) {
+  width: 100%;
+  height: clamp(100px, 27dvh, 240px);
+  margin: 0;
+  background: var(--canvas-ground);
+  border-radius: 6px;
+}
+.node-list-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.workspace .node-list-actions :is(button, a) {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 6px;
+  color: var(--work-text);
+  text-decoration: none;
+}
+.node-list-actions a:is(:hover, :focus-visible) {
+  border-color: var(--canvas-accent);
+}
+.node-list-rename {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+}
+.node-list-rename input {
+  min-width: 0;
+}

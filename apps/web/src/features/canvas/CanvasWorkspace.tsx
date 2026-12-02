@@ -66,7 +66,7 @@ export function CanvasWorkspace({ onMerge, ...props }: CanvasProps & {
     };
   }, [running, load]);
 
-  const toolCount = props.session.permissions.includes('create') ? 4 : 3;
+  const toolCount = props.session.permissions.includes('create') ? 5 : 3;
   return (
     <section className="canvas-frame" aria-label="制作画布" data-ready={ready}>
       {!ready && <div className="canvas-entry-chrome" aria-hidden="true">

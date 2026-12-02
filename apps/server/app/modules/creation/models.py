@@ -69,3 +69,5 @@ class CreationOutput(Base):
     status: Mapped[str] = mapped_column(String(24))
     file_id: Mapped[str | None] = mapped_column(String(36))
     file_version: Mapped[int | None]
+    display_name: Mapped[str | None] = mapped_column(String(120))
+    node_list_hidden: Mapped[bool] = mapped_column(server_default=false())

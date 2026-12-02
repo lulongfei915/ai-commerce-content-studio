@@ -18,6 +18,7 @@ export function CanvasPanel({
   nonmodal = false,
   compact = false,
   preview = false,
+  side = false,
   point,
   trigger,
 }: {
@@ -33,6 +34,7 @@ export function CanvasPanel({
   nonmodal?: boolean;
   compact?: boolean;
   preview?: boolean;
+  side?: boolean;
   point?: XYPosition;
   trigger?: HTMLElement;
 }) {
@@ -41,7 +43,7 @@ export function CanvasPanel({
   const close = useRef<HTMLButtonElement>(null);
   const [position, setPosition] = useState({ left: 12, top: 12, width: 480 });
   useLayoutEffect(() => {
-    if (preview) return;
+    if (preview || side) return;
     function place() {
       const bounds = stage.getBoundingClientRect();
       const node = anchor?.getBoundingClientRect();
@@ -95,7 +97,7 @@ export function CanvasPanel({
       observer.disconnect();
       changes.disconnect();
     };
-  }, [anchor, compact, editor, nonmodal, point, preview, stage]);
+  }, [anchor, compact, editor, nonmodal, point, preview, side, stage]);
   useLayoutEffect(() => {
     const origin = trigger ?? document.activeElement as HTMLElement | null;
     const element = panel.current;
@@ -127,11 +129,12 @@ export function CanvasPanel({
   useEffect(() => {
     if (!nonmodal) return;
     function dismiss(event: PointerEvent) {
-      if (!busy && event.target instanceof Node && !panel.current?.contains(event.target)) onClose();
+      if (!busy && event.target instanceof Node && !panel.current?.contains(event.target) &&
+        !trigger?.contains(event.target)) onClose();
     }
     document.addEventListener('pointerdown', dismiss);
     return () => document.removeEventListener('pointerdown', dismiss);
-  }, [busy, nonmodal, onClose]);
+  }, [busy, nonmodal, onClose, trigger]);
   useEffect(() => {
     if (suspended) return;
     function onEscape(event: KeyboardEvent) {
@@ -166,7 +169,7 @@ export function CanvasPanel({
         aria-modal={!editor && !nonmodal}
         aria-labelledby={label}
         style={style}
-        className={`canvas-panel${editor ? ' canvas-panel-editor canvas-composer-panel' : ''}${compact ? ' canvas-panel-compact' : ''}${preview ? ' canvas-panel-preview' : ''} nodrag nopan nowheel`}
+        className={`canvas-panel${editor ? ' canvas-panel-editor canvas-composer-panel' : ''}${compact ? ' canvas-panel-compact' : ''}${preview ? ' canvas-panel-preview' : ''}${side ? ' canvas-panel-side' : ''} nodrag nopan nowheel`}
         onKeyDown={(event) => {
           if (event.target instanceof HTMLElement && !panel.current?.contains(event.target)) return;
           if (compact && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {

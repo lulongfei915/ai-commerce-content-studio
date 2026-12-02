@@ -3,7 +3,7 @@ from typing import Annotated, Literal, cast
 from uuid import UUID, uuid5
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
@@ -14,8 +14,14 @@ from app.modules.execution.access import can_control_execution
 from app.modules.execution.models import Execution, ImageStep
 from app.modules.identity.domain import Permission
 from app.modules.identity.models import User
-from app.modules.identity.security import ActiveIdentity, Database, require_permission
+from app.modules.identity.security import (
+    ActiveIdentity,
+    Database,
+    WriteIdentity,
+    require_permission,
+)
 from app.modules.identity.service import Identity
+from app.modules.identity.team import record
 from app.modules.products.schemas import ResourceId
 from app.modules.tasks.service import get_task
 
@@ -61,6 +67,8 @@ class TaskResult(BaseModel):
     referenceable: bool
     submitter_name: str | None = None
     progress: ResultProgress | None = None
+    display_name: str | None = None
+    node_list_editable: bool | None = None
 
 
 def file_ready(file: PrivateFile | None, version: int | None) -> bool:
@@ -153,6 +161,7 @@ def result_view(output: CreationOutput, owner: Creation, file: PrivateFile | Non
         created_by=file.created_by if file is not None else None,
         product_id=owner.product_id,
         label=file.filename if file is not None else f"结果 {output.output_index + 1}",
+        display_name=output.display_name,
         media="video" if owner.purpose == "video" else "image",
         status=output.status,
         file_id=file.id if file is not None else None,
@@ -239,18 +248,71 @@ def list_task_results(
     response: Response,
     version_id: Annotated[list[ResourceId] | None, Query(max_length=100)] = None,
     scope: Literal["mine", "team"] | None = None,
+    node_list: bool = False,
 ) -> list[TaskResult]:
     require_permission(identity, Permission.VIEW)
     tenant = identity.tenant.id
-    get_task(db, tenant, task_id)
+    task = get_task(db, tenant, task_id)
     if scope is not None:
         response.headers["Cache-Control"] = "no-store"
         return _scoped_results(db, identity, task_id, scope, version_id)
-    return [
-        result_view(output, owner, file)
-        for output, owner, file in result_rows(db, tenant, task_id, version_ids=version_id)
-        if file is not None
-    ]
+    rows = result_rows(db, tenant, task_id, version_ids=version_id, newest_first=node_list)
+    if node_list:
+        response.headers["Cache-Control"] = "no-store"
+    results = []
+    for output, owner, file in rows:
+        if file is None or (node_list and output.node_list_hidden):
+            continue
+        result = result_view(output, owner, file)
+        if node_list and task.status != "archived":
+            result.node_list_editable = can_control_execution(identity, file.created_by)
+        results.append(result)
+    return results
+
+
+class ResultName(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+def editable_node_result(
+    db: Session, identity: Identity, task_id: str, version_id: str,
+) -> tuple[CreationOutput, Creation, PrivateFile]:
+    require_permission(identity, Permission.CREATE)
+    tenant = identity.tenant.id
+    get_task(db, tenant, task_id, lock=True)
+    rows = result_rows(db, tenant, task_id, version_id=version_id)
+    if not rows:
+        raise HTTPException(404, "result_not_found")
+    output, owner, file = rows[0]
+    if file is None or output.node_list_hidden:
+        raise HTTPException(404, "result_not_found")
+    if not can_control_execution(identity, file.created_by):
+        raise HTTPException(403, "permission_denied")
+    return output, owner, file
+
+
+@router.patch("/{version_id}/node-list")
+def rename_node_result(
+    task_id: str, version_id: str, data: ResultName, identity: WriteIdentity, db: Database,
+) -> TaskResult:
+    output, owner, file = editable_node_result(db, identity, task_id, version_id)
+    output.display_name = data.name
+    record(db, identity, "重命名节点列表作品", version_id)
+    db.commit()
+    result = result_view(output, owner, file)
+    result.node_list_editable = True
+    return result
+
+
+@router.delete("/{version_id}/node-list", status_code=204)
+def remove_node_result(
+    task_id: str, version_id: str, identity: WriteIdentity, db: Database,
+) -> Response:
+    output, _, _ = editable_node_result(db, identity, task_id, version_id)
+    output.node_list_hidden = True
+    record(db, identity, "从节点列表移除作品", version_id)
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.get("/{version_id}/preview", response_class=Response)

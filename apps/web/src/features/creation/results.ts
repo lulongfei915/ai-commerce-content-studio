@@ -14,8 +14,9 @@ export function canReviewResult(asset: TaskResult, session: Session) {
 
 const path = (task: string) => `/tasks/${encodeURIComponent(task)}/results`;
 
-export function getTaskResults(task: string, signal: AbortSignal, scope?: ResultScope) {
-  return apiFetch<TaskResult[]>(`${path(task)}${scope ? `?scope=${scope}` : ''}`, { signal });
+export function getTaskResults(task: string, signal: AbortSignal, scope?: ResultScope, nodeList = false) {
+  const query = nodeList ? '?node_list=true' : scope ? `?scope=${scope}` : '';
+  return apiFetch<TaskResult[]>(`${path(task)}${query}`, { signal });
 }
 
 export async function getResultUpdates(

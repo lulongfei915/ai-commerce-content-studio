@@ -140,3 +140,14 @@ def test_video_submission_polls_existing_task_and_archives_result(
     assert (preview.status_code, preview.content) == (206, b"mp")
     canvas = client.get(f"{API}/tasks/{task['id']}/canvas").json()
     assert any(node["id"] == f"result:{output}" for node in canvas["nodes"]) == (entry == "canvas")
+    if archive == "normal" and entry == "canvas" and not unlimited and not studio:
+        results = f"{API}/tasks/{task['id']}/results"
+        metadata = f"{results}/{output}/node-list"
+        renamed = client.patch(metadata, headers=headers, json={"name": "咖啡杯演示"})
+        assert renamed.status_code == 200, renamed.text
+        assert client.get(f"{results}?node_list=true").json()[0]["display_name"] == "咖啡杯演示"
+        assert client.delete(metadata, headers=headers).status_code == 204
+        assert client.get(f"{results}?node_list=true").json() == []
+        assert client.get(results).json()[0]["version_id"] == output
+        assert any(node["id"] == f"result:{output}" for node in
+                   client.get(f"{API}/tasks/{task['id']}/canvas").json()["nodes"])

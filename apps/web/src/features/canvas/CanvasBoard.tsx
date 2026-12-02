@@ -139,7 +139,8 @@ function Board(props: BoardProps) {
   }, [modelNodes, setNodes]);
   useLayoutEffect(() => {
     if (background.current)
-      background.current.inert = Boolean(panel && !pickingReference && !addPicker && (panel.kind !== 'edit' || busy));
+      background.current.inert = Boolean(panel && !pickingReference && !addPicker &&
+        panel.kind !== 'results' && (panel.kind !== 'edit' || busy));
   }, [panel, busy, pickingReference, addPicker]);
   useEffect(() => {
     if (!menu) return;
@@ -530,7 +531,7 @@ function Board(props: BoardProps) {
               </NodeToolbar>
             )}
           </ReactFlow>
-          {!visibleIds.size && !menu && editable && (
+          {!visibleIds.size && !menu && panel?.kind !== 'results' && editable && (
             <AddChoices start onChoose={chooseAdd} disabled={busy} hasRemoved={Boolean(removed.length)}
               empty={sku && task.products.length > 1 && canvas.nodes.length > 0
                 ? <span>当前 SKU 暂无节点 <button type="button" onClick={() => filterSku('')}>查看全部 SKU</button></span>
@@ -588,6 +589,13 @@ function Board(props: BoardProps) {
             moving={moving}
             selected={Boolean(focused)}
             opened={Boolean(menu)}
+            listOpen={panel?.kind === 'results'}
+            onList={(origin) => {
+              if (busy) return;
+              setMenu(undefined);
+              if (panel?.kind === 'results') clearPanel();
+              else void setPanel({ kind: 'results', origin });
+            }}
             onAdd={() => setMenu(menu ? undefined : {})}
             onMove={() => clearPanel(() => {
               setMoving(true);

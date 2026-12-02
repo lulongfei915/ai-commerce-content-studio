@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import type { XYPosition } from '@xyflow/react';
 
 import { uploadMedia } from '../../shared/api/upload';
+import { canPreviewVideo } from '../auth/session';
 import { CaseBrowser } from '../cases/CaseBrowser';
 import { actionError } from '../creation/api';
 import type { Draft } from '../creation/api';
@@ -12,6 +13,7 @@ import { TaskResultPicker } from '../creation/TaskResultPicker';
 import type { PanelState } from './useCanvasDraftPanel';
 import { CanvasPanel } from './CanvasPanel';
 import { CanvasNodePreview } from './CanvasNodePreview';
+import { NodeListActions } from './NodeListActions';
 import { attachCanvasReference, referenceCandidates } from './referenceCandidates';
 import type { CanvasProps } from './CanvasPage';
 import { nodePreview } from './api';
@@ -69,11 +71,12 @@ export function CanvasPanelContent({
     [canvas, draft, panel.kind],
   );
   const product = task.products.find((item) => item.id === draft?.product_id);
+  const boardIds = new Set(boardNodes.map(({ id }) => id));
   const title = {
     photos: '选择商品实拍',
     cases: '从案例灵感选取',
     upload: '本地上传',
-    results: '本任务作品',
+    results: '节点列表',
     restore: '恢复已移除节点',
     image: '图片生成',
     video: '视频生成',
@@ -112,6 +115,8 @@ export function CanvasPanelContent({
       trigger={'origin' in panel ? panel.origin : undefined}
       editor={panel.kind === 'edit'}
       preview={panel.kind === 'preview'}
+      side={panel.kind === 'results'}
+      nonmodal={panel.kind === 'results'}
       suspended={pickingReference}
     >
       {error && (
@@ -153,10 +158,21 @@ export function CanvasPanelContent({
         <TaskResultPicker
           task={task}
           sku={sku}
-          canPlayVideo={session.permissions.includes('download')}
+          busy={busy}
+          canPlayVideo={canPreviewVideo(session)}
+          showThumbnails
+          nodeList={{
+            actions: (result, update) => <NodeListActions key={result.version_id}
+              result={result} session={session} download={downloads?.get(result.version_id)}
+              busy={busy} onBusy={onBusy} onChange={update} />,
+            onLocate: (result) => onLocate(`result:${result.version_id}`),
+          }}
           shownVersions={
             new Set(
-              boardNodes.filter(({ data }) => data.kind === 'result').map(({ data }) => data.source_id),
+              canvas.nodes.filter((item) => item.kind === 'result' && (
+                boardIds.has(item.id) ||
+                (item.source_creation_id && boardIds.has(`creation:${item.source_creation_id}`))
+              )).map(({ source_id }) => source_id),
             )
           }
           onReference={
