@@ -18,7 +18,7 @@ export function CanvasPanel({
   nonmodal = false,
   compact = false,
   preview = false,
-  side = false,
+  dockId,
   point,
   trigger,
 }: {
@@ -34,7 +34,7 @@ export function CanvasPanel({
   nonmodal?: boolean;
   compact?: boolean;
   preview?: boolean;
-  side?: boolean;
+  dockId?: string;
   point?: XYPosition;
   trigger?: HTMLElement;
 }) {
@@ -43,7 +43,7 @@ export function CanvasPanel({
   const close = useRef<HTMLButtonElement>(null);
   const [position, setPosition] = useState({ left: 12, top: 12, width: 480 });
   useLayoutEffect(() => {
-    if (preview || side) return;
+    if (preview || dockId) return;
     function place() {
       const bounds = stage.getBoundingClientRect();
       const node = anchor?.getBoundingClientRect();
@@ -63,8 +63,9 @@ export function CanvasPanel({
       const nodeTop = (node?.top ?? bounds.top) - bounds.top;
       const below = (node?.bottom ?? bounds.top) - bounds.top + 12;
       const right = nodeLeft + (node?.width ?? 0) + 12;
+      const bottom = editor ? 58 : 12;
       const minHeight = editor ? 240 : 220;
-      const fitsBelow = below + minHeight <= bounds.height - 12;
+      const fitsBelow = below + minHeight <= bounds.height - bottom;
       const leftSpace = nodeLeft - 24;
       const rightSpace = bounds.width - right - 12;
       const sideWidth = Math.min(preferredWidth, Math.max(leftSpace, rightSpace));
@@ -78,7 +79,7 @@ export function CanvasPanel({
         node && fitsBelow ? below : fitsAbove ? nodeTop - minHeight - 58 : useSide ? nodeTop : 68;
       setPosition({
         left: Math.max(12, Math.min(maxLeft, x)),
-        top: Math.max(56, Math.min(bounds.height - minHeight - 12, y)),
+        top: Math.max(8, Math.min(bounds.height - minHeight - bottom, y)),
         width,
       });
     }
@@ -97,7 +98,7 @@ export function CanvasPanel({
       observer.disconnect();
       changes.disconnect();
     };
-  }, [anchor, compact, editor, nonmodal, point, preview, side, stage]);
+  }, [anchor, compact, dockId, editor, nonmodal, point, preview, stage]);
   useLayoutEffect(() => {
     const origin = trigger ?? document.activeElement as HTMLElement | null;
     const element = panel.current;
@@ -127,18 +128,20 @@ export function CanvasPanel({
     };
   }, [compact, editor, nonmodal, returnFocusId, stage, trigger, title]);
   useEffect(() => {
-    if (!nonmodal) return;
+    if (!nonmodal || dockId) return;
     function dismiss(event: PointerEvent) {
       if (!busy && event.target instanceof Node && !panel.current?.contains(event.target) &&
         !trigger?.contains(event.target)) onClose();
     }
     document.addEventListener('pointerdown', dismiss);
     return () => document.removeEventListener('pointerdown', dismiss);
-  }, [busy, nonmodal, onClose, trigger]);
+  }, [busy, dockId, nonmodal, onClose, trigger]);
   useEffect(() => {
     if (suspended) return;
     function onEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.isComposing || stage.querySelector('dialog[open]')) return;
+      if (dockId && (!(event.target instanceof Node) ||
+        (!panel.current?.contains(event.target) && !trigger?.contains(event.target)))) return;
       if (
         event.target instanceof Element &&
         event.target.closest('[data-parameter-open], [data-reference-mention-open], [data-material-open], .composer-material-menu, .canvas-preview-menu, .canvas-preview-more[aria-expanded="true"]')
@@ -149,27 +152,21 @@ export function CanvasPanel({
     }
     document.addEventListener('keydown', onEscape, true);
     return () => document.removeEventListener('keydown', onEscape, true);
-  }, [busy, onClose, stage, suspended]);
+  }, [busy, dockId, onClose, stage, suspended, trigger]);
   const style = {
     '--panel-left': `${position.left}px`,
     '--panel-top': `${position.top}px`,
     '--panel-width': `${position.width}px`,
   } as CSSProperties;
-  return (
-    <div
-      className={`canvas-scrim${editor ? ' canvas-editor-layer' : ''}${nonmodal ? ' canvas-picker-layer' : ''}`}
-      hidden={suspended}
-      onPointerDown={(event) => {
-        if (event.currentTarget === event.target && !busy) onClose();
-      }}
-    >
+  const content = (
       <section
+        id={dockId}
         ref={panel}
         role="dialog"
         aria-modal={!editor && !nonmodal}
         aria-labelledby={label}
         style={style}
-        className={`canvas-panel${editor ? ' canvas-panel-editor canvas-composer-panel' : ''}${compact ? ' canvas-panel-compact' : ''}${preview ? ' canvas-panel-preview' : ''}${side ? ' canvas-panel-side' : ''} nodrag nopan nowheel`}
+        className={`canvas-panel${editor ? ' canvas-panel-editor canvas-composer-panel' : ''}${compact ? ' canvas-panel-compact' : ''}${preview ? ' canvas-panel-preview' : ''}${dockId ? ' canvas-panel-docked' : ''} nodrag nopan nowheel`}
         onKeyDown={(event) => {
           if (event.target instanceof HTMLElement && !panel.current?.contains(event.target)) return;
           if (compact && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -207,7 +204,7 @@ export function CanvasPanel({
             type="button"
             onClick={onClose}
             disabled={busy}
-            aria-label="关闭画布浮层"
+            aria-label={dockId ? '关闭节点列表' : '关闭画布浮层'}
             title="关闭"
           >
             <CloseOutlined />
@@ -217,6 +214,16 @@ export function CanvasPanel({
           <ModalContainer.Provider value={stage}>{children}</ModalContainer.Provider>
         </div>
       </section>
+  );
+  return dockId ? content : (
+    <div
+      className={`canvas-scrim${editor ? ' canvas-editor-layer' : ''}${nonmodal ? ' canvas-picker-layer' : ''}`}
+      hidden={suspended}
+      onPointerDown={(event) => {
+        if (event.currentTarget === event.target && !busy) onClose();
+      }}
+    >
+      {content}
     </div>
   );
 }

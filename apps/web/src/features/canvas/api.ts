@@ -6,8 +6,18 @@ export type Canvas = Schema['CanvasView'];
 export type CanvasNode = Schema['CanvasNode'];
 export type Positions = NonNullable<Schema['LayoutView']['positions']>;
 export type Viewport = Omit<Schema['ViewportView'], 'version'>;
+export type AudioNode = Schema['AudioNodeView'];
+export type AudioRun = Schema['AudioRunView'];
+export type AudioEdit = Schema['AudioNodeEdit'];
+export type AudioParameters = Required<Schema['AudioParameters']>;
 
 const path = (task: string) => `/tasks/${encodeURIComponent(task)}/canvas`;
+export const audioPath = (task: string, node?: string) =>
+  `${path(task)}/audio${node ? `/${encodeURIComponent(node)}` : ''}`;
+
+export function audioContent(task: string, node: string, run: string, download = false) {
+  return `${apiPrefix}${audioPath(task, node)}/runs/${encodeURIComponent(run)}/content${download ? '?download=true' : ''}`;
+}
 
 export function getCanvas(task: string, signal?: AbortSignal) {
   return apiFetch<Canvas>(path(task), { signal });

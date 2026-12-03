@@ -62,7 +62,8 @@ export function CanvasComposer(props: Props) {
   let videoLabel = '生成视频';
   if (generating) {
     if (outputs.length > 1 && completed) videoLabel = `${completed}/${outputs.length} 已完成`;
-    else if (active.some(({ status }) => status === 'generating' || status === 'running')) videoLabel = '生成中';
+    else if (active.some(({ status, provider_status }) =>
+      status === 'running' || (status === 'generating' && provider_status !== 'queued'))) videoLabel = '生成中';
     else if (active.some(({ status }) => status === 'saving')) videoLabel = '保存中';
     else videoLabel = '排队中';
   }
@@ -122,11 +123,14 @@ export function CanvasComposer(props: Props) {
               <button type="button" disabled={recording} onClick={() => void record(failedHistory)}>重试</button>
             </div>
           )}
-          {isVideo && <ImageExecutionStatus execution={execution} disabled={busy} compact={{ actions: cancelSlot }} />}
+          {isVideo && <ImageExecutionStatus execution={execution} disabled={busy} compact={{ actions: cancelSlot }}
+            syncIssue={execution.syncIssues?.[draft.id]} />}
         </div>
-        <footer className="composer-bar" role="group" aria-label="生成设置">
+      </div>
+      <footer className="composer-bar" role="group" aria-label="生成设置">
           <div className="canvas-composer-parameters">
             <QuickParameters value={values} onChange={props.onChangeParameters} disabled={busy}
+              hasFirstFrame={draft.references.some((ref) => ref.usage === 'first_frame')}
               canvas={{ onReset: props.onResetParameters }} />
           </div>
           <div className="composer-submit-actions">
@@ -134,9 +138,11 @@ export function CanvasComposer(props: Props) {
             <button
               type="button"
               className="image-generate"
-              disabled={busy || generating || props.dangling || !values.prompt.trim()}
+              disabled={busy || generating || execution.loadingHistory ||
+                execution.syncIssues?.[draft.id] || props.dangling || !values.prompt.trim()}
               onClick={() => {
-                if (isVideo && outputs.some(({ status }) => status === 'result_unavailable' || status === 'save_failed') &&
+                if (isVideo && outputs.some(({ status }) =>
+                  ['result_unavailable', 'save_failed', 'unknown'].includes(status)) &&
                   !window.confirm('重新生成会提交新的模型任务，可能再次计费。确定继续？')) return;
                 void props.onGenerate(execution.submit);
               }}
@@ -145,8 +151,7 @@ export function CanvasComposer(props: Props) {
               {isVideo ? videoLabel : `生成 ${parameters.count} 张`}
             </button>
           </div>
-        </footer>
-      </div>
+      </footer>
       {section === 'assets' && <CompanyAssetDialog draft={draft} sku={props.sku} token={token} onSaved={props.onSaved}
         onClose={() => {
           setSection(undefined);

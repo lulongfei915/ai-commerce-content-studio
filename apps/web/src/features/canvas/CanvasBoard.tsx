@@ -9,13 +9,15 @@ import {
   useReactFlow,
 } from '@xyflow/react';
 import type { Connection, XYPosition } from '@xyflow/react';
-import { EyeOutlined, LinkOutlined, EditOutlined, DeleteOutlined, ApartmentOutlined, SettingOutlined } from '@ant-design/icons';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { EyeOutlined, LinkOutlined, EditOutlined, DeleteOutlined, ApartmentOutlined, SettingOutlined, UnorderedListOutlined } from '@ant-design/icons';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import '@xyflow/react/dist/style.css';
+import { apiWrite } from '../../shared/api/client';
 
 import { actionError, removeReference } from '../creation/api';
 import type { Draft } from '../creation/api';
+import { canPreviewVideo } from '../auth/session';
 import type { CanvasProps, SaveQueue } from './CanvasPage';
 import { CanvasAddPicker, type ImagePurpose } from './CanvasAddPicker';
 import { CanvasHeader } from './CanvasHeader';
@@ -24,7 +26,9 @@ import { CanvasPanelContent } from './CanvasPanelContent';
 import { CanvasReferenceMode } from './CanvasReferenceMode';
 import { AddChoices, CanvasTools, ToolButton, type AddKind } from './CanvasTools';
 import type { Canvas, CanvasNode, Positions, Viewport } from './api';
-import { canvasNodeRemoval } from './canvasNodeRemoval';
+import { audioPath, type AudioNode } from './api';
+import { CanvasAudioResults, type AudioValues } from './CanvasAudio';
+import { canHideResult, canvasNodeRemoval } from './canvasNodeRemoval';
 import {
   defaultPositions,
   freePosition,
@@ -72,6 +76,7 @@ function Board(props: BoardProps) {
   const flow = useReactFlow<FlowNode>();
   const stage = useRef<HTMLDivElement>(null);
   const background = useRef<HTMLDivElement>(null);
+  const nodeListId = useId();
   const [sku, setSku] = useState(
     () =>
       props.drafts.find((draft) => draft.id === active)?.product_id ?? task.products[0]?.id ?? '',
@@ -84,8 +89,29 @@ function Board(props: BoardProps) {
   const [linking, setLinking] = useState('');
   const [imagePreview, setImagePreview] = useState<CanvasNode>();
   const [error, setError] = useState('');
-  const [panel, setPanel] = useCanvasDraftPanel(props, setError);
-  const addPicker = panel?.kind === 'photos' || panel?.kind === 'image' || panel?.kind === 'video' ? panel : undefined;
+  const [audioEdits, setAudioEdits] = useState<Record<string, { values: AudioValues; version: number }>>({});
+  const audioNodes = canvas.audio_nodes ?? [];
+  function editAudio(id: string, version: number, values?: AudioValues) {
+    setAudioEdits((current) => {
+      if (values) return { ...current, [id]: { values, version: current[id]?.version ?? version } };
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }
+  const [panel, setPanel] = useCanvasDraftPanel(props, setError, async (id) => {
+    const nodeId = id.slice('creation:'.length);
+    const change = audioEdits[nodeId];
+    if (!change) return;
+    await apiWrite(audioPath(task.id, nodeId), session.csrf_token, {
+      ...change.values, expected_version: change.version,
+    }, 'PUT');
+    editAudio(nodeId, change.version);
+    await refreshAfter();
+  });
+  const addPicker = panel?.kind === 'photos' || panel?.kind === 'image' ||
+    panel?.kind === 'video' || panel?.kind === 'audio' ? panel : undefined;
+  const listOpen = panel?.kind === 'results';
   const pickerProduct = task.products.find(({ id }) => id === addPicker?.productId);
   const editable = session.permissions.includes('create');
   const token = session.csrf_token;
@@ -183,7 +209,7 @@ function Board(props: BoardProps) {
   function open(node: CanvasNode, after?: () => void) {
     if (node.kind === 'creation' && !editable) return;
     void setPanel({ kind: node.kind === 'creation' ? 'edit' : 'preview', id: node.id }, () => {
-      if (node.kind === 'creation') onSelect(node.source_id);
+      if (node.kind === 'creation' && node.media !== 'audio') onSelect(node.source_id);
       after?.();
     });
   }
@@ -288,6 +314,20 @@ function Board(props: BoardProps) {
     intent: AddIntent,
     productId: string,
   ) {
+    if (productId && intent.kind === 'audio') {
+      let created: AudioNode | undefined;
+      void setPanel(() => created ? { kind: 'edit', id: `creation:${created.id}` } : panel, undefined, {
+        run: async () => {
+          created = await apiWrite<AudioNode>(audioPath(task.id), token, { product_id: productId });
+          const id = `creation:${created.id}`;
+          addPosition(id, intent.position);
+          setFocused(id);
+          setRelations(false);
+          await reload();
+        },
+      });
+      return;
+    }
     if (productId && intent.kind === 'video') {
       createNode(productId, 'video', intent.position);
       return;
@@ -345,6 +385,8 @@ function Board(props: BoardProps) {
   );
   const removalOptions = {
     ...props, taskId: task.id,
+    audioNodes,
+    onDiscardAudio: (node: AudioNode) => editAudio(node.id, node.version),
     locked: pickingReference || moving || Boolean(panel && panel.kind !== 'edit'),
     setPanel, refresh: refreshAfter, clearSelection: () => {
       setFocused('');
@@ -361,6 +403,25 @@ function Board(props: BoardProps) {
   const imageAsset = focusedNode?.media === 'image' && focusedNode.kind !== 'creation' &&
     Boolean(focusedNode.previewable && focusedNode.file_version);
   const interactiveNodes = executionNodes.map((node): FlowNode => {
+    const audio = node.data.media === 'audio' ? audioNodes.find((item) => item.id === node.data.source_id) : undefined;
+    if (audio?.runs.length) {
+      node = { ...node, data: { ...node.data, audioResults: <CanvasAudioResults
+        node={audio} task={task.id} token={token} editable={editable && !busy && !pickingReference}
+        user={session.user_id} manage={session.permissions.includes('manage')}
+        play={canPreviewVideo(session)} download={session.permissions.includes('download')}
+        onRefresh={async () => { await reload(); }} /> } };
+    }
+    if (node.data.kind === 'creation' && node.data.media === 'video') {
+      node = { ...node, data: { ...node.data, videoActions: {
+        preview: canPreviewVideo(session) && !pickingReference ? (result) => open(result) : undefined,
+        place: editable && !busy && !pickingReference ? (result) => addPosition(result.id) : undefined,
+        hide: editable && !busy && !pickingReference ? (result) => {
+          canvasNodeRemoval({ ...removalOptions, node: result,
+            point: positions.get(result.id) ?? { x: node.position.x, y: node.position.y + 175 } }).remove();
+        } : undefined,
+        canHide: (result) => canHideResult(result, canvas),
+      } } };
+    }
     if (busy || moving || pickingReference) return node;
     const nodeRemoval = node.data.kind === 'creation' && editable
       ? canvasNodeRemoval({ ...removalOptions, node: node.data, point: node.position })
@@ -397,8 +458,55 @@ function Board(props: BoardProps) {
       },
     } } };
   });
+  const panelContent = panel && !addPicker && stage.current && (
+    <CanvasPanelContent
+      key={panel.kind}
+      {...props}
+      panel={panel}
+      nodeListId={nodeListId}
+      removedNodes={removed.flatMap((point) => {
+        const node = byId.get(point.id);
+        return node ? [node] : [];
+      })}
+      onRestore={(id) => clearPanel(() => {
+        layout.save(layout.value.map((point) =>
+          point.id === id ? { id, x: point.x, y: point.y } : point));
+        setFocused(id);
+        setRelations(false);
+        setSku(byId.get(id)?.product_id ?? '');
+        requestAnimationFrame(() => void camera('focus', id));
+      })}
+      stage={stage.current}
+      sku={sku}
+      boardNodes={modelNodes}
+      downloads={downloads}
+      addPosition={addPosition}
+      onClose={() => clearPanel()}
+      pickingReference={pickingReference}
+      execution={execution}
+      audioEdit={editing && audioEdits[editing.source_id]}
+      onAudioEdit={editAudio}
+      onAudioRefresh={async () => { await reload(); }}
+      onPickReference={() => {
+        reference.start();
+        setMenu(undefined);
+        setLinking('');
+        setSelectedEdge('');
+        setError('');
+      }}
+      onRefresh={refreshAfter}
+      onLocate={(id) => clearPanel(() => {
+        const sourceId = byId.get(id)?.source_creation_id;
+        const target = sourceId && !modelNodes.some((node) => node.id === id)
+          ? `creation:${sourceId}` : id;
+        setFocused(target);
+        setSku('');
+        requestAnimationFrame(() => void camera('focus', target));
+      })}
+    />
+  );
   return (
-    <div className="canvas-shell">
+    <div className="canvas-shell" data-node-list-open={listOpen || undefined}>
       <CanvasHeader
         products={task.products}
         sku={sku}
@@ -410,6 +518,23 @@ function Board(props: BoardProps) {
         onSku={filterSku}
         skuLocked={pickingReference || busy}
       />
+      {!pickingReference && (
+        <button
+          type="button"
+          className="canvas-node-list-toggle"
+          aria-expanded={listOpen}
+          aria-controls={listOpen ? nodeListId : undefined}
+          disabled={busy}
+          onClick={(event) => {
+            setMenu(undefined);
+            if (listOpen) clearPanel();
+            else void setPanel({ kind: 'results', origin: event.currentTarget });
+          }}
+        >
+          <UnorderedListOutlined aria-hidden="true" /> 节点列表
+        </button>
+      )}
+      {listOpen && panelContent}
       <div
         className="canvas-stage"
         data-editing-media={editing?.media}
@@ -524,10 +649,12 @@ function Board(props: BoardProps) {
                   </ToolButton>
                 )}
                 {editable && removal.canRemoveAsset && (
-                  <ToolButton label="移除素材节点" onClick={removal.remove}>
+                  <ToolButton label={canHideResult(focusedNode, canvas) ? '从画布隐藏' : '移除素材节点'} onClick={removal.remove}>
                     <DeleteOutlined />
                   </ToolButton>
                 )}
+                {focusedNode.kind === 'result' && canvas.edges.some((edge) => edge.source === focusedNode.id) &&
+                  <small>已有下游引用</small>}
               </NodeToolbar>
             )}
           </ReactFlow>
@@ -589,13 +716,6 @@ function Board(props: BoardProps) {
             moving={moving}
             selected={Boolean(focused)}
             opened={Boolean(menu)}
-            listOpen={panel?.kind === 'results'}
-            onList={(origin) => {
-              if (busy) return;
-              setMenu(undefined);
-              if (panel?.kind === 'results') clearPanel();
-              else void setPanel({ kind: 'results', origin });
-            }}
             onAdd={() => setMenu(menu ? undefined : {})}
             onMove={() => clearPanel(() => {
               setMoving(true);
@@ -650,49 +770,7 @@ function Board(props: BoardProps) {
               : undefined}
           />
         )}
-        {panel && !addPicker && stage.current && (
-          <CanvasPanelContent
-            key={panel.kind}
-            {...props}
-            panel={panel}
-            removedNodes={removed.flatMap((point) => {
-              const node = byId.get(point.id);
-              return node ? [node] : [];
-            })}
-            onRestore={(id) => clearPanel(() => {
-              layout.save(layout.value.map((point) =>
-                point.id === id ? { id, x: point.x, y: point.y } : point));
-              setFocused(id);
-              setRelations(false);
-              setSku(byId.get(id)?.product_id ?? '');
-              requestAnimationFrame(() => void camera('focus', id));
-            })}
-            stage={stage.current}
-            sku={sku}
-            boardNodes={modelNodes}
-            downloads={downloads}
-            addPosition={addPosition}
-            onClose={() => clearPanel()}
-            pickingReference={pickingReference}
-            execution={execution}
-            onPickReference={() => {
-              reference.start();
-              setMenu(undefined);
-              setLinking('');
-              setSelectedEdge('');
-              setError('');
-            }}
-            onRefresh={refreshAfter}
-            onLocate={(id) => clearPanel(() => {
-              const sourceId = byId.get(id)?.source_creation_id;
-              const target = sourceId && !modelNodes.some((node) => node.id === id)
-                ? `creation:${sourceId}` : id;
-              setFocused(target);
-              setSku('');
-              requestAnimationFrame(() => void camera('focus', target));
-            })}
-          />
-        )}
+        {!listOpen && panelContent}
       </div>
     </div>
   );

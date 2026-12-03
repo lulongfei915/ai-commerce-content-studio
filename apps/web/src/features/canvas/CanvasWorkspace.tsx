@@ -57,16 +57,21 @@ export function CanvasWorkspace({ onMerge, ...props }: CanvasProps & {
   useEffect(() => {
     if (!running) return;
     const controller = new AbortController();
-    const timer = window.setInterval(() => {
-      void load(controller.signal).catch(() => {});
-    }, 5000);
+    const refresh = () => {
+      void load(controller.signal).catch(() => {
+        if (!controller.signal.aborted) setError('画布状态同步异常，连接恢复后将继续查询原任务。');
+      });
+    };
+    const timer = window.setInterval(refresh, 5000);
+    window.addEventListener('online', refresh);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener('online', refresh);
       controller.abort();
     };
   }, [running, load]);
 
-  const toolCount = props.session.permissions.includes('create') ? 5 : 3;
+  const toolCount = props.session.permissions.includes('create') ? 4 : 2;
   return (
     <section className="canvas-frame" aria-label="制作画布" data-ready={ready}>
       {!ready && <div className="canvas-entry-chrome" aria-hidden="true">

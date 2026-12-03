@@ -10,7 +10,9 @@ const visibilityOnly = process.argv.includes('--visibility-only');
 const imageOnly = process.argv.includes('--image-only');
 const materialsOnly = process.argv.includes('--materials-only');
 const companyMaterialsOnly = process.argv.includes('--company-materials');
-const videoDirectOnly = process.argv.includes('--video-direct');
+const compactVideo = process.argv.includes('--compact-video');
+const audioOnly = process.argv.includes('--canvas-audio');
+const videoDirectOnly = process.argv.includes('--video-direct') || compactVideo;
 const previewLayout = process.argv.includes('--preview-layout');
 const previewOnly = previewLayout || process.argv.includes('--preview-only');
 const artifacts = resolve(import.meta.dirname, '../../../output/playwright/canvas-image');
@@ -135,7 +137,10 @@ const errors = [];
 await mkdir(artifacts, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
-  for (const width of visibilityOnly || previewOnly ? [1280, 390] : [1280, 390, 320]) {
+  const viewports = compactVideo ? [[1280, 600, 87], [1280, 400, 101], [390, 700, 87]]
+    : (visibilityOnly || previewOnly ? [1280, 390] : [1280, 390, 320])
+      .map((width) => [width, width === 320 ? 568 : 800]);
+  for (const [width, height, compactZoom] of viewports) {
     const touch = previewOnly && width === 390;
     let empty = !previewOnly && !companyMaterialsOnly && !videoDirectOnly;
     let video = videoDirectOnly || companyMaterialsOnly;
@@ -147,6 +152,8 @@ try {
     let photoReads = 0;
     let failDraftSave = width === 1280 && !videoDirectOnly;
     let failSidePhoto = materialsOnly && width === 1280;
+    let audio;
+    let audioRunCount = 0;
     let draft = { ...initialDraft, prompt: visibilityOnly ? '保留商品纹理。' : '',
       ...(video ? { purpose: 'video', video_parameters: defaultVideo } : {}) };
     const personal = [];
@@ -161,7 +168,7 @@ try {
     ];
     writes.length = 0;
     const page = await browser.newPage({
-      viewport: { width, height: width === 320 ? 568 : 800 },
+      viewport: { width, height },
       hasTouch: touch,
       isMobile: touch,
     });
@@ -204,6 +211,40 @@ try {
           ...task, positions: [{ ...task.positions[0], status: 'adopted' }],
         } : task);
       if (path === '/tasks/t/creations') return ok(quick ? [draft] : []);
+      if (audioOnly && path === '/tasks/t/canvas/audio' && method === 'POST') {
+        assert.equal(req.postDataJSON().product_id, product.id);
+        audio = { id: 'audio', product_id: product.id, version: 1, prompt: '', runs: [],
+          parameters: { output_format: 'wav', sample_rate: 44100, speech_rate: 0,
+            loudness_rate: 0, pitch_rate: 0, watermark: false } };
+        return ok(audio);
+      }
+      if (audioOnly && path === '/tasks/t/canvas/audio/audio/runs' && method === 'POST') {
+        const input = req.postDataJSON();
+        assert.equal(input.expected_version, audio.version);
+        assert.equal(input.parameters.sample_rate, 48000);
+        assert.ok(input.idempotency_key);
+        const run = { id: `audio-run-${++audioRunCount}`, status: 'saved', playable: true,
+          error: null, updated_at: new Date().toISOString(), submitted_by: 'user' };
+        audio = { ...audio, prompt: input.prompt, parameters: input.parameters,
+          version: audio.version + 1, runs: [run, ...audio.runs] };
+        return ok(run);
+      }
+      if (audioOnly && path.endsWith('/content')) {
+        const wav = Buffer.alloc(44 + 48000 * 2);
+        wav.write('RIFF');
+        wav.writeUInt32LE(wav.length - 8, 4);
+        wav.write('WAVEfmt ', 8);
+        wav.writeUInt32LE(16, 16);
+        wav.writeUInt16LE(1, 20);
+        wav.writeUInt16LE(1, 22);
+        wav.writeUInt32LE(48000, 24);
+        wav.writeUInt32LE(96000, 28);
+        wav.writeUInt16LE(2, 32);
+        wav.writeUInt16LE(16, 34);
+        wav.write('data', 36);
+        wav.writeUInt32LE(wav.length - 44, 40);
+        return route.fulfill({ body: wav, contentType: 'audio/wav' });
+      }
       if (path === '/assets' && companyMaterialsOnly) {
         assert.equal(url.searchParams.get('product_id'), product.id);
         assert.equal(url.searchParams.get('status'), 'approved');
@@ -222,8 +263,9 @@ try {
         const status = videoReady ? 'pending_review' : quick ? 'generating' : video ? 'queued' : imageStatus;
         return ok({ id: 'job', media: video ? 'video' : 'image', outputs: [{ id: 'o', status }] });
       }
-      if (method === 'GET' && path === '/creations/d/executions' && !video)
-        return ok(imageStatus ? [{ id: 'job', media: 'image', outputs: [{ id: 'o', status: imageStatus }] }] : []);
+      if (method === 'GET' && path === '/creations/d/executions')
+        return ok(!video && imageStatus
+          ? [{ id: 'job', media: 'image', outputs: [{ id: 'o', status: imageStatus }] }] : []);
       if (path === '/tasks/t/results') {
         return ok(videoReady ? [{
           asset_id: 'asset', version_id: 'o', version: 1, file_version: 1,
@@ -279,6 +321,14 @@ try {
           headers: { 'Cache-Control': 'private, no-store' },
         });
       if (path === '/tasks/t/canvas' && canvasRefresh) await canvasRefresh;
+      if (audioOnly && path === '/tasks/t/canvas') return ok({
+        nodes: audio ? [{ id: 'creation:audio', kind: 'creation', source_id: audio.id,
+          label: '音频生成', media: 'audio', product_id: product.id, status: 'draft' }] : [],
+        audio_nodes: audio ? [audio] : [],
+        creations: [], edges: [], viewport: initialCamera,
+        layout: { positions: audio ? [{ id: 'creation:audio', x: 0, y: 0 }] : [], version: 1 },
+      });
+      if (audioOnly && path === '/tasks/t/canvas/layout') return ok({ ...req.postDataJSON(), version: 2 });
       if (path === '/tasks/t/canvas')
         return ok({
           nodes: empty ? [] : [
@@ -339,7 +389,9 @@ try {
       if (path === '/creation-capabilities')
         return ok({
           max_outputs: 6,
-          ...(videoDirectOnly && { video_models: ['seedance-2.0', 'seedance-2.5'] }),
+          ...(videoDirectOnly && { video_models: ['seedance-2.0', 'seedance-2.5'],
+            video_resolutions: { 'seedance-2.0': ['480p', '720p', '1080p', '4k'],
+              'seedance-2.5': ['480p', '720p', '1080p', '4k'] } }),
           sizes,
           models: [
             { provider: 'ark', model: parameters.model, label: 'Seedream 5.5', qualities: [], default_quality: null, sizes },
@@ -478,6 +530,39 @@ try {
     };
     await page.goto(origin);
     await openTask();
+    if (audioOnly) {
+      await page.getByRole('button', { name: '音频生成', exact: true }).click();
+      const composer = page.getByRole('dialog', { name: '音频生成', exact: true });
+      const prompt = composer.getByRole('textbox', { name: '提示词' });
+      await expect(prompt).toHaveAttribute('data-placeholder', /完整台词/);
+      await expect(composer.getByText('Seed Audio 1.5')).toBeVisible();
+      await composer.getByRole('combobox', { name: '音频格式' }).selectOption('ogg_opus');
+      const sampling = composer.getByRole('combobox', { name: '采样率' });
+      await expect(sampling).toHaveValue('48000');
+      await expect(sampling).toBeDisabled();
+      await composer.getByRole('combobox', { name: '音频格式' }).selectOption('wav');
+      const generate = composer.getByRole('button', { name: '生成音频' });
+      await expect(generate).toBeDisabled();
+      await prompt.fill('旁白说：欢迎体验这款新品。');
+      await expect(generate).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: resolve(artifacts, `audio-composer-${width}.png`) });
+      await generate.click();
+      const player = page.locator('audio[aria-label="生成音频"]');
+      await expect(player).toHaveAttribute('src', /audio-run-1/);
+      await prompt.fill('旁白说：今天介绍第二款。');
+      await generate.click();
+      await expect(player).toHaveAttribute('src', /audio-run-2/);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: '上一条音频' }).click();
+      await expect(player).toHaveAttribute('src', /audio-run-1/);
+      await player.evaluate((element) => element.play());
+      await expect.poll(() => player.evaluate((element) => element.currentTime)).toBeGreaterThan(0);
+      await reloadTask();
+      await expect(player).toHaveAttribute('src', /audio-run-2/);
+      await page.screenshot({ path: resolve(artifacts, `audio-results-${width}.png`) });
+      await page.close();
+      continue;
+    }
     if (videoDirectOnly) {
       await page.waitForLoadState('networkidle');
       await page.locator('.react-flow__node[data-id="creation:d"]').click();
@@ -521,6 +606,20 @@ try {
       }
       await expect(composer.getByRole('textbox', { name: '提示词' })).toHaveText('镜头平稳推进，展示商品纹理。');
       await expect(generate).toBeEnabled();
+      if (compactVideo) {
+        await composer.getByRole('textbox', { name: '提示词' }).fill('镜头平稳推进，保持商品原色与纹理。\n'.repeat(70));
+        const transform = page.locator('.react-flow__viewport');
+        await transform.evaluate((view, scale) => {
+          view.style.transform = view.style.transform.replace(/scale\([^)]+\)/, `scale(${scale / 100})`);
+        }, compactZoom);
+        await expect(generate).toBeInViewport({ ratio: 1 });
+        await generate.focus();
+        await expect(generate).toBeFocused();
+        await generate.click({ trial: true });
+        await page.screenshot({ path: resolve(artifacts, `video-compact-${width}x${height}.png`) });
+        await page.close();
+        continue;
+      }
       const model = footer.getByRole('button', { name: /^生成模型，/ });
       const modelMenu = footer.getByRole('group', { name: '生成模型' });
       const specs = footer.getByRole('button', { name: /^画面规格，/ });
@@ -561,7 +660,7 @@ try {
       await expect(specs).toContainText('16:9 · 720p · 5s · 1 条');
       await page.screenshot({ path: resolve(artifacts, `video-direct-${width}.png`) });
       await generate.click();
-      await expect(composer.getByText('视频 1 · 排队中')).toBeVisible();
+      await expect(footer.getByRole('button', { name: '排队中' })).toBeVisible();
       assert.deepEqual(writes.map(({ method, path }) => [method, path]), [
         ['POST', '/creations/d/references'], ['PATCH', '/creations/d'], ['POST', '/creations/d/executions'],
       ]);

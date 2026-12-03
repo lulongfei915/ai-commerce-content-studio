@@ -189,6 +189,9 @@
   padding: 6px;
 }
 .task-studio-canvas .canvas-shell {
+  --canvas-node-list-width: 300px;
+  --canvas-node-list-top: 56px;
+  position: relative;
   border: 0;
   border-radius: 0;
   --canvas-ground: #19191b;
@@ -197,6 +200,42 @@
 }
 .task-studio-canvas .canvas-stage {
   height: 100dvh;
+}
+.workspace .canvas-node-list-toggle {
+  position: absolute;
+  z-index: 12;
+  top: var(--canvas-node-list-top);
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 6px;
+  background: var(--canvas-panel);
+  color: inherit;
+}
+.workspace .canvas-node-list-toggle:is(:hover, [aria-expanded='true']) {
+  background: #343437;
+  border-color: #5a5c60;
+}
+.canvas-panel.canvas-panel-docked {
+  z-index: 11;
+  top: calc(var(--canvas-node-list-top) + 42px);
+  left: 0;
+  bottom: 0;
+  width: var(--canvas-node-list-width);
+  max-height: none;
+  border-width: 1px 1px 0 0;
+  border-color: var(--canvas-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+@media (min-width: 801px) {
+  .canvas-shell[data-node-list-open] .canvas-stage {
+    margin-left: var(--canvas-node-list-width);
+  }
 }
 .canvas-tool-group {
   background: #252528;
@@ -240,6 +279,9 @@
   background: #202023dd;
   padding: 3px 7px;
   font-size: 10px;
+}
+.canvas-node-inline-media .canvas-node-meta {
+  position: static;
 }
 .canvas-media-symbol {
   font-size: 32px;
@@ -720,6 +762,19 @@
   }
 }
 @media (max-width: 800px) {
+  .task-studio-canvas .canvas-shell {
+    --canvas-node-list-top: 86px;
+  }
+  .workspace .canvas-node-list-toggle {
+    left: 6px;
+  }
+  .canvas-panel.canvas-panel-docked {
+    left: 6px;
+    bottom: 55px;
+    width: min(var(--canvas-node-list-width), calc(100% - 12px));
+    border: 1px solid var(--canvas-border);
+    border-radius: 8px;
+  }
   .task-studio-canvas > .task-studio-bar,
   .task-studio-canvas .canvas-top {
     top: 6px;

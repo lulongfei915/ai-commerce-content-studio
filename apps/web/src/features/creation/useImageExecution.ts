@@ -29,7 +29,7 @@ const videoErrors: Record<string, string> = {
   media_probe_unavailable: '视频校验服务不可用，请联系管理员',
 };
 
-export function executionStatus(media: Job['media'], output: Pick<Output, 'status' | 'error' | 'result_size'>) {
+export function executionStatus(media: Job['media'], output: Pick<Output, 'status' | 'error' | 'result_size' | 'provider_status'>) {
   if (output.error === 'result_size_mismatch')
     return `尺寸不符${output.result_size ? `（${output.result_size.replace('x', '×')}）` : ''}`;
   if (media === 'image' && output.error === 'provider_timeout')
@@ -38,6 +38,8 @@ export function executionStatus(media: Job['media'], output: Pick<Output, 'statu
     const message = videoErrors[output.error];
     if (message) return message;
   }
+  if (media === 'video' && output.status === 'generating' && output.provider_status === 'queued')
+    return '排队中';
   return statusLabel[output.status] ?? output.status;
 }
 
@@ -72,6 +74,7 @@ export function useImageExecution(
   canvasJobs?: ReadonlyMap<string, string>,
 ) {
   const [jobs, setJobs] = useState<Record<string, Job>>({});
+  const [syncIssues, setSyncIssues] = useState<Record<string, boolean>>({});
   const [checkedDraftId, setCheckedDraftId] = useState<string>();
   const latestJobs = useRef(jobs);
   const request = useRef<{ id: string; version: number; key: string; position?: string }>();
@@ -94,16 +97,37 @@ export function useImageExecution(
   useEffect(() => {
     if (!draftId) return;
     const ctl = new AbortController();
-    void apiFetch<Job[]>(`/creations/${draftId}/executions`, { signal: ctl.signal })
-      .then(([latest]) => {
-        if (!ctl.signal.aborted && latest)
-          setJobs((current) => (current[draftId] ? current : { ...current, [draftId]: latest }));
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!ctl.signal.aborted) setCheckedDraftId(draftId);
-      });
-    return () => ctl.abort();
+    let retry: number | undefined;
+    let fetching = false;
+    const load = () => {
+      if (fetching || ctl.signal.aborted) return;
+      fetching = true;
+      window.clearTimeout(retry);
+      retry = undefined;
+      void apiFetch<Job[]>(`/creations/${draftId}/executions`, { signal: ctl.signal })
+        .then(([latest]) => {
+          if (ctl.signal.aborted) return;
+          setSyncIssues((current) => ({ ...current, [draftId]: false }));
+          if (latest) setJobs((current) => (current[draftId] ? current : { ...current, [draftId]: latest }));
+        })
+        .catch(() => {
+          if (ctl.signal.aborted) return;
+          setSyncIssues((current) => ({ ...current, [draftId]: true }));
+          retry = window.setTimeout(load, 4000);
+        })
+        .finally(() => {
+          fetching = false;
+          if (!ctl.signal.aborted) setCheckedDraftId(draftId);
+        });
+    };
+    const reconnect = () => { if (retry !== undefined) load(); };
+    load();
+    window.addEventListener('online', reconnect);
+    return () => {
+      ctl.abort();
+      window.clearTimeout(retry);
+      window.removeEventListener('online', reconnect);
+    };
   }, [draftId]);
 
   useEffect(() => {
@@ -115,11 +139,14 @@ export function useImageExecution(
       void apiFetch<Job>(`/executions/${id}`, { signal: ctl.signal })
         .then((next) => {
           if (ctl.signal.aborted) return;
+          setSyncIssues((current) => ({ ...current, [owner]: false }));
           setJobs((current) => current[owner] === previous
             ? { ...current, [owner]: next }
             : current);
         })
-        .catch(() => {});
+        .catch(() => {
+          if (!ctl.signal.aborted) setSyncIssues((current) => ({ ...current, [owner]: true }));
+        });
     }
     return () => ctl.abort();
   }, [canvasJobs]);
@@ -128,7 +155,7 @@ export function useImageExecution(
     if (!hasActiveJobs) return;
     const ctl = new AbortController();
     const polling = new Set<string>();
-    const timer = window.setInterval(() => {
+    const poll = () => {
       for (const [owner, currentJob] of Object.entries(latestJobs.current)) {
         if (
           polling.has(currentJob.id) ||
@@ -139,6 +166,7 @@ export function useImageExecution(
         void apiFetch<Job>(`/executions/${currentJob.id}`, { signal: ctl.signal })
           .then((next) => {
             if (ctl.signal.aborted || latestJobs.current[owner] !== currentJob) return;
+            setSyncIssues((current) => ({ ...current, [owner]: false }));
             setJobs((current) =>
               current[owner] === currentJob ? { ...current, [owner]: next } : current,
             );
@@ -155,12 +183,18 @@ export function useImageExecution(
             )
               window.dispatchEvent(new CustomEvent('studio-results', { detail: taskId }));
           })
-          .catch(() => {})
+          .catch(() => {
+            if (!ctl.signal.aborted && latestJobs.current[owner] === currentJob)
+              setSyncIssues((current) => ({ ...current, [owner]: true }));
+          })
           .finally(() => polling.delete(currentJob.id));
       }
-    }, 2000);
+    };
+    const timer = window.setInterval(poll, 2000);
+    window.addEventListener('online', poll);
     return () => {
       clearInterval(timer);
+      window.removeEventListener('online', poll);
       ctl.abort();
     };
   }, [taskId, hasActiveJobs]);
@@ -181,6 +215,7 @@ export function useImageExecution(
       [input.id]: next,
       ...Object.fromEntries(Object.entries(current).filter(([id]) => id !== input.id)),
     }));
+    setSyncIssues((current) => ({ ...current, [input.id]: false }));
     if (canvasJobs) window.dispatchEvent(new CustomEvent('studio-results', { detail: taskId }));
     if (request.current === pending) request.current = undefined;
   }
@@ -193,7 +228,8 @@ export function useImageExecution(
       window.dispatchEvent(new CustomEvent('studio-results', { detail: taskId }));
   }
 
-  return { job, jobs, inProgress, loadingHistory, submit, update };
+  return { job, jobs, inProgress, loadingHistory, submit, update, syncIssues };
 }
 
-export type ImageExecution = ReturnType<typeof useImageExecution>;
+export type ImageExecution = Omit<ReturnType<typeof useImageExecution>, 'syncIssues'> &
+  Partial<Pick<ReturnType<typeof useImageExecution>, 'syncIssues'>>;

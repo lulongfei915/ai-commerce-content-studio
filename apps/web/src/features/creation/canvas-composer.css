@@ -100,8 +100,7 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
-  overflow: auto;
-  overscroll-behavior: contain;
+  min-height: 0;
 }
 .canvas-composer button,
 .canvas-composer .anticon {
@@ -113,6 +112,24 @@
   gap: 7px;
   padding: var(--composer-top) var(--composer-inline) 8px;
   min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.canvas-composer > .composer-bar {
+  flex: 0 0 auto;
+  padding: 0 var(--composer-inline) 8px;
+}
+.canvas-audio-parameters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding-block: 8px;
+}
+.canvas-audio-parameters input[type='number'] {
+  inline-size: 64px;
+  margin-inline-start: 4px;
 }
 .composer-prompt-actions {
   margin-inline-end: calc(var(--composer-close-size) + 5px);

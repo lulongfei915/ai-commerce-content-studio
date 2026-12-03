@@ -105,6 +105,8 @@
 }
 .image-output-status:is(
   [data-status='generation_failed'],
+  [data-status='result_unavailable'],
+  [data-status='failed'],
   [data-status='save_failed'],
   [data-status='unknown']
 ) {

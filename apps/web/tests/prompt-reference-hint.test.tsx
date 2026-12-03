@@ -16,7 +16,8 @@ afterEach(() => {
 test.each([
   ['quick', false, '输入 @ 引用已添加的图片'],
   ['quick', true, '输入 @ 引用已添加的图片'],
-  ['canvas', false, '输入 @ 引用画布素材'],
+  ['canvas', false, '描述想生成的图片，可输入 @ 引用素材'],
+  ['canvas', true, '描述场景、动作和镜头，可输入 @ 引用素材'],
   ['batch', false, '输入 @ 引用此项已添加的参考素材'],
 ] as const)('%s (video=%s) shows the reference hint only in the empty prompt', (variant, video, hint) => {
   const field = (prompt: string) => <CanvasPromptField variant={variant} prompt={prompt} video={video}

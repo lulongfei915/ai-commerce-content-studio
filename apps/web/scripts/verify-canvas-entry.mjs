@@ -406,9 +406,16 @@ async function checkNodeList(browser, width) {
     status: 'approved', label: 'opaque.png', file_id: 'output', file_version: 1,
     previewable: true, referenceable: true, node_list_editable: true,
   };
+  const resultNode = {
+    ...node, id: 'result:output', kind: 'result', source_id: 'output', source_version: 1,
+    label: '咖啡杯主图', status: 'approved',
+  };
   try {
     await openList(page, 3, route => route.fulfill({
-      json: { nodes: [], creations: [], edges: [], layout: { positions: [], version: 1 }, viewport: savedViewport },
+      json: {
+        nodes: [resultNode], creations: [], edges: [], viewport: savedViewport,
+        layout: { positions: [{ id: resultNode.id, x: 260, y: 180 }], version: 1 },
+      },
     }));
     await page.route('**/results?node_list=true', route => route.fulfill({ json: item ? [item] : [] }));
     await page.route('**/results/output/preview?*', route => route.fulfill({
@@ -425,21 +432,50 @@ async function checkNodeList(browser, width) {
     await enter(page, '画布');
     const toggle = page.getByRole('button', { name: '节点列表', exact: true });
     const hand = page.getByRole('button', { name: '抓手工具' });
+    const zoom = page.getByRole('button', { name: '缩放', exact: true });
+    const canvas = page.getByLabel('节点画布', { exact: true });
     await hand.click();
+    const closed = await canvas.boundingBox();
+    const zoomLevel = await zoom.textContent();
     await toggle.click();
     const panel = page.getByRole('dialog', { name: '节点列表' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+      { message: `Opening the node list focuses its close button at ${width}px` }).toBe('关闭节点列表');
+    await expect(zoom).toHaveText(zoomLevel);
     await panel.getByRole('button', { name: /CUP-01 · 主图 · V1/ }).click();
     await expect.poll(() => panel.getByRole('img', { name: 'CUP-01 · 主图 · V1' })
       .evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
     const tools = panel.getByRole('group', { name: '作品操作' });
     await expect(tools.getByRole('button')).toHaveCount(4);
     await expect(tools.getByRole('button', { name: '下载采用版本' })).toBeDisabled();
-    const [panelBox, toggleBox] = await Promise.all([panel.boundingBox(), toggle.boundingBox()]);
+    const [panelBox, toggleBox, canvasBox, handBox] = await Promise.all([
+      panel.boundingBox(), toggle.boundingBox(), canvas.boundingBox(), hand.boundingBox(),
+    ]);
+    expect(toggleBox.x).toBeLessThan(24);
+    expect(toggleBox.y + toggleBox.height).toBeLessThanOrEqual(panelBox.y);
     expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(width);
-    expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(toggleBox.y);
+    if (width > 800) {
+      expect(panelBox.width).toBeGreaterThanOrEqual(280);
+      expect(panelBox.width).toBeLessThanOrEqual(320);
+      expect(canvasBox.x).toBe(panelBox.x + panelBox.width);
+      expect(canvasBox.x + canvasBox.width).toBe(closed.x + closed.width);
+      await zoom.click();
+      await expect(panel).toBeVisible();
+      await zoom.press('Escape');
+      await expect(panel).toBeVisible();
+    } else {
+      expect(canvasBox).toEqual(closed);
+      expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(handBox.y);
+    }
     if (screenshotDirectory) await page.screenshot({
       path: join(screenshotDirectory, `node-list-${width}.png`),
     });
+    await panel.getByRole('button', { name: '定位到画布' }).click();
+    await expect(panel).toBeHidden();
+    await expect(page.locator('.react-flow__node[data-id="result:output"]')).toHaveClass(/canvas-focused/);
+    await toggle.click();
+    await panel.getByRole('button', { name: /CUP-01 · 主图 · V1/ }).click();
     await tools.getByRole('button', { name: '重命名' }).click();
     await panel.getByRole('textbox', { name: '作品名称' }).fill('咖啡杯主图');
     await panel.getByRole('button', { name: '保存', exact: true }).click();
@@ -447,8 +483,11 @@ async function checkNodeList(browser, width) {
     page.once('dialog', dialog => dialog.accept());
     await tools.getByRole('button', { name: '从节点列表移除' }).click();
     await expect(panel.getByText('暂无任务作品')).toBeVisible();
-    await toggle.click();
+    await panel.getByRole('button', { name: '关闭节点列表' }).press('Escape');
     await expect(panel).toBeHidden();
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(() => canvas.boundingBox()).toEqual(closed);
     await expect(hand).toHaveAttribute('aria-pressed', 'true');
   } finally {
     await page.close();

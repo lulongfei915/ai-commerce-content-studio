@@ -261,6 +261,33 @@
   height: 83px;
   object-fit: contain;
 }
+.canvas-video-results {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+}
+.canvas-video-results video {
+  inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  background: #151515;
+}
+.canvas-audio-results audio {
+  inline-size: 100%;
+  block-size: 38px;
+}
+.canvas-video-version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.workspace .canvas-video-version button {
+  min-height: 24px;
+  width: 26px;
+  padding: 0;
+}
 .canvas-media-symbol {
   color: #a1a79a;
   font-size: 26px;
@@ -509,13 +536,13 @@
   box-shadow: 0 10px 22px #090a0b66;
 }
 .canvas-add-menu-at-point {
-  top: clamp(8px, var(--menu-y), calc(100% - var(--add-menu-height, 256px)));
+  top: clamp(8px, var(--menu-y), calc(100% - var(--add-menu-height, 292px)));
   left: clamp(8px, var(--menu-x), calc(100% - 204px));
   bottom: auto;
   max-height: calc(100% - 16px);
 }
 .canvas-add-menu-expanded {
-  --add-menu-height: 292px;
+  --add-menu-height: 328px;
 }
 .canvas-menu-group {
   display: grid;
@@ -585,13 +612,6 @@
   padding: 4px 8px 4px 12px;
   min-height: 41px;
   border-bottom: 1px solid var(--canvas-border);
-}
-.canvas-panel.canvas-panel-side {
-  left: 12px;
-  top: 70px;
-  bottom: auto;
-  width: min(384px, calc(100% - 24px));
-  max-height: calc(100% - 134px);
 }
 .canvas-panel-header h3 {
   font-size: 15px;
@@ -1032,10 +1052,6 @@
     bottom: 4px;
     width: calc(100% - 8px);
     max-height: calc(100% - 8px);
-  }
-  .canvas-panel.canvas-panel-side {
-    top: 88px;
-    max-height: calc(100% - 144px);
   }
   .canvas-tools {
     left: 5px;

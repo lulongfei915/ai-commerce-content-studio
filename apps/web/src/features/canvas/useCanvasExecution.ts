@@ -19,8 +19,9 @@ export function useCanvasExecution({
   const canvasJobs = useMemo(() => {
     const jobs = new Map<string, string>();
     for (const node of canvasNodes) {
-      if (node.kind === 'result' && node.media === 'image' && node.source_creation_id &&
-          node.execution_id && activeImageStatuses.has(node.status)) {
+      if (node.kind === 'result' && node.source_creation_id && node.execution_id &&
+        (node.media === 'video' || (node.media === 'image' && activeImageStatuses.has(node.status))) &&
+        !jobs.has(node.source_creation_id)) {
         jobs.set(node.source_creation_id, node.execution_id);
       }
     }
@@ -28,8 +29,8 @@ export function useCanvasExecution({
   }, [canvasNodes]);
   const execution = useImageExecution(draft, session.csrf_token, taskId, undefined, canvasJobs);
   const executionNodes = visibleNodes.map((node) => {
-    if (node.data.media !== 'image') return node;
-    if (node.data.kind !== 'creation') return { ...node, data: { ...node.data, imageActions } };
+    if (node.data.kind !== 'creation') return node.data.media === 'image'
+      ? { ...node, data: { ...node.data, imageActions } } : node;
     const owner = node.data.source_id;
     const job = execution.jobs[owner];
     const activeId = canvasJobs.get(owner);
@@ -40,7 +41,8 @@ export function useCanvasExecution({
         imageJob: !activeId || activeId === job?.id ? job : undefined,
         updateImageJob:
           actionable && job && canControlExecution(session, job) ? execution.update : undefined,
-        imageActions,
+        imageActions: node.data.media === 'image' ? imageActions : undefined,
+        syncIssue: execution.syncIssues[owner],
       },
     };
   });

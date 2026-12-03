@@ -6,7 +6,7 @@ import {
   DownOutlined,
   FileImageOutlined,
   HistoryOutlined,
-  UnorderedListOutlined,
+  SoundOutlined,
   PlusOutlined,
   PictureOutlined,
   SendOutlined,
@@ -20,12 +20,13 @@ import { Tooltip } from 'antd';
 import { useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import type { SaveState } from './useVersionedSave';
 
-export type AddKind = 'photos' | 'image' | 'video' | 'cases' | 'upload' | 'results' | 'restore';
+export type AddKind = 'photos' | 'image' | 'video' | 'audio' | 'cases' | 'upload' | 'results' | 'restore';
 
 const Icon = {
   photos: CameraOutlined,
   image: FileImageOutlined,
   video: VideoCameraOutlined,
+  audio: SoundOutlined,
   cases: PictureOutlined,
   upload: UploadOutlined,
   restore: HistoryOutlined,
@@ -34,6 +35,7 @@ const labels = {
   photos: '选择商品实拍',
   image: '图片生成',
   video: '视频生成',
+  audio: '音频生成',
   cases: '从案例灵感选取',
   upload: '本地上传',
   restore: '恢复已移除节点',
@@ -72,7 +74,7 @@ export function AddChoices({
           {empty ?? <><AimOutlined aria-hidden="true" /><span>双击画布，添加节点</span></>}
         </div>
         <div className="canvas-start-choices">
-          {(['photos', 'image', 'video'] as const).map(option)}
+          {(['photos', 'image', 'video', 'audio'] as const).map(option)}
           {hasRemoved && option('restore')}
         </div>
       </div>
@@ -89,6 +91,7 @@ export function AddChoices({
         <span>新建节点</span>
         {option('image')}
         {option('video')}
+        {option('audio')}
       </div>}
       {editable && <div className="canvas-menu-group">
         <span>添加素材</span>
@@ -151,8 +154,6 @@ export function CanvasTools({
   moving,
   selected,
   opened,
-  listOpen,
-  onList,
   onAdd,
   onMove,
   onSelect,
@@ -163,8 +164,6 @@ export function CanvasTools({
   moving: boolean;
   selected: boolean;
   opened: boolean;
-  listOpen: boolean;
-  onList: (origin: HTMLButtonElement) => void;
   onAdd: () => void;
   onMove: () => void;
   onSelect: () => void;
@@ -191,9 +190,6 @@ export function CanvasTools({
             <CompressOutlined />
           </DockButton>
         )}
-        <DockButton label="节点列表" pressed={listOpen} onClick={(event) => onList(event.currentTarget)}>
-          <UnorderedListOutlined aria-hidden="true" />
-        </DockButton>
       </div>
       <div className="canvas-tool-group" aria-label="视口工具">
         <ZoomControl onCamera={onCamera} />

@@ -1,5 +1,6 @@
 import type { Edge, Node, XYPosition } from '@xyflow/react';
 import type { MenuProps } from 'antd';
+import type { ReactNode } from 'react';
 
 import type { Draft } from '../creation/api';
 import type { ImageExecution } from '../creation/useImageExecution';
@@ -15,6 +16,15 @@ export type FlowNode = Node<CanvasNode & {
   imageLabel?: string;
   linkedReference?: boolean;
   imageResults?: { node: CanvasNode; preview: string }[];
+  videoResults?: { node: CanvasNode; preview?: string }[];
+  videoActions?: {
+    preview?: (node: CanvasNode) => void;
+    place?: (node: CanvasNode) => void;
+    hide?: (node: CanvasNode) => void;
+    canHide?: (node: CanvasNode) => boolean;
+  };
+  syncIssue?: boolean;
+  audioResults?: ReactNode;
   imageActions?: {
     preview: (node: CanvasNode) => void;
     details: (node: CanvasNode) => void;
@@ -36,10 +46,23 @@ export function projectNodes(
     .filter((node) => node.kind === 'creation' && node.media === 'image')
     .map((node) => node.source_id));
   const imageResults = new Map<string, NonNullable<FlowNode['data']['imageResults']>>();
+  const videoResults = new Map<string, NonNullable<FlowNode['data']['videoResults']>>();
+  const videoOwners = new Set(canvas.nodes.filter((node) => node.kind === 'creation' && node.media === 'video')
+    .map((node) => node.source_id));
   const inlineIds = new Set<string>();
   const hiddenOwners = new Set([...positions].filter(([id, point]) => id.startsWith('creation:') && point.hidden)
     .map(([id]) => id.slice('creation:'.length)));
   for (const node of canvas.nodes) {
+    if (node.kind === 'result' && node.media === 'video' && node.source_creation_id &&
+      videoOwners.has(node.source_creation_id)) {
+      if (!explicitlyShown.has(node.id)) inlineIds.add(node.id);
+      if (!positions.get(node.id)?.hidden) {
+        const results = videoResults.get(node.source_creation_id) ?? [];
+        results.push({ node, preview: node.previewable && node.file_version
+          ? nodePreview(task.id, node.id, node.file_version, node.source_version ?? undefined) : undefined });
+        videoResults.set(node.source_creation_id, results);
+      }
+    }
     if (node.kind !== 'result' || node.media !== 'image' ||
       !node.source_creation_id || !imageOwners.has(node.source_creation_id)) continue;
     if (!explicitlyShown.has(node.id)) inlineIds.add(node.id);
@@ -80,6 +103,7 @@ export function projectNodes(
         sku,
         imageLabel: imageLabels.get(node.id),
         imageResults: node.kind === 'creation' ? imageResults.get(node.source_id) : undefined,
+        videoResults: node.kind === 'creation' ? videoResults.get(node.source_id) : undefined,
         purpose: node.kind === 'creation' ? purposes.get(node.source_id) : undefined,
         preview:
           node.previewable && node.file_version && node.media === 'image'

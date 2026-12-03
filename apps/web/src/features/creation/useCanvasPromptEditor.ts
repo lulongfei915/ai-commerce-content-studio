@@ -41,6 +41,7 @@ const schema = new Schema({
 
 type Options = {
   prompt: string;
+  maxLength?: number;
   readOnly: boolean;
   references: Reference[];
   preview?: (ref: Reference) => string | undefined;
@@ -165,7 +166,7 @@ export function useCanvasPromptEditor(
       dispatchTransaction(transaction) {
         const next = editor.state.apply(transaction);
         const prompt = transaction.docChanged ? serializePrompt(next.doc) : undefined;
-        if (prompt !== undefined && prompt.length > promptLimit) return;
+        if (prompt !== undefined && prompt.length > (latest.current.maxLength ?? promptLimit)) return;
         editor.updateState(next);
         if (editor.hasFocus() && (transaction.docChanged || transaction.selectionSet)) {
           hasEditedSelection.current = true;
@@ -190,7 +191,7 @@ export function useCanvasPromptEditor(
     const { start = state.selection.from, end = state.selection.to } = range ?? {};
     if (start < 1 || end > state.doc.content.size - 1) return false;
     const transaction = state.tr.replaceWith(start, end, referenceNode(ref.id, latest.current));
-    if (serializePrompt(transaction.doc).length > promptLimit) return false;
+    if (serializePrompt(transaction.doc).length > (latest.current.maxLength ?? promptLimit)) return false;
     transaction.setSelection(Selection.near(transaction.doc.resolve(start + 1)));
     editor.dispatch(transaction.scrollIntoView());
     editor.focus();
@@ -201,7 +202,7 @@ export function useCanvasPromptEditor(
     const state = view.current?.state;
     if (!state || end > state.doc.content.size - 1) return false;
     const transaction = state.tr.replaceWith(start, end, referenceNode(id, latest.current));
-    return serializePrompt(transaction.doc).length <= promptLimit;
+    return serializePrompt(transaction.doc).length <= (latest.current.maxLength ?? promptLimit);
   }
 
   function insertText(text: string) {
@@ -215,7 +216,7 @@ export function useCanvasPromptEditor(
     const suffix = after && !/^\s/.test(after) ? ' ' : '';
     const inserted = `${prefix}${text}${suffix}`;
     const transaction = state.tr.insertText(inserted, position, position);
-    if (serializePrompt(transaction.doc).length > promptLimit) return false;
+    if (serializePrompt(transaction.doc).length > (latest.current.maxLength ?? promptLimit)) return false;
     transaction.setSelection(Selection.near(transaction.doc.resolve(position + inserted.length)));
     editor.dispatch(transaction.scrollIntoView());
     requestAnimationFrame(() => {

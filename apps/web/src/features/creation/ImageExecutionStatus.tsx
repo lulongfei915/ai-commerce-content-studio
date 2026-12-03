@@ -7,10 +7,14 @@ export function ImageExecutionStatus({
   execution,
   disabled,
   compact,
+  syncIssue,
+  hideOutputStatus = false,
 }: {
   execution: ImageExecution;
   disabled: boolean;
   compact?: { actions: HTMLElement | null };
+  syncIssue?: boolean;
+  hideOutputStatus?: boolean;
 }) {
   const { job, update } = execution;
   const [busy, setBusy] = useState(false);
@@ -40,10 +44,10 @@ export function ImageExecutionStatus({
       <ul aria-live="polite">
         {outputs.map((output) => (
           <li key={output.id}>
-            <span className="image-output-status" data-status={output.status}>
+            {!hideOutputStatus && <span className="image-output-status" data-status={output.status}>
               {job.media === 'video' ? '视频' : '图片'} {job.outputs.indexOf(output) + 1} ·{' '}
               {executionStatus(job.media, output)}
-            </span>
+            </span>}
             {canRetryExecution(job.media, output) && (
               <button
                 type="button"
@@ -56,7 +60,6 @@ export function ImageExecutionStatus({
           </li>
         ))}
       </ul>
-      {compact && <small className="work-muted">执行编号 {job.id}</small>}
     </>
   );
   return (
@@ -65,6 +68,8 @@ export function ImageExecutionStatus({
         <details><summary>{outputs.length} 条视频需要处理</summary>{details}</details>
       ) : details}
       {compact ? compact.actions && cancel && createPortal(cancel, compact.actions) : cancel}
+      {syncIssue && <p role="status">状态同步异常，连接恢复后将继续查询原任务。</p>}
+      {job?.media === 'video' && <VideoExecutionDetails job={job} />}
       {error && (
         <p className="work-error" role="alert">
           {error}
@@ -72,4 +77,21 @@ export function ImageExecutionStatus({
       )}
     </div>
   );
+}
+
+export function VideoExecutionDetails({ job }: { job: NonNullable<ImageExecution['job']> }) {
+  const [copied, setCopied] = useState(false);
+  const latest = job.outputs.map((output) => output.updated_at ?? '').sort().at(-1);
+  return <>
+    {latest && <small className="work-muted">最近更新 <time dateTime={latest}>
+      {new Date(latest).toLocaleString('zh-CN')}
+    </time></small>}
+    <details>
+      <summary>执行详情</summary>
+      <code>{job.id}</code>{' '}
+      <button type="button" onClick={() => {
+        void navigator.clipboard.writeText(job.id).then(() => setCopied(true), () => setCopied(false));
+      }}>{copied ? '已复制' : '复制执行编号'}</button>
+    </details>
+  </>;
 }

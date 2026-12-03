@@ -125,18 +125,23 @@ test('the independent node list toggles without changing the hand tool mode', as
   const tools = within(await screen.findByLabelText('画布工具'));
   const hand = tools.getByRole('button', { name: '抓手工具' });
   fireEvent.click(hand);
-  const list = tools.getByRole('button', { name: '节点列表' });
+  expect(tools.queryByRole('button', { name: '节点列表' })).not.toBeInTheDocument();
+  const list = screen.getByRole('button', { name: '节点列表' });
+  expect(list).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(list);
-  const panel = within(await screen.findByRole('dialog', { name: '节点列表' }));
+  const dialog = await screen.findByRole('dialog', { name: '节点列表' });
+  const panel = within(dialog);
   fireEvent.click(await panel.findByRole('button', { name: /001.*详情素材.*V1/ }));
   expect(panel.getByRole('img', { name: '001 · 详情素材 · V1' })).toHaveAttribute('src', expect.stringContaining('detailed=true'));
   for (const name of ['重命名', '复制预览链接', '下载采用版本', '从节点列表移除']) {
     expect(panel.getByRole('button', { name })).toBeVisible();
   }
-  expect(list).toHaveAttribute('aria-pressed', 'true');
+  expect(list).toHaveAttribute('aria-expanded', 'true');
+  expect(list).toHaveAttribute('aria-controls', dialog.id);
   expect(hand).toHaveAttribute('aria-pressed', 'true');
-  fireEvent.click(list);
+  fireEvent.keyDown(panel.getByRole('button', { name: '关闭节点列表' }), { key: 'Escape' });
   expect(screen.queryByRole('dialog', { name: '节点列表' })).not.toBeInTheDocument();
+  expect(list).toHaveAttribute('aria-expanded', 'false');
   expect(hand).toHaveAttribute('aria-pressed', 'true');
 });
 

@@ -12,6 +12,7 @@ import type { ImageExecution } from '../creation/useImageExecution';
 import { TaskResultPicker } from '../creation/TaskResultPicker';
 import type { PanelState } from './useCanvasDraftPanel';
 import { CanvasPanel } from './CanvasPanel';
+import { CanvasAudioEditor, audioValues, type AudioValues } from './CanvasAudio';
 import { CanvasNodePreview } from './CanvasNodePreview';
 import { NodeListActions } from './NodeListActions';
 import { attachCanvasReference, referenceCandidates } from './referenceCandidates';
@@ -22,6 +23,7 @@ import type { FlowNode } from './graph';
 
 export function CanvasPanelContent({
   panel,
+  nodeListId,
   stage,
   sku,
   canvas,
@@ -44,8 +46,12 @@ export function CanvasPanelContent({
   onPickReference,
   removedNodes,
   onRestore,
+  audioEdit,
+  onAudioEdit,
+  onAudioRefresh,
 }: CanvasProps & {
   panel: PanelState;
+  nodeListId: string;
   stage: HTMLElement;
   sku: string;
   canvas: Canvas;
@@ -60,12 +66,17 @@ export function CanvasPanelContent({
   onPickReference: () => void;
   removedNodes: CanvasNode[];
   onRestore: (id: string) => void;
+  audioEdit?: { values: AudioValues; version: number };
+  onAudioEdit: (id: string, version: number, values?: AudioValues) => void;
+  onAudioRefresh: () => Promise<void>;
 }) {
   const [error, setError] = useState('');
   const token = session.csrf_token;
   const node = 'id' in panel ? canvas.nodes.find((item) => item.id === panel.id) : undefined;
   const draft =
     panel.kind === 'edit' ? drafts.find((item) => `creation:${item.id}` === panel.id) : undefined;
+  const audio = node?.media === 'audio' && panel.kind === 'edit'
+    ? canvas.audio_nodes?.find((item) => item.id === node.source_id) : undefined;
   const mentionSources = useMemo(
     () => panel.kind === 'edit' && draft ? referenceCandidates(canvas, draft) : [],
     [canvas, draft, panel.kind],
@@ -80,6 +91,7 @@ export function CanvasPanelContent({
     restore: '恢复已移除节点',
     image: '图片生成',
     video: '视频生成',
+    audio: '音频生成',
     edit: node?.label ?? '创作设置',
     preview: node?.media === 'image' ? '素材详情'
       : node?.kind === 'result' ? '视频结果预览' : '素材预览',
@@ -115,7 +127,7 @@ export function CanvasPanelContent({
       trigger={'origin' in panel ? panel.origin : undefined}
       editor={panel.kind === 'edit'}
       preview={panel.kind === 'preview'}
-      side={panel.kind === 'results'}
+      dockId={panel.kind === 'results' ? nodeListId : undefined}
       nonmodal={panel.kind === 'results'}
       suspended={pickingReference}
     >
@@ -258,6 +270,10 @@ export function CanvasPanelContent({
           onLocateReference={(ref) => onLocate(`${ref.kind}:${ref.source_id}`)}
         />
       )}
+      {audio && <CanvasAudioEditor key={audio.id} node={audioEdit ? { ...audio, version: audioEdit.version } : audio}
+        task={task.id} token={token} busy={busy} values={audioEdit?.values ?? audioValues(audio)}
+        onChange={(value) => onAudioEdit(audio.id, audio.version, value)}
+        onBusy={onBusy} onRefresh={onAudioRefresh} />}
     </CanvasPanel>
   );
 }

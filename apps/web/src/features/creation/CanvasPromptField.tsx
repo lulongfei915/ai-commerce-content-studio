@@ -61,7 +61,7 @@ export function DraftPromptField({ text, prompt, busy, onChange }: PromptFieldPr
 
 export function CanvasPromptField({
   control, prompt, video, busy, references, materials = [], preview, onChange, onAttach,
-  variant = 'canvas', referenceLabel,
+  variant = 'canvas', referenceLabel, audio = false,
 }: PromptFieldProps & {
   control?: RefObject<CanvasPromptHandle>;
   video: boolean;
@@ -71,6 +71,7 @@ export function CanvasPromptField({
   onAttach?: (attach: CanvasMentionMaterial['attach']) => ReturnType<CanvasMentionMaterial['attach']>;
   variant?: keyof typeof mentionLabels;
   referenceLabel?: (ref: Reference) => string;
+  audio?: boolean;
 }) {
   const id = useId();
   const popup = useRef<HTMLDivElement>(null);
@@ -96,10 +97,12 @@ export function CanvasPromptField({
   const choices = [...linked, ...available];
   const active = Math.min(index, choices.length - 1);
   const open = Boolean(mention);
-  const guidance = video ? '描述场景、动作和镜头' : '描述画面、光线和构图';
-  const placeholder = `${guidance}，${labels.hint}`;
+  const guidance = video ? '描述场景、动作和镜头' : canvas ? '描述想生成的图片' : '描述画面、光线和构图';
+  const placeholder = audio ? '输入完整台词，并描述语言、音色、语速、配乐或环境声'
+    : `${guidance}，${canvas ? '可输入 @ 引用素材' : labels.hint}`;
   const editor = useCanvasPromptEditor(mount, {
     prompt,
+    maxLength: audio ? 10000 : undefined,
     readOnly: busy || pending,
     references,
     preview,
@@ -110,7 +113,7 @@ export function CanvasPromptField({
       'aria-label': '提示词',
       'aria-placeholder': placeholder,
       'aria-multiline': 'true',
-      'aria-autocomplete': 'list',
+      ...(!audio ? { 'aria-autocomplete': 'list' } : {}),
       'aria-readonly': String(busy || pending),
       ...(open ? { 'aria-controls': id } : {}),
       ...(open && active >= 0 ? { 'aria-activedescendant': `${id}-${active}` } : {}),
@@ -119,7 +122,7 @@ export function CanvasPromptField({
     },
     onChange,
     onActivity: (view, changed) => {
-      if (!pending && !composing.current && (changed || open)) sync(view);
+      if (!audio && !pending && !composing.current && (changed || open)) sync(view);
     },
     onKeyDown: (_view, event) => {
       if (!open || composing.current || event.isComposing) return false;
@@ -138,7 +141,7 @@ export function CanvasPromptField({
       composing.current = active;
       if (active) setMention(undefined);
       else requestAnimationFrame(() => {
-        if (view.hasFocus() && !composing.current) sync(view);
+        if (!audio && view.hasFocus() && !composing.current) sync(view);
       });
     },
     onBlur: (event) => {

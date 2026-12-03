@@ -3,13 +3,14 @@ import type { NodeProps } from '@xyflow/react';
 import { memo, useState, type MouseEvent } from 'react';
 import {
   DownloadOutlined, ExpandOutlined, FileTextOutlined, LeftOutlined, LinkOutlined,
-  PictureFilled, PictureOutlined, RightOutlined, VideoCameraOutlined,
+  PictureFilled, PictureOutlined, RightOutlined, SoundOutlined, VideoCameraOutlined,
 } from '@ant-design/icons';
 import { Dropdown, Tooltip } from 'antd';
 
 import type { CanvasNode } from './api';
 import type { FlowNode } from './graph';
 import { CanvasImageActivity } from './CanvasImageActivity';
+import { CanvasVideoResults } from './CanvasVideoResults';
 import { statusLabel } from './status';
 import { activeImageStatuses } from '../creation/useImageExecution';
 
@@ -94,6 +95,9 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
   const results = useImageResults(data);
   const [loaded, setLoaded] = useState<{ url: string; size: ImageSize }>();
   const imageDraft = kind === 'creation' && media === 'image';
+  const videoDraft = kind === 'creation' && media === 'video';
+  const inlineMedia = Boolean(data.audioResults || (videoDraft &&
+    (data.videoResults?.length || data.imageJob || data.syncIssue || activeImageStatuses.has(status))));
   const imageActive = imageDraft && (activeImageStatuses.has(status) ||
     data.imageJob?.outputs.some((output) => activeImageStatuses.has(output.status)));
   const imageAsset = kind !== 'creation' && media === 'image' && Boolean(preview);
@@ -114,22 +118,24 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
   const imageClass = imageDraft ? ' canvas-image-node' : imageAsset ? ' canvas-image-asset' : '';
   const displayLabel = imageUrl ? data.imageLabel ?? label : label;
   const content = (
-    <div className={`canvas-node canvas-node-${kind}${imageClass}${imageUrl ? ' canvas-image-present' : ''}`}
+    <div className={`canvas-node canvas-node-${kind}${imageClass}${imageUrl ? ' canvas-image-present' : ''}${inlineMedia ? ' canvas-node-inline-media' : ''}`}
       data-canvas-node-menu={Boolean(data.nodeMenu || (image && actions)) || undefined}
       style={frameWidth ? { width: frameWidth } : undefined}>
-      {kind === 'creation' && (
+      {kind === 'creation' && media !== 'audio' && (
         <Handle id="input" type="target" position={Position.Left} isConnectable={isConnectable} />
       )}
       {kind === 'result' && (
         <Handle id="origin" type="target" position={Position.Top} isConnectable={false} />
       )}
       <div className="canvas-node-heading">
-        {media === 'video' ? <VideoCameraOutlined aria-hidden="true" /> : <PictureOutlined aria-hidden="true" />}
+        {media === 'audio' ? <SoundOutlined aria-hidden="true" /> : media === 'video'
+          ? <VideoCameraOutlined aria-hidden="true" /> : <PictureOutlined aria-hidden="true" />}
         <b title={imageDraft || imageAsset ? title : label}>{displayLabel}</b>
         {dimensions && <span className="canvas-image-node-status">{dimensions.width} × {dimensions.height}</span>}
         {imageDraft && !imageUrl && !imageActive && <span className="canvas-image-node-status">{state}</span>}
       </div>
-      <div className="canvas-node-media" style={ratio ? { aspectRatio: ratio } : undefined}>
+      {data.audioResults ?? (videoDraft && inlineMedia
+        ? <CanvasVideoResults data={data} /> : <div className="canvas-node-media" style={ratio ? { aspectRatio: ratio } : undefined}>
         {data.linkedReference && <span className="canvas-node-linked">已引用</span>}
         {imageUrl ? (
           <img key={imageUrl} loading="lazy" draggable={false} src={imageUrl}
@@ -141,12 +147,13 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
             }} />
         ) : (
           <span className="canvas-media-symbol" aria-hidden="true">
-            {media === 'video' ? <VideoCameraOutlined /> : imageDraft ? <PictureFilled /> : <PictureOutlined />}
+            {media === 'audio' ? <SoundOutlined /> : media === 'video' ? <VideoCameraOutlined />
+              : imageDraft ? <PictureFilled /> : <PictureOutlined />}
           </span>
         )}
         {inlineResult && <ImageResultControls {...results} />}
         {imageDraft && <CanvasImageActivity data={data} />}
-      </div>
+      </div>)}
       {!imageDraft && !imageAsset && <div className="canvas-node-meta">
         <span>
           {sku ?? (kind === 'case' ? '案例' : '素材')}
@@ -155,7 +162,7 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
         </span>
         <span>{state}</span>
       </div>}
-      {kind === 'creation' ? (
+      {media === 'audio' ? null : kind === 'creation' ? (
         <Handle id="output" type="source" position={imageDraft ? Position.Right : Position.Bottom}
           isConnectable={false} />
       ) : (
