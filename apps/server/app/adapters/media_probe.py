@@ -1,6 +1,7 @@
 import json
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -56,6 +57,11 @@ def _image(path: Path, content_type: str) -> MediaInfo:
 
 def _video(path: Path, content_type: str, max_edge: int) -> MediaInfo:
     ffprobe, ffmpeg = shutil.which("ffprobe"), shutil.which("ffmpeg")
+    if sys.platform == "darwin" and not (ffprobe and ffmpeg):
+        # launchd workers may lack Homebrew's bin directory in PATH.
+        brew_path = "/opt/homebrew/bin:/usr/local/bin"
+        ffprobe = ffprobe or shutil.which("ffprobe", path=brew_path)
+        ffmpeg = ffmpeg or shutil.which("ffmpeg", path=brew_path)
     if not ffprobe or not ffmpeg:
         raise MediaUnavailable
     # Accept only ordinary local MP4/MOV containers and disable external data references.

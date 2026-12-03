@@ -32,12 +32,14 @@ def process_image(output_id: str, delivery: str | None = None) -> None:
             storage = get_object_storage()
             advanced = process(db, output_id, storage, settings)
             if advanced == "saving":
+                # The provider slot is free as soon as the saving state is committed.
+                notify_scheduler(settings.redis_url)
                 process(db, output_id, storage, settings)
     finally:
         output_context.reset(context)
         if delivery:
             release_delivery(settings.redis_url, output_id, delivery)
-        if advanced and advanced not in ("queued", "generating"):
+        if advanced and advanced not in ("queued", "generating", "saving"):
             notify_scheduler(settings.redis_url)
 
 

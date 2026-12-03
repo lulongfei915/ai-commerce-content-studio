@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -5,7 +6,6 @@ from tempfile import TemporaryDirectory
 from typing import Any, Literal
 
 import httpx
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adapters.ark_video import (
@@ -18,7 +18,7 @@ from app.adapters.media_probe import InvalidMedia, MediaUnavailable, inspect_med
 from app.adapters.object_storage import ObjectStorage, S3Storage
 from app.adapters.vision import data_url
 from app.modules.assets.models import PrivateFile
-from app.modules.creation.models import CreationOutput
+from app.modules.creation.models import Creation, CreationOutput
 from app.shared.config import Settings
 from app.shared.entitlements import PaidCallBlocked, check_provider_send
 from app.shared.generation_timing import generation_stage, log_duration
@@ -27,9 +27,15 @@ from .archive import commit_leased_step
 from .models import Execution, ImageStep
 from .runner import download, read_object
 from .sources import verify_sources
+from .video_capacity import VideoCapacity
+
+logger = logging.getLogger(__name__)
 
 REJECTED = {"configuration", "authentication", "invalid_request", "rate_limited"}
 POLL_RETRY = {"provider_timeout", "provider_unavailable", "rate_limited", "invalid_response"}
+VIDEO_PROVIDER_ERRORS = {
+    "OutputVideoSensitiveContentDetected.PolicyViolation": "video_output_copyright_restricted",
+}
 VIDEO_VALIDATION_ERRORS = {
     "invalid_video", "media_type_mismatch", "unsupported_video_dimensions_or_duration",
     "invalid_result_url", "result_too_large", "video_result_url_unavailable",
@@ -122,18 +128,9 @@ def process_video(
 
     files = []
     if phase == "queued":
-        active = list(db.scalars(
-            select(Execution.tenant_id).join(ImageStep)
-            .join(CreationOutput, CreationOutput.id == ImageStep.output_id)
-            .where(
-                Execution.snapshot["media"].as_string() == "video",
-                CreationOutput.status == "generating",
-            )
-        ))
-        if (
-            len(active) >= settings.image_provider_slots
-            or active.count(job.tenant_id) >= settings.image_tenant_slots
-        ):
+        creation = db.get_one(Creation, job.creation_id)
+        is_batch = creation.entry == "batch"
+        if not VideoCapacity(db, settings).allows(job.tenant_id, is_batch=is_batch):
             db.rollback()
             return None
         try:
@@ -159,6 +156,11 @@ def process_video(
     sent = False
     cooldown = 0
     step.error = None
+    draft = job.snapshot.get("draft") or {}
+    single_video = (draft.get("entry") in {"quick", "canvas"}
+                    and (draft.get("video_parameters") or {}).get("count", 1) == 1)
+    # A four-second cooldown makes single videos eligible on the next five-second scan.
+    poll_cooldown = 4 if single_video else 10
     try:
         if phase == "queued":
             request = VideoGenerationRequest(
@@ -173,7 +175,7 @@ def process_video(
                     step.provider_id = provider.create_task(request).id
                     step.provider_status = "queued"
             step.fee_state = "unverified"
-            cooldown = 10
+            cooldown = poll_cooldown
         elif phase == "generating":
             with ArkVideoClient(settings) as provider:
                 with generation_stage("provider_poll"):
@@ -183,10 +185,16 @@ def process_video(
                 step.result_url = str(task.video_url)
                 output.status = "saving"
             elif task.status in ("queued", "running"):
-                cooldown = 10
+                cooldown = poll_cooldown
             else:
                 output.status = "generation_failed"
                 step.error = f"video_provider_{task.status}"
+                if task.status == "failed":
+                    step.error = VIDEO_PROVIDER_ERRORS.get(task.error_code or "", step.error)
+                    logger.warning(
+                        "video_provider_failed execution_id=%s task_id=%s request_id=%s code=%s",
+                        job.id, task.id, task.request_id, task.error_code,
+                    )
         else:
             with generation_stage("archive"):
                 save_result(db, job, output, step, storage, settings, now)

@@ -1,28 +1,34 @@
 import os
 from contextlib import nullcontext
+from datetime import datetime, timedelta
 from io import BytesIO
 from threading import Event, Lock
 from time import monotonic, sleep
+from types import SimpleNamespace
 from uuid import uuid4
 
+import httpx
 import pytest
 from celery.contrib.testing.worker import start_worker
 from fastapi.testclient import TestClient
 from PIL import Image
+from pydantic import SecretStr
 from redis import Redis
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 from app.adapters.ark_image import ArkImageClient, ImageGenerationResponse
+from app.adapters.ark_video import ArkVideoClient
 from app.entrypoints import generation_queue, scheduler, worker
 from app.main import app
 from app.modules.assets.models import PrivateFile
 from app.modules.creation.models import Creation, CreationOutput
-from app.modules.execution import runner
+from app.modules.execution import runner, video_runner
+from app.modules.execution.models import ImageStep
 from app.modules.identity.models import Membership, Tenant, User
 from app.modules.identity.security import get_login_limiter
 from app.modules.identity.service import hash_password
-from app.shared.config import get_settings
+from app.shared.config import Settings, get_settings
 from app.shared.db import Base, get_db
 
 from ..module02.conftest import PASSWORD
@@ -101,6 +107,143 @@ def test_scheduler_prefers_interactive_jobs_and_dedupes_redispatch(client, db, m
     assert {task["args"][0] for task in published[2:]} == set(ids[:3])
     assert len(published) == 5
     assert all(published[i]["priority"] < published[2]["priority"] for i in range(2))
+
+
+@pytest.mark.parametrize(("provider_slots", "tenant_slots"), [(1, 4), (4, 1), (4, 8), (8, 4)])
+def test_video_batch_refills_slots_and_allows_interactive_submission(
+    client, db, monkeypatch, provider_slots, tenant_slots,
+):
+    settings = Settings(
+        ark_api_key=SecretStr("test-key"), video_budget_unlimited=True,
+        image_provider_slots=provider_slots, image_tenant_slots=tenant_slots,
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+    monkeypatch.setattr(scheduler, "get_settings", lambda: settings)
+    monkeypatch.setattr(worker, "settings", settings)
+    monkeypatch.setattr("app.shared.db.SessionLocal", lambda: nullcontext(db))
+    monkeypatch.setattr(scheduler, "SessionLocal", lambda: nullcontext(db))
+    storage = MemoryStorage({})
+    monkeypatch.setattr("app.adapters.object_storage.get_object_storage", lambda: storage)
+    monkeypatch.setattr(generation_queue, "notify_scheduler", lambda *_: None)
+    archive_events = []
+    monkeypatch.setattr(worker, "notify_scheduler", lambda *_: archive_events.append("wake"))
+
+    provider_calls = []
+
+    def provider(request):
+        if request.method == "POST":
+            task_id = f"task-{len(provider_calls) + 1}"
+            provider_calls.append(task_id)
+            return httpx.Response(200, json={"id": task_id})
+        return httpx.Response(200, json={
+            "id": request.url.path.rsplit("/", 1)[-1], "status": "succeeded",
+            "content": {"video_url": "https://provider.example/result.mp4"},
+        })
+
+    init = ArkVideoClient.__init__
+    monkeypatch.setattr(ArkVideoClient, "__init__", lambda self, settings: init(
+        self, settings, transport=httpx.MockTransport(provider),
+    ))
+
+    def download(*_):
+        archive_events.append("download")
+        return b"mp4"
+
+    monkeypatch.setattr(video_runner, "download", download)
+    monkeypatch.setattr(video_runner, "inspect_media", lambda *args, **kwargs: SimpleNamespace(
+        width=1280, height=720, duration_seconds=5,
+    ))
+    deliveries = {}
+
+    def publish(name, *, args, priority, **kwargs):
+        assert name == "studio.process_image"
+        deliveries[args[0]] = (priority, args)
+
+    monkeypatch.setattr(scheduler, "claim_delivery",
+                        lambda _, identifier: None if identifier in deliveries else "token")
+    monkeypatch.setattr(worker, "release_delivery",
+                        lambda _, identifier, token: deliveries.pop(identifier))
+    monkeypatch.setattr(scheduler.celery_app, "send_task", publish)
+
+    def consume():
+        for _, args in sorted(deliveries.values()):
+            worker.process_image(*args)
+
+    def status(identifier):
+        return db.get_one(CreationOutput, identifier).status
+
+    def finish_provider_tasks(ids):
+        for identifier in ids:
+            db.get_one(ImageStep, identifier).lease = datetime.utcnow() - timedelta(seconds=1)
+        db.commit()
+        scheduler.dispatch()
+        consume()
+
+    headers, product, _, task = setup_task(client, db)
+    drafts = [
+        create_draft(client, headers, task, product, entry="batch", primary=False,
+                     purpose="video", prompt=f"产品展示 {i}")
+        for i in range(20)
+    ]
+    response = client.post(
+        f"{API}/tasks/{task['id']}/batches/video/executions", headers=headers, json={
+            "idempotency_key": "twenty-videos",
+            "items": [
+                {"id": draft["id"], "expected_version": draft["version"]} for draft in drafts
+            ],
+        },
+    )
+    assert response.status_code == 202, response.text
+    batch = [row["execution"]["outputs"][0]["id"] for row in response.json()]
+    slots = min(provider_slots, tenant_slots)
+    batch_slots = max(1, slots - 1)
+    scheduler.dispatch()
+    assert len(deliveries) == batch_slots, "only publish the available batch capacity"
+    scheduler.dispatch()
+    assert len(deliveries) == batch_slots, "a repeat scan must not fill the broker with backlog"
+    initial = set(deliveries)
+    consume()
+    assert len(provider_calls) == batch_slots
+    assert all(status(identifier) == "generating" for identifier in initial)
+    worker.process_image(next(iter(initial)))
+    worker.process_image(next(identifier for identifier in batch if identifier not in initial))
+    assert len(provider_calls) == batch_slots, "only jobs with a fresh slot can submit"
+
+    draft = create_draft(client, headers, task, product, entry="canvas", primary=False,
+                         purpose="video", prompt="即时视频")
+    response = client.post(f"{API}/creations/{draft['id']}/executions", headers=headers, json={
+        "expected_version": draft["version"], "idempotency_key": "interactive-video",
+    })
+    assert response.status_code == 202, response.text
+    interactive = response.json()["outputs"][0]["id"]
+    scheduler.dispatch()
+    if slots == 1:
+        assert not deliveries
+        finish_provider_tasks(initial)
+        scheduler.dispatch()
+    assert set(deliveries) == {interactive}
+    consume()
+    assert status(interactive) == "generating"
+
+    all_ids = [interactive, *batch]
+    while queued := {identifier for identifier in all_ids if status(identifier) == "queued"}:
+        active = {identifier for identifier in all_ids if status(identifier) == "generating"}
+        assert 0 < len(active) <= slots
+        finish_provider_tasks(active)
+        assert all(status(identifier) == "pending_review" for identifier in active)
+        scheduler.dispatch()
+        scheduler.dispatch()
+        assert len(deliveries) == min(len(queued), batch_slots)
+        assert set(deliveries) <= queued
+        consume()
+    finish_provider_tasks([identifier for identifier in all_ids
+                           if status(identifier) == "generating"])
+    scheduler.dispatch()
+    assert not deliveries
+    assert len(provider_calls) == len(all_ids) == 21
+    assert all(status(identifier) == "pending_review" for identifier in all_ids)
+    assert len(storage.objects) == len(all_ids)
+    assert archive_events == ["wake", "download"] * len(all_ids)
 
 
 @pytest.mark.parametrize("job_index", range(5))

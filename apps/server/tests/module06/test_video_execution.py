@@ -1,4 +1,8 @@
 import json
+import shutil
+import subprocess
+import sys
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,7 +12,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.adapters.ark_video import ArkVideoClient
-from app.adapters.media_probe import InvalidMedia
+from app.adapters.media_probe import InvalidMedia, inspect_media
 from app.main import app
 from app.modules.assets.routes import get_storage
 from app.modules.execution import runner
@@ -16,6 +20,77 @@ from app.modules.identity.models import Tenant
 from app.shared.config import Settings, get_settings
 
 from ..module05.test_canvas import API, create_draft, setup_task
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS launch agent PATH")
+def test_video_probe_finds_homebrew_tools_with_launch_agent_path(monkeypatch, tmp_path):
+    brew_path = "/opt/homebrew/bin:/usr/local/bin"
+    ffmpeg = shutil.which("ffmpeg", path=brew_path)
+    if not ffmpeg or not shutil.which("ffprobe", path=brew_path):
+        pytest.skip("Homebrew ffmpeg and ffprobe are required")
+    video = tmp_path / "archive.mp4"
+    subprocess.run([
+        ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=24",
+        "-t", "1", "-c:v", "mpeg4", str(video),
+    ], check=True)
+    monkeypatch.setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+    info = inspect_media(video, "video/mp4")
+    assert (info.width, info.height, info.duration_seconds) == (64, 64, 1)
+
+
+@pytest.mark.parametrize(("provider_code", "expected_error"), [
+    ("OutputVideoSensitiveContentDetected.PolicyViolation", "video_output_copyright_restricted"),
+    ("InternalError", "video_provider_failed"),
+])
+def test_video_poll_records_actionable_failure(
+    client, db, monkeypatch, provider_code, expected_error,
+):
+    from app.modules.execution.models import ImageStep
+
+    headers, _, product, task = setup_task(client, db)
+    draft = create_draft(
+        client, headers, task, product, entry="canvas", purpose="video", prompt="咖啡杯展示",
+        video_parameters={"model": "seedance-2.0-fast", "resolution": "480p"},
+    )
+    settings = Settings(ark_api_key=SecretStr("test-key"), video_budget_unlimited=True)
+    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+    response = client.post(f"{API}/creations/{draft['id']}/executions", headers=headers, json={
+        "expected_version": draft["version"], "idempotency_key": "video-failure",
+    })
+    assert response.status_code == 202, response.text
+    job = response.json()
+    output_id = job["outputs"][0]["id"]
+    calls = []
+
+    def provider(request):
+        calls.append(request.method)
+        if request.method == "POST":
+            return httpx.Response(200, json={"id": "video-test-task"})
+        assert request.url.path.endswith("/video-test-task")
+        return httpx.Response(200, json={
+            "id": "video-test-task", "status": "failed",
+            "error": {"code": provider_code, "message": "raw provider diagnostic"},
+        })
+
+    init = ArkVideoClient.__init__
+    monkeypatch.setattr(ArkVideoClient, "__init__", lambda self, settings: init(
+        self, settings, transport=httpx.MockTransport(provider),
+    ))
+    runner.process(db, output_id, None, settings)
+    step = db.get(ImageStep, output_id)
+    step.lease = None
+    db.commit()
+    runner.process(db, output_id, None, settings)
+
+    state = client.get(f"{API}/executions/{job['id']}")
+    output = state.json()["outputs"][0]
+    assert (output["status"], output["provider_status"], output["error"]) == (
+        "generation_failed", "failed", expected_error,
+    )
+    assert output["fee_state"] == "unverified"
+    assert "raw provider diagnostic" not in state.text
+    assert client.post(f"{API}/outputs/{output_id}/retry", headers=headers).status_code == 409
+    assert calls == ["POST", "GET"]
 
 
 @pytest.mark.parametrize("entry", ["quick", "canvas"])
@@ -132,6 +207,9 @@ def test_video_submission_polls_existing_task_and_archives_result(
         assert actual["provider_status"] == provider_status
         assert actual["updated_at"]
         step = db.get(ImageStep, output)
+        if status == "generating":
+            assert step.lease is not None
+            assert (step.lease - datetime.utcnow()).total_seconds() <= 5
         step.lease = None
         db.commit()
 

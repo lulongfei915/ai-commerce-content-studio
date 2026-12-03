@@ -4,6 +4,7 @@ from collections import deque
 from collections.abc import Iterable
 from datetime import datetime
 from time import sleep
+from typing import cast
 
 from redis import Redis
 from redis.exceptions import RedisError
@@ -13,6 +14,7 @@ from app.api.router import api_router  # noqa: F401
 from app.modules.canvas.models import CanvasAudioNode, CanvasAudioRun
 from app.modules.creation.models import Creation, CreationOutput
 from app.modules.execution.models import Execution, ImageStep
+from app.modules.execution.video_capacity import VideoCapacity
 from app.shared.config import get_settings
 from app.shared.db import SessionLocal
 from app.shared.entitlements import paid_call_block
@@ -21,10 +23,12 @@ from .generation_queue import DELIVERY_SECONDS, WAKE_KEY, claim_delivery, releas
 from .worker import celery_app
 
 RECOVERY_SECONDS = 5
+QUEUED_LIMIT = 32
 
 
 def dispatch_order(
-    rows: Iterable[tuple[str, str, str]], *, after_tenant: str = "", queued_limit: int = 32,
+    rows: Iterable[tuple[str, str, str]], *,
+    after_tenant: str = "", queued_limit: int = QUEUED_LIMIT,
 ) -> list[str]:
     recovery = []
     queued: dict[str, deque[str]] = {}
@@ -50,7 +54,10 @@ def dispatch(after_tenant: str = "", *, held_executions: tuple[str, ...] = ()) -
         statuses += ("queued",)
     with SessionLocal() as db:
         query = (
-            select(ImageStep.output_id, Execution.tenant_id, CreationOutput.status, Creation.entry)
+            select(
+                ImageStep.output_id, Execution.tenant_id, CreationOutput.status,
+                Creation.entry, Execution.snapshot["media"].as_string(),
+            )
             .join(CreationOutput, CreationOutput.id == ImageStep.output_id)
             .join(Execution, Execution.id == ImageStep.execution_id)
             .join(Creation, Creation.id == Execution.creation_id)
@@ -65,7 +72,12 @@ def dispatch(after_tenant: str = "", *, held_executions: tuple[str, ...] = ()) -
         )
         if held_executions:
             query = query.where(Execution.id.not_in(held_executions))
-        result = list(db.execute(query))
+        result = cast(list[tuple[str, str, str, str, str | None]], list(db.execute(query)))
+        queued_video = {
+            identifier for identifier, _, status, _, media in result
+            if status == "queued" and media == "video"
+        }
+        video_capacity = VideoCapacity(db, settings) if queued_video else None
         audio_query = (
             select(CanvasAudioRun.id, CanvasAudioNode.tenant_id, CanvasAudioRun.status)
             .join(CanvasAudioNode, CanvasAudioRun.node_id == CanvasAudioNode.id)
@@ -78,17 +90,29 @@ def dispatch(after_tenant: str = "", *, held_executions: tuple[str, ...] = ()) -
         audio = [(identifier, tenant, status)
                  for identifier, tenant, status in db.execute(audio_query)]
     batch = {
-        identifier for identifier, _, status, entry in result
+        identifier for identifier, _, status, entry, _ in result
         if status == "queued" and entry == "batch"
     }
-    rows = [(identifier, tenant, status) for identifier, tenant, status, _ in result]
+    rows = [(identifier, tenant, status) for identifier, tenant, status, _, _ in result]
     audio_ids = {identifier for identifier, _, _ in audio}
     rows.extend(audio)
     rows.sort(key=lambda row: row[0] in batch)
-    identifiers = dispatch_order(rows, after_tenant=after_tenant)
+    identifiers = dispatch_order(rows, after_tenant=after_tenant, queued_limit=len(rows))
     queued = {identifier: tenant for identifier, tenant, status in rows if status == "queued"}
     next_tenant = None
+    queued_count = 0
     for identifier in identifiers:
+        tenant = queued.get(identifier)
+        is_batch = identifier in batch
+        if tenant is not None:
+            if queued_count >= QUEUED_LIMIT:
+                break
+            if video_capacity is not None and identifier in queued_video:
+                if not video_capacity.allows(tenant, is_batch=is_batch):
+                    continue
+                # A pending delivery still needs a slot even if another scan published it.
+                video_capacity.occupy(tenant, is_batch=is_batch)
+            queued_count += 1
         token = claim_delivery(settings.redis_url, identifier)
         if token is None:
             continue
@@ -96,12 +120,12 @@ def dispatch(after_tenant: str = "", *, held_executions: tuple[str, ...] = ()) -
             celery_app.send_task(
                 "studio.process_audio" if identifier in audio_ids else "studio.process_image",
                 args=[identifier, token], expires=DELIVERY_SECONDS,
-                priority=6 if identifier in batch else 0, retry=False,
+                priority=6 if is_batch else 0, retry=False,
             )
         except Exception:
             release_delivery(settings.redis_url, identifier, token)
             raise
-        next_tenant = next_tenant or queued.get(identifier)
+        next_tenant = next_tenant or tenant
     return next_tenant or after_tenant
 
 
