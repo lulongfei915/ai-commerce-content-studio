@@ -73,6 +73,10 @@ export function CanvasPanelContent({
   const [error, setError] = useState('');
   const token = session.csrf_token;
   const node = 'id' in panel ? canvas.nodes.find((item) => item.id === panel.id) : undefined;
+  const previewJob = panel.kind === 'preview' && node?.media === 'video' && node.source_creation_id
+    ? execution.jobs[node.source_creation_id] : undefined;
+  const previewOutput = node?.execution_id && previewJob?.id === node.execution_id
+    ? previewJob.outputs.find(({ id }) => id === node.source_id) : undefined;
   const draft =
     panel.kind === 'edit' ? drafts.find((item) => `creation:${item.id}` === panel.id) : undefined;
   const audio = node?.media === 'audio' && panel.kind === 'edit'
@@ -222,6 +226,7 @@ export function CanvasPanelContent({
           task={task}
           session={session}
           downloads={downloads}
+          executionOutput={previewOutput}
           onLocate={onLocate}
           refresh={() => void onRefresh()}
         />

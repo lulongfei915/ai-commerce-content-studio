@@ -27,7 +27,7 @@
   color: #606064;
   font-size: 21px;
 }
-.canvas-stage[data-editing-media='video'] .canvas-focused .canvas-node-meta {
+.canvas-stage[data-editing-media='video'] .canvas-focused .canvas-node:not(.canvas-node-inline-media) .canvas-node-meta {
   position: absolute;
   inset: auto 0 0;
   padding: 3px 6px;

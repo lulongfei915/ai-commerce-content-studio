@@ -268,10 +268,8 @@
   padding: 4px 8px;
   overflow-wrap: anywhere;
 }
-.canvas-video-results video {
-  inline-size: 100%;
-  aspect-ratio: 16 / 9;
-  background: #151515;
+.canvas-video-results:not(.canvas-audio-results):not(:has(button, .composer-execution > *)) {
+  display: none;
 }
 .canvas-audio-results audio {
   inline-size: 100%;
@@ -856,7 +854,7 @@
   padding: 12px;
   color: var(--canvas-muted);
 }
-.studio-dialog.canvas-image-lightbox {
+.studio-dialog.canvas-media-lightbox {
   inset: 0;
   margin: auto;
   width: min(1440px, calc(100% - 48px));
@@ -872,21 +870,21 @@
   overflow: visible;
   pointer-events: none;
 }
-.studio-dialog.canvas-image-lightbox[open] {
+.studio-dialog.canvas-media-lightbox[open] {
   display: grid;
   grid-template-rows: 40px minmax(0, 1fr) 12px;
   justify-items: center;
   align-items: center;
 }
-.canvas-image-lightbox::backdrop {
+.canvas-media-lightbox::backdrop {
   background: #09090aeb;
 }
-.canvas-image-lightbox > header {
+.canvas-media-lightbox > header {
   margin: 0;
   width: 100%;
   justify-content: flex-end;
 }
-.studio-dialog.canvas-image-lightbox > header button {
+.studio-dialog.canvas-media-lightbox > header button {
   pointer-events: auto;
   display: grid;
   place-items: center;
@@ -900,14 +898,14 @@
   font-size: 24px;
   line-height: 1;
 }
-.canvas-image-lightbox > img:not([hidden]) {
+.canvas-media-lightbox > :is(img:not([hidden]), video) {
   display: block;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
   pointer-events: auto;
 }
-.canvas-image-lightbox > p {
+.canvas-media-lightbox > p {
   margin: 0;
 }
 .canvas-preview-meta,

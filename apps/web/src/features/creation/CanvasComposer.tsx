@@ -123,7 +123,7 @@ export function CanvasComposer(props: Props) {
               <button type="button" disabled={recording} onClick={() => void record(failedHistory)}>重试</button>
             </div>
           )}
-          {isVideo && <ImageExecutionStatus execution={execution} disabled={busy} compact={{ actions: cancelSlot }}
+          {isVideo && <ImageExecutionStatus execution={execution} disabled={busy} compact={{ actions: cancelSlot }} hideOutputStatus
             syncIssue={execution.syncIssues?.[draft.id]} />}
         </div>
       </div>

@@ -21,7 +21,8 @@ import { canPreviewVideo } from '../auth/session';
 import type { CanvasProps, SaveQueue } from './CanvasPage';
 import { CanvasAddPicker, type ImagePurpose } from './CanvasAddPicker';
 import { CanvasHeader } from './CanvasHeader';
-import { CanvasImagePreview } from './CanvasImagePreview';
+import { CanvasMediaPreview } from './CanvasMediaPreview';
+import { CanvasVideoNotice } from './CanvasVideoNotice';
 import { CanvasPanelContent } from './CanvasPanelContent';
 import { CanvasReferenceMode } from './CanvasReferenceMode';
 import { AddChoices, CanvasTools, ToolButton, type AddKind } from './CanvasTools';
@@ -87,7 +88,7 @@ function Board(props: BoardProps) {
   const [moving, setMoving] = useState(false);
   const [menu, setMenu] = useState<{ position?: XYPosition; screen?: XYPosition }>();
   const [linking, setLinking] = useState('');
-  const [imagePreview, setImagePreview] = useState<CanvasNode>();
+  const [mediaPreview, setMediaPreview] = useState<CanvasNode>();
   const [error, setError] = useState('');
   const [audioEdits, setAudioEdits] = useState<Record<string, { values: AudioValues; version: number }>>({});
   const audioNodes = canvas.audio_nodes ?? [];
@@ -147,7 +148,7 @@ function Board(props: BoardProps) {
     draft: props.drafts.find((item) => item.id === editing?.source_id),
     actionable: editable && !pickingReference && !busy,
     imageActions: !pickingReference && !busy ? {
-      preview: setImagePreview,
+      preview: setMediaPreview,
       details: (node) => open(node),
       reference: editable && !moving ? startLink : undefined,
       downloads,
@@ -402,24 +403,34 @@ function Board(props: BoardProps) {
   });
   const imageAsset = focusedNode?.media === 'image' && focusedNode.kind !== 'creation' &&
     Boolean(focusedNode.previewable && focusedNode.file_version);
+  const videoPreviewAllowed = canPreviewVideo(session);
   const interactiveNodes = executionNodes.map((node): FlowNode => {
     const audio = node.data.media === 'audio' ? audioNodes.find((item) => item.id === node.data.source_id) : undefined;
     if (audio?.runs.length) {
       node = { ...node, data: { ...node.data, audioResults: <CanvasAudioResults
         node={audio} task={task.id} token={token} editable={editable && !busy && !pickingReference}
         user={session.user_id} manage={session.permissions.includes('manage')}
-        play={canPreviewVideo(session)} download={session.permissions.includes('download')}
+        play={videoPreviewAllowed} download={session.permissions.includes('download')}
         onRefresh={async () => { await reload(); }} /> } };
     }
-    if (node.data.kind === 'creation' && node.data.media === 'video') {
+    if (node.data.media === 'video') {
+      node = { ...node, data: { ...node.data, canPlayVideo: videoPreviewAllowed } };
+    }
+    if (node.data.media === 'video' && !busy && !moving && !pickingReference) {
+      const generation = node.data.kind === 'creation';
+      const removeVideo = (result: CanvasNode) => canvasNodeRemoval({
+        ...removalOptions, node: result,
+        point: positions.get(result.id) ?? (generation
+          ? { x: node.position.x, y: node.position.y + 175 } : node.position),
+      });
       node = { ...node, data: { ...node.data, videoActions: {
-        preview: canPreviewVideo(session) && !pickingReference ? (result) => open(result) : undefined,
-        place: editable && !busy && !pickingReference ? (result) => addPosition(result.id) : undefined,
-        hide: editable && !busy && !pickingReference ? (result) => {
-          canvasNodeRemoval({ ...removalOptions, node: result,
-            point: positions.get(result.id) ?? { x: node.position.x, y: node.position.y + 175 } }).remove();
-        } : undefined,
-        canHide: (result) => canHideResult(result, canvas),
+        preview: videoPreviewAllowed ? setMediaPreview : undefined,
+        details: (result) => open(result),
+        place: editable && generation ? (result) => addPosition(result.id) : undefined,
+        reference: editable && !generation ? startLink : undefined,
+        hide: editable ? (result) => removeVideo(result).remove() : undefined,
+        canHide: (result) => !removalOptions.locked &&
+          (generation ? canHideResult(result, canvas) : removeVideo(result).canRemoveAsset),
       } } };
     }
     if (busy || moving || pickingReference) return node;
@@ -507,6 +518,7 @@ function Board(props: BoardProps) {
   );
   return (
     <div className="canvas-shell" data-node-list-open={listOpen || undefined}>
+      <CanvasVideoNotice key={task.id} jobs={execution.jobs} />
       <CanvasHeader
         products={task.products}
         sku={sku}
@@ -579,7 +591,12 @@ function Board(props: BoardProps) {
             onNodesChange={onNodesChange}
             onNodeClick={selectNode}
             onNodeDoubleClick={(_event, node) => {
-              if (!pickingReference && !moving) open(node.data);
+              if (pickingReference || moving) return;
+              if (node.data.preview && node.data.videoActions?.preview) {
+                node.data.videoActions.preview(node.data);
+              } else {
+                open(node.data);
+              }
             }}
             onNodeDragStop={(_event, _node, dragged) => {
               layout.save(
@@ -622,6 +639,7 @@ function Board(props: BoardProps) {
           >
             <Background gap={23} size={1} color="var(--canvas-dot)" />
             {focusedNode && visibleIds.has(focused) && !menu && !editing && panel?.kind !== 'preview' &&
+              focusedNode.media !== 'video' &&
               (!imageAsset || (editable && removal.canRemoveAsset)) && (
               <NodeToolbar
                 nodeId={focused}
@@ -736,9 +754,9 @@ function Board(props: BoardProps) {
             }}
           />}
         </div>
-        {imagePreview && (
-          <CanvasImagePreview key={imagePreview.id} node={imagePreview} taskId={task.id}
-            onClose={() => setImagePreview(undefined)} />
+        {mediaPreview && (
+          <CanvasMediaPreview key={mediaPreview.id} node={mediaPreview} taskId={task.id}
+            onClose={() => setMediaPreview(undefined)} />
         )}
         {reference.draft && (
           <CanvasReferenceMode

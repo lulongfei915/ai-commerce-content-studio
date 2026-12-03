@@ -3,12 +3,19 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { Canvas, CanvasNode } from '../src/features/canvas/api';
 import { projectNodes } from '../src/features/canvas/graph';
 import { defaults, type Draft } from '../src/features/creation/api';
-import { useImageExecution } from '../src/features/creation/useImageExecution';
+import { executionStatus, useImageExecution } from '../src/features/creation/useImageExecution';
 import type { Task } from '../src/features/tasks/api';
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+test('shows the copyright restriction and how to resolve it for a failed Seedance video', () => {
+  expect(executionStatus('video', {
+    status: 'generation_failed', error: 'video_output_copyright_restricted',
+    result_size: null, provider_status: 'failed',
+  })).toBe('Seedance 因版权限制拦截了视频，请调整提示词或使用有授权的素材后重新生成');
 });
 
 test('reload and reconnect query the original video execution without posting a new task', async () => {
@@ -45,15 +52,16 @@ test('reload and reconnect query the original video execution without posting a 
 
 test('video results stay on the owner while placed or downstream versions keep their IDs', () => {
   const owner: CanvasNode = { id: 'creation:owner', source_id: 'owner', kind: 'creation',
-    media: 'video', label: '视频生成', status: 'draft' };
+    media: 'video', label: '视频生成', status: 'draft', previewable: false, referenceable: false };
   const version = (id: string, status = 'approved'): CanvasNode => ({
     id: `result:${id}`, source_id: id, source_creation_id: 'owner', media: 'video',
-    kind: 'result', label: id, status, previewable: status === 'approved', file_version: 1,
+    kind: 'result', label: id, status, previewable: status === 'approved',
+    referenceable: status === 'approved', file_version: 1,
   });
   const canvas: Canvas = {
     nodes: [owner, version('failed', 'save_failed'), version('latest'), version('pinned'), version('linked')],
     edges: [{ id: 'reference', source: 'result:linked', target: 'creation:other', usage: 'product' }],
-    creations: [], layout: {}, viewport: null,
+    creations: [], layout: { version: 1 }, viewport: null,
   };
   const task = { id: 'task', products: [] } as unknown as Task;
   const placed = new Map([['result:pinned', { x: 70, y: 70 }]]);
@@ -62,7 +70,8 @@ test('video results stay on the owner while placed or downstream versions keep t
   expect(projected[0].data.videoResults?.map(({ node }) => node.id)).toEqual([
     'result:failed', 'result:latest', 'result:pinned', 'result:linked',
   ]);
-  const hidden = new Map([...placed, ['result:failed', { x: 0, y: 0, hidden: true } as const]]);
+  const hidden = new Map<string, { x: number; y: number; hidden?: true }>(placed);
+  hidden.set('result:failed', { x: 0, y: 0, hidden: true });
   const restored = new Map([...placed, ['result:failed', { x: 0, y: 0 }]]);
   expect(projectNodes(canvas, hidden, task)[0].data.videoResults?.some(({ node }) => node.id === 'result:failed')).toBe(false);
   expect(projectNodes(canvas, restored, task).some(({ id }) => id === 'result:failed')).toBe(true);

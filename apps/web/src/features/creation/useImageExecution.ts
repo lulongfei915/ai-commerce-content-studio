@@ -14,6 +14,7 @@ const videoErrors: Record<string, string> = {
   input_unavailable: '参考素材不可用，请重新检查生成输入',
   rate_limited: 'Seedance 调用频繁，请稍后重试',
   video_provider_failed: 'Seedance 生成失败',
+  video_output_copyright_restricted: 'Seedance 因版权限制拦截了视频，请调整提示词或使用有授权的素材后重新生成',
   video_provider_cancelled: 'Seedance 已取消任务',
   video_provider_expired: 'Seedance 任务已过期',
   invalid_result: '视频文件校验失败',
@@ -40,6 +41,7 @@ export function executionStatus(media: Job['media'], output: Pick<Output, 'statu
   }
   if (media === 'video' && output.status === 'generating' && output.provider_status === 'queued')
     return '排队中';
+  if (media === 'video' && output.status === 'save_failed') return '保存失败';
   return statusLabel[output.status] ?? output.status;
 }
 

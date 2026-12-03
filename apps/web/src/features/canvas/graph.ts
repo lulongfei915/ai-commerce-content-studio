@@ -17,9 +17,12 @@ export type FlowNode = Node<CanvasNode & {
   linkedReference?: boolean;
   imageResults?: { node: CanvasNode; preview: string }[];
   videoResults?: { node: CanvasNode; preview?: string }[];
+  canPlayVideo?: boolean;
   videoActions?: {
     preview?: (node: CanvasNode) => void;
+    details: (node: CanvasNode) => void;
     place?: (node: CanvasNode) => void;
+    reference?: (node: CanvasNode) => void;
     hide?: (node: CanvasNode) => void;
     canHide?: (node: CanvasNode) => boolean;
   };
@@ -106,7 +109,7 @@ export function projectNodes(
         videoResults: node.kind === 'creation' ? videoResults.get(node.source_id) : undefined,
         purpose: node.kind === 'creation' ? purposes.get(node.source_id) : undefined,
         preview:
-          node.previewable && node.file_version && node.media === 'image'
+          node.previewable && node.file_version && node.media !== 'audio'
             ? nodePreview(task.id, node.id, node.file_version, node.source_version ?? undefined)
             : undefined,
       },

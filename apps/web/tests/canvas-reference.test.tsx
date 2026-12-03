@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 
-import type { Canvas, CanvasNode } from '../src/features/canvas/api';
+import type { Canvas, CanvasNode, Positions } from '../src/features/canvas/api';
 import { CanvasWorkspace } from '../src/features/canvas/CanvasWorkspace';
 import { defaults, defaultVideo, type Draft, type Reference } from '../src/features/creation/api';
 import type { Product } from '../src/features/products/api';
@@ -70,6 +70,7 @@ function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode
   let saved = initial;
   const beforeCanvasRead = vi.fn<() => void | Promise<void>>();
   let removed = false;
+  const saveLayout = vi.fn((positions: Positions) => Response.json({ positions, version: 2 }));
   let resultStatus = 'approved';
   let receipt: { version_id: string; download: string } | null =
     adopted ? { version_id: 'result-version', download: '/download' } : null;
@@ -97,6 +98,9 @@ function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode
       return Response.json(saved);
     }
     if (url.includes('/canvas/creations/draft?') && init?.method === 'DELETE') return discard();
+    if (url.endsWith('/canvas/layout') && init?.method === 'PUT') {
+      return saveLayout(JSON.parse(String(init.body)).positions);
+    }
     if (url.endsWith('/tasks/task/canvas')) {
       await beforeCanvasRead();
       const draftNode = saved.purpose === 'video'
@@ -126,7 +130,7 @@ function renderCanvas(initial = original, reject = false, extraNodes: CanvasNode
     return Response.json([]);
   });
   render(<Fixture initial={initial} review={review} download={download} adopted={adopted} />);
-  return { write, discard, adopt, revoke, beforeCanvasRead };
+  return { write, discard, adopt, revoke, beforeCanvasRead, saveLayout };
 }
 
 async function connectFromNodeToolbar() {
@@ -253,6 +257,49 @@ test('image preview opens the detailed image directly and returns focus on close
   fireEvent.click(within(preview).getByRole('button', { name: '关闭' }));
   expect(preview).not.toBeInTheDocument();
   expect(button).toHaveFocus();
+});
+
+const videoDraft = { ...original, purpose: 'video' as const, video_parameters: defaultVideo };
+const videoResult: CanvasNode = {
+  ...result, id: 'result:video', source_id: 'video', label: 'clip.mp4', media: 'video',
+  execution_id: null,
+};
+
+test.each([false, true])('video preview opens a playable lightbox (placed: %s)', async (placed) => {
+  renderCanvas(videoDraft, false, [videoResult], placed);
+  const node = await screen.findByLabelText(`${placed ? videoResult.label : '视频生成'} · ${product.sku}`);
+  const tools = within(node).getByLabelText('视频操作');
+  const trigger = within(tools).getByLabelText('预览');
+  expect(within(node).queryByLabelText('放到画布')).not.toBeInTheDocument();
+  expect(node.querySelector('video[controls]')).not.toBeInTheDocument();
+  fireEvent.click(trigger);
+  const preview = await screen.findByRole('dialog', { name: '视频预览' });
+  const player = within(preview).getByLabelText('生成视频');
+  expect(player).toHaveAttribute('controls');
+  expect(player).not.toHaveAttribute('autoplay');
+  expect(player).toHaveAttribute('src', expect.stringContaining('file_version=2&source_version=3'));
+  expect(within(preview).queryByText('素材信息')).not.toBeInTheDocument();
+  fireEvent.click(within(preview).getByRole('button', { name: '关闭' }));
+  expect(trigger).toHaveFocus();
+});
+
+test('hiding a failed video from its toolbar saves layout without deleting the draft', async () => {
+  const { saveLayout, discard } = renderCanvas(videoDraft, false, [{
+    ...videoResult, status: 'generation_failed', previewable: false, referenceable: false,
+    file_version: null, execution_id: null,
+  }]);
+  const node = await screen.findByLabelText(`视频生成 · ${product.sku}`);
+  const tools = within(node).getByLabelText('视频操作');
+  const hide = within(tools).getByLabelText('从画布隐藏');
+  expect(within(tools).queryByLabelText('预览')).not.toBeInTheDocument();
+  expect(within(node).getByRole('status', { hidden: true })).toHaveTextContent('生成失败');
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  fireEvent.click(hide);
+  expect(confirm).toHaveBeenCalledOnce();
+  await waitFor(() => expect(saveLayout).toHaveBeenCalledWith([
+    expect.objectContaining({ id: videoResult.id, hidden: true }),
+  ]));
+  expect(discard).not.toHaveBeenCalled();
 });
 
 test('only a permitted adopted version has a download in the image actions', async () => {

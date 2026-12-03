@@ -51,6 +51,65 @@
 .canvas-entry-message[role='alert'] {
   background: #392726;
 }
+.canvas-video-notice {
+  position: absolute;
+  z-index: 24;
+  top: calc(var(--canvas-node-list-top, 56px) + 8px);
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 28px;
+  align-items: start;
+  gap: 10px;
+  width: max-content;
+  max-width: min(416px, calc(100% - 24px));
+  padding: 10px 8px 10px 12px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 8px;
+  background: var(--canvas-panel);
+  box-shadow: 0 8px 24px #0005;
+}
+.canvas-video-notice-icon {
+  margin-top: 4px;
+  color: var(--work-error);
+  font-size: 16px;
+}
+.canvas-video-notice-text {
+  min-width: 0;
+  padding-block: 2px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.canvas-video-notice-text strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.canvas-video-notice-text p {
+  margin: 3px 0 0;
+  color: var(--canvas-muted);
+  font-size: 12px;
+}
+.workspace .canvas-video-notice button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--canvas-muted);
+  font-size: 12px;
+}
+.workspace .canvas-video-notice button:hover {
+  background: #ffffff12;
+  color: var(--work-text);
+}
+@media (max-width: 700px) {
+  .canvas-video-notice {
+    top: calc(var(--canvas-node-list-top, 86px) + 42px);
+  }
+}
 .canvas-frame[data-ready='true'] > .canvas-entry-message {
   top: 60px;
   left: 12px;
@@ -270,6 +329,18 @@
   height: 100%;
   object-fit: contain;
 }
+.canvas-video-present .canvas-node-media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+}
+.canvas-node-media > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #151515;
+}
 .canvas-node-meta {
   position: absolute;
   bottom: 0;
@@ -280,7 +351,8 @@
   padding: 3px 7px;
   font-size: 10px;
 }
-.canvas-node-inline-media .canvas-node-meta {
+.canvas-node-inline-media .canvas-node-meta,
+.canvas-video-present .canvas-node-meta {
   position: static;
 }
 .canvas-media-symbol {
@@ -381,7 +453,7 @@
   aspect-ratio: 16 / 9;
   background: transparent;
 }
-.canvas-image-actions {
+.canvas-media-actions {
   position: absolute;
   inset: auto auto calc(100% + 24px) 50%;
   translate: -50% 0;
@@ -396,7 +468,7 @@
   box-shadow: 0 4px 12px #08080965;
   color: #f5f5f5;
 }
-.workspace .canvas-image-actions > :is(a, button) {
+.workspace .canvas-media-actions > :is(a, button) {
   display: grid;
   place-items: center;
   width: 34px;
@@ -411,24 +483,24 @@
   line-height: 1;
   text-decoration: none;
 }
-.workspace .canvas-image-actions > :is(a, button):is(:hover, :focus-visible) {
+.workspace .canvas-media-actions > :is(a, button):is(:hover, :focus-visible) {
   background: #414145;
 }
-.workspace .canvas-image-actions > :is(a, button):focus-visible {
+.workspace .canvas-media-actions > :is(a, button):focus-visible {
   outline: 2px solid #fff;
   outline-offset: -2px;
 }
 @media (hover: hover) {
-  .canvas-image-actions {
+  .canvas-media-actions {
     opacity: 0;
     pointer-events: none;
   }
-  .react-flow__node:is(.canvas-focused, .selected) .canvas-image-actions,
-  .canvas-image-present:is(:hover, :focus-within) > .canvas-image-actions {
+  .react-flow__node:is(.canvas-focused, .selected) .canvas-media-actions,
+  .canvas-node:is(:hover, :focus-within) > .canvas-media-actions {
     opacity: 1;
     pointer-events: auto;
   }
-  .canvas-image-actions::after {
+  .canvas-media-actions::after {
     position: absolute;
     inset: 100% 0 auto;
     height: 24px;
@@ -436,7 +508,7 @@
   }
 }
 @media (hover: none) {
-  .workspace .canvas-image-actions > :is(a, button) {
+  .workspace .canvas-media-actions > :is(a, button) {
     width: 44px;
     height: 44px;
     min-height: 44px;
@@ -480,7 +552,7 @@
     pointer-events: auto;
   }
 }
-.canvas-stage[data-reference-mode] :is(.canvas-inline-controls, .canvas-image-actions) {
+.canvas-stage[data-reference-mode] :is(.canvas-inline-controls, .canvas-media-actions) {
   display: none;
 }
 .canvas-image-node .canvas-node-media:has(.canvas-image-activity) .canvas-media-symbol {

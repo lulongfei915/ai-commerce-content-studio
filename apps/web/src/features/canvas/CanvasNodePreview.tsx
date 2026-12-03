@@ -2,6 +2,7 @@ import { NodeIndexOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 
 import { canPreviewVideo, type Session } from '../auth/session';
+import { executionStatus, type ImageExecution } from '../creation/useImageExecution';
 import { VersionActions } from '../tasks/VersionActions';
 import type { Task } from '../tasks/api';
 import { nodePreview, type CanvasNode } from './api';
@@ -12,6 +13,7 @@ export function CanvasNodePreview({
   task,
   session,
   downloads,
+  executionOutput,
   refresh,
   onLocate,
 }: {
@@ -19,11 +21,14 @@ export function CanvasNodePreview({
   task: Task;
   session: Session;
   downloads?: ReadonlyMap<string, string>;
+  executionOutput?: NonNullable<ImageExecution['job']>['outputs'][number];
   refresh: () => void;
   onLocate: (id: string) => void;
 }) {
   const [failedPreview, setFailedPreview] = useState<string>();
   const [loadedImage, setLoadedImage] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  const executionId = node.execution_id;
   const result = node.kind === 'result';
   const video = node.media === 'video';
   const videoAllowed = !video || canPreviewVideo(session);
@@ -34,7 +39,8 @@ export function CanvasNodePreview({
   const locate = source ? () => onLocate(`creation:${source}`) : undefined;
   const status = (
     <p className="canvas-preview-status">
-      <span className="canvas-preview-state">{statusLabel[node.status] ?? node.status}</span>
+      <span className="canvas-preview-state">{executionOutput
+        ? executionStatus('video', executionOutput) : statusLabel[node.status] ?? node.status}</span>
       {result && node.source_version ? <span>结果 V{node.source_version}</span> : null}
       {node.file_version ? <span>文件 V{node.file_version}</span> : null}
     </p>
@@ -88,7 +94,16 @@ export function CanvasNodePreview({
         <summary>素材信息</summary>
         <dl>
           <div><dt>文件名</dt><dd>{node.label}</dd></div>
-          {node.execution_id && <div><dt>执行编号</dt><dd>{node.execution_id}</dd></div>}
+          {executionId && <div><dt>执行编号</dt><dd>{executionId}
+            {video && <>{' '}<button type="button" onClick={() => {
+              void navigator.clipboard.writeText(executionId).then(() => setCopied(true), () => setCopied(false));
+            }}>{copied ? '已复制' : '复制执行编号'}</button></>}
+          </dd></div>}
+          {executionOutput?.updated_at && <div><dt>最近更新</dt><dd>
+            <time dateTime={executionOutput.updated_at}>
+              {new Date(executionOutput.updated_at).toLocaleString('zh-CN')}
+            </time>
+          </dd></div>}
         </dl>
       </details>
     </div>

@@ -12,7 +12,9 @@ const materialsOnly = process.argv.includes('--materials-only');
 const companyMaterialsOnly = process.argv.includes('--company-materials');
 const compactVideo = process.argv.includes('--compact-video');
 const audioOnly = process.argv.includes('--canvas-audio');
-const videoDirectOnly = process.argv.includes('--video-direct') || compactVideo;
+const videoStatusOnly = process.argv.includes('--video-status');
+const videoPreviewFixture = process.env.STUDIO_CANVAS_VIDEO_FIXTURE;
+const videoDirectOnly = process.argv.includes('--video-direct') || compactVideo || videoStatusOnly;
 const previewLayout = process.argv.includes('--preview-layout');
 const previewOnly = previewLayout || process.argv.includes('--preview-only');
 const artifacts = resolve(import.meta.dirname, '../../../output/playwright/canvas-image');
@@ -146,6 +148,7 @@ try {
     let video = videoDirectOnly || companyMaterialsOnly;
     let quick = false;
     let videoReady = false;
+    let canvasVideoOutput;
     let imageStatus = previewOnly ? 'pending_review' : undefined;
     let failReference = width === 1280 && !companyMaterialsOnly;
     let canvasRefresh;
@@ -260,6 +263,8 @@ try {
         })));
       }
       if (path === '/executions/job') {
+        if (canvasVideoOutput)
+          return ok({ id: 'job', media: 'video', submitted_by: 'user', outputs: [canvasVideoOutput] });
         const status = videoReady ? 'pending_review' : quick ? 'generating' : video ? 'queued' : imageStatus;
         return ok({ id: 'job', media: video ? 'video' : 'image', outputs: [{ id: 'o', status }] });
       }
@@ -314,6 +319,8 @@ try {
       if (previewOnly && path.endsWith('/canvas/preview/result%3Aportrait') && url.searchParams.has('detailed'))
         return route.fulfill({ status: 503 });
       if (path.endsWith('/canvas/preview/upload%3Aphoto')) photoReads++;
+      if (videoStatusOnly && videoPreviewFixture && path.endsWith('/canvas/preview/result%3Ao'))
+        return route.fulfill({ path: videoPreviewFixture, contentType: 'video/mp4' });
       if (path.includes('/preview'))
         return route.fulfill({
           path: path.endsWith('/canvas/preview/result%3Aportrait') ? portraitPhoto : fixturePhoto,
@@ -332,7 +339,8 @@ try {
       if (path === '/tasks/t/canvas')
         return ok({
           nodes: empty ? [] : [
-            video ? { ...creation, label: '视频生成', media: 'video' } : {
+            video ? { ...creation, label: '视频生成', media: 'video',
+              status: canvasVideoOutput ? 'generating' : creation.status } : {
               ...creation, status: imageStatus === 'queued' || imageStatus === 'generating' ? imageStatus : 'draft',
             },
             previewOnly ? { ...source, width: 1100, height: 880 } : source,
@@ -343,6 +351,12 @@ try {
               file_id: ref.file_id, file_version: ref.file_version, source_version: ref.source_version,
             })) : []),
             ...(visibilityOnly ? [secondCreation] : []),
+            ...(canvasVideoOutput ? [{
+              id: 'result:o', kind: 'result', source_id: 'o', source_creation_id: draft.id,
+              execution_id: 'job', media: 'video', label: '视频结果', product_id: product.id,
+              status: canvasVideoOutput.status, previewable: videoReady, referenceable: videoReady,
+              ...(videoReady ? { file_id: 'video-file', file_version: 1, source_version: 1 } : {}),
+            }] : []),
             ...(!video && imageStatus ? [{
               id: 'result:o', kind: 'result', source_id: 'o', source_creation_id: draft.id,
               execution_id: 'job', media: 'image', label: '图片结果', product_id: product.id,
@@ -512,7 +526,17 @@ try {
         if (!video && writes.filter((item) => item.path === path).length === 1)
           return route.fulfill({ status: 503, json: { detail: 'paid_calls_paused' } });
         if (!video) imageStatus = 'queued';
+        if (videoStatusOnly) {
+          canvasVideoOutput = { id: 'o', status: 'generating', provider_status: 'queued',
+            actual_cents: null, reserved_cents: 10, fee_state: 'reserved',
+            provider_id: 'provider-job', error: null, updated_at: '2026-12-03T05:36:20Z' };
+          return ok({ id: 'job', media: 'video', submitted_by: 'user', outputs: [canvasVideoOutput] });
+        }
         return ok({ id: 'job', media: video ? 'video' : 'image', outputs: [{ id: 'o', status: 'queued' }] });
+      }
+      if (videoStatusOnly && path === '/outputs/o/retry') {
+        canvasVideoOutput = { ...canvasVideoOutput, status: 'saving', error: null };
+        return ok({ id: 'job', media: 'video', submitted_by: 'user', outputs: [canvasVideoOutput] });
       }
       if (path === '/executions/job/cancel' && !video) {
         assert.equal(imageStatus, 'queued');
@@ -560,6 +584,126 @@ try {
       await reloadTask();
       await expect(player).toHaveAttribute('src', /audio-run-2/);
       await page.screenshot({ path: resolve(artifacts, `audio-results-${width}.png`) });
+      await page.close();
+      continue;
+    }
+    if (videoStatusOnly) {
+      await page.waitForLoadState('networkidle');
+      const videoNode = page.locator('.react-flow__node[data-id="creation:d"]');
+      await videoNode.click();
+      const composer = page.getByRole('dialog', { name: '视频生成', exact: true });
+      const footer = composer.getByRole('group', { name: '生成设置' });
+      await composer.getByRole('textbox', { name: '提示词' }).fill('镜头平稳推进，展示商品纹理。');
+      await footer.getByRole('button', { name: '生成视频', exact: true }).click();
+      await expect(footer.getByRole('button', { name: '排队中' })).toBeDisabled();
+      const nodeStatus = videoNode.locator('.canvas-node-meta').getByRole('status');
+      await expect(nodeStatus).toHaveText('排队中');
+      await expect(videoNode.getByText('排队中', { exact: true })).toHaveCount(1);
+      for (const panel of [videoNode, composer])
+        await expect(panel.getByText(/最近更新|执行详情|复制执行编号/)).toHaveCount(0);
+      await page.screenshot({ path: resolve(artifacts, `video-queued-${width}.png`) });
+
+      await page.keyboard.press('Escape');
+      await expect(composer).toHaveCount(0);
+      await expect(page.getByRole('button', { name: '编辑节点', exact: true })).toHaveCount(0);
+      await videoNode.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: '视频详情' }).click();
+      const preview = page.getByRole('dialog', { name: '视频结果预览' });
+      await preview.getByText('素材信息', { exact: true }).click();
+      await expect(preview.getByText('执行编号', { exact: true })).toBeVisible();
+      await expect(preview.getByText('最近更新', { exact: true })).toBeVisible();
+      await expect(preview.getByRole('button', { name: '复制执行编号' })).toBeVisible();
+      await page.keyboard.press('Escape');
+
+      canvasVideoOutput = { ...canvasVideoOutput, provider_status: 'running' };
+      await expect(nodeStatus).toHaveText('生成中');
+      canvasVideoOutput = { ...canvasVideoOutput, status: 'saving', provider_status: 'succeeded' };
+      await expect(nodeStatus).toHaveText('保存中');
+      canvasVideoOutput = { ...canvasVideoOutput, status: 'save_failed', error: 'result_download_failed' };
+      await expect(nodeStatus).toHaveText('保存失败');
+      const toast = page.getByRole('alert').filter({ hasText: '视频保存失败' });
+      await expect(toast).toContainText('视频取回失败，可重试保存');
+      await expect(videoNode.getByText('视频取回失败，可重试保存')).toHaveCount(0);
+      const retry = videoNode.getByRole('button', { name: '重试保存' });
+      await expect(retry).toBeEnabled();
+      await page.screenshot({ path: resolve(artifacts, `video-save-failed-${width}.png`) });
+      await retry.click();
+      await expect(nodeStatus).toHaveText('保存中');
+      assert.deepEqual(writes.map(({ method, path }) => [method, path]), [
+        ['PATCH', '/creations/d'], ['POST', '/creations/d/executions'], ['POST', '/outputs/o/retry'],
+      ]);
+      await videoNode.click();
+      await expect(composer).toBeVisible();
+      canvasVideoOutput = { ...canvasVideoOutput, status: 'generation_failed', provider_status: 'failed',
+        error: 'video_output_copyright_restricted' };
+      const failure = page.getByRole('alert').filter({ hasText: '视频生成失败' });
+      await expect(failure).toContainText('版权限制');
+      await expect(failure).toBeInViewport({ ratio: 1 });
+      await expect(videoNode.getByText(/版权限制/)).toHaveCount(0);
+      await expect(composer.getByText(/版权限制/)).toHaveCount(0);
+      await page.screenshot({ path: resolve(artifacts, `video-failure-notice-${width}.png`) });
+      await expect(failure).toHaveCount(0, { timeout: 8000 });
+      await expect(nodeStatus).toHaveText('生成失败');
+      await page.keyboard.press('Escape');
+      const mediaTools = videoNode.getByRole('group', { name: '视频操作' });
+      await expect(mediaTools.getByRole('button', { name: '从画布隐藏' })).toBeAttached();
+      await expect(mediaTools.getByRole('button', { name: '预览' })).toHaveCount(0);
+
+      if (videoPreviewFixture) {
+        videoReady = true;
+        canvasVideoOutput = { ...canvasVideoOutput, status: 'pending_review',
+          provider_status: 'succeeded', error: null };
+        await reloadTask();
+        const trigger = mediaTools.getByRole('button', { name: '预览' });
+        const inlinePlayer = videoNode.locator('.canvas-node-media > video');
+        const frame = videoNode.locator('.canvas-node-media');
+        await expect.poll(() => inlinePlayer.evaluate((media) => media.videoWidth)).toBeGreaterThan(0);
+        const ratio = await inlinePlayer.evaluate((media) => media.videoWidth / media.videoHeight);
+        await expect.poll(() => frame.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return box.width / box.height;
+        })).toBeCloseTo(ratio, 2);
+        const mountedPlayer = await inlinePlayer.elementHandle();
+        const grab = page.getByRole('button', { name: '抓手工具', exact: true });
+        await grab.click();
+        await expect(grab).toHaveAttribute('aria-pressed', 'true');
+        await expect(inlinePlayer).toBeVisible();
+        assert(await mountedPlayer.evaluate((media) => media.isConnected));
+        await expect(inlinePlayer).toHaveJSProperty('paused', true);
+        await frame.hover();
+        await expect.poll(() => inlinePlayer.evaluate((media) => media.currentTime)).toBeGreaterThan(0);
+        await page.getByRole('button', { name: '选择工具', exact: true }).click();
+        await expect(grab).toHaveAttribute('aria-pressed', 'false');
+        assert(await mountedPlayer.evaluate((media) => media.isConnected));
+        await mountedPlayer.dispose();
+        await expect(inlinePlayer).toHaveJSProperty('paused', true);
+        const pausedAt = await inlinePlayer.evaluate((media) => media.currentTime);
+        await frame.hover();
+        await expect(inlinePlayer).toHaveJSProperty('muted', true);
+        await expect.poll(() => inlinePlayer.evaluate((media) => media.currentTime)).toBeGreaterThan(pausedAt);
+        await page.mouse.move(0, 0);
+        await expect(inlinePlayer).toHaveJSProperty('paused', true);
+        await videoNode.hover();
+        await expect(trigger).toBeInViewport();
+        const toolbarBox = await mediaTools.boundingBox();
+        const nodeBox = await videoNode.boundingBox();
+        assert(toolbarBox && nodeBox && toolbarBox.y + toolbarBox.height < nodeBox.y);
+        await expect(videoNode.locator('video[controls]')).toHaveCount(0);
+        await trigger.click();
+        const lightbox = page.getByRole('dialog', { name: '视频预览', exact: true });
+        const player = lightbox.locator('video[controls]');
+        await expect(player).toBeInViewport({ ratio: 1 });
+        await expect.poll(() => player.evaluate((media) => media.readyState)).toBeGreaterThan(0);
+        await expect.poll(async () => (await player.boundingBox())?.width ?? 0)
+          .toBeGreaterThan(Math.min(width - 48, 960, (height - 84) * ratio) - 1);
+        assert(await player.evaluate((media) => media.paused));
+        await player.press('Space');
+        await expect.poll(() => player.evaluate((media) => media.currentTime)).toBeGreaterThan(0);
+        await page.screenshot({ path: resolve(artifacts, `video-lightbox-${width}.png`) });
+        await lightbox.getByRole('button', { name: '关闭' }).click();
+        await expect(trigger).toBeFocused();
+      }
+      console.log(`${width}px: video status, execution details, and retry passed.`);
       await page.close();
       continue;
     }
@@ -1442,7 +1586,7 @@ try {
         path: resolve(artifacts, width === 1280 ? 'video-desktop.png' : 'video-mobile.png'),
       });
     await generateVideo.click();
-    await expect(videoComposer.getByText('视频 1 · 排队中')).toBeVisible();
+    await expect(videoFooter.getByRole('button', { name: '排队中' })).toBeVisible();
     assert.deepEqual(
       writes.map(({ method, path }) => [method, path]),
       [
