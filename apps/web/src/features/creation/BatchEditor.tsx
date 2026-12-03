@@ -195,7 +195,8 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
           references={draft.references} preview={(ref) => referencePreview(draft, ref)}
           onChange={(prompt) => edit({ ...value, prompt })} />
         <div className="batch-parameter-bar batch-image-tools">
-          <QuickParameters value={value} onChange={edit} disabled={busy} anchored />
+          <QuickParameters value={value} onChange={edit} disabled={busy} anchored
+            hasFirstFrame={draft.references.some((ref) => ref.usage === 'first_frame')} />
           <button type="button" className="batch-plain" disabled={busy || !value.prompt.trim()}
             onClick={() => void run(async () => {
               const saved = await prepare();

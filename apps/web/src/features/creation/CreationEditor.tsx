@@ -164,7 +164,8 @@ export function CreationEditor({
     <fieldset className="work-form creative-output-settings" disabled={busy}>
       {!inCanvas && <legend>{isVideo ? '视频参数' : '图片参数'}</legend>}
       {isVideo && video ? (
-        <VideoFields value={video} onChange={(value) => edit({ ...values, video: value })} />
+        <VideoFields value={video} onChange={(value) => edit({ ...values, video: value })}
+          hasFirstFrame={draft.references.some((ref) => ref.usage === 'first_frame')} />
       ) : (
         <ParametersFields
           value={parameters}

@@ -2,8 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { BorderOutlined, CheckOutlined } from '@ant-design/icons';
 import { QuickParameterPopover } from './QuickParameterPopover';
 import {
-  imageModelLabel, loadCapabilities, type Capabilities, type DraftEdits, type VideoParameters,
+  imageModelLabel, loadCapabilities, type Capabilities, type DraftEdits,
 } from './api';
+import { availableVideoModels, changeVideoModel, videoLabels, videoMaxDuration, videoRatios } from './videoOptions';
 import './quick-parameters.css';
 
 type Field = 'model' | 'specs' | 'count' | 'duration';
@@ -11,11 +12,6 @@ type TargetSpec = { ratio: string; resolution: string };
 const qualityLabels: Record<string, string> = {
   auto: '自动', low: '低', medium: '中', high: '高', xhigh: '超高', max: '最高',
 };
-const videoLabels: Record<NonNullable<VideoParameters['model']>, string> = {
-  'seedance-2.0': 'Seedance 2.0', 'seedance-2.5': 'Seedance 2.5',
-};
-const videoRatios = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'] as const;
-const videoResolutions = ['480p', '720p', '1080p', '4k'] as const;
 const ratioLabel = (ratio: string) => ratio === 'adaptive' ? '自适应' : ratio;
 const resolutionLabel = (resolution: string) => resolution === '4k' ? '4K' : resolution;
 const composerModelLabel = (label: string) => label === 'gpt-image-2' ? 'GPT Image 2' : label;
@@ -70,13 +66,14 @@ function ChoiceOptions<T extends string | number>({
 }
 
 export function QuickParameters({
-  value, onChange, disabled, targetSpec, fixedDuration, canvas, anchored = Boolean(canvas),
+  value, onChange, disabled, targetSpec, fixedDuration, canvas, hasFirstFrame, anchored = Boolean(canvas),
 }: {
   value: DraftEdits;
   onChange: (value: DraftEdits) => void;
   disabled: boolean;
   targetSpec?: TargetSpec;
   fixedDuration?: number;
+  hasFirstFrame?: boolean;
   anchored?: boolean;
   canvas?: {
     onReset: () => void;
@@ -110,8 +107,9 @@ export function QuickParameters({
   const counts = Array.from({ length: video ? 6 : capabilities?.max_outputs ?? 6 }, (_, i) => i + 1);
   const specText = `${ratioLabel(spec.ratio)} · ${resolutionLabel(spec.resolution)}`;
   const duration = video?.duration ?? 5;
-  const maxDuration = video?.model === 'seedance-2.5' ? 30 : 15;
+  const maxDuration = videoMaxDuration(video?.model ?? 'seedance-2.0');
   const durations = Array.from({ length: maxDuration - 3 }, (_, i) => i + 4);
+  const videoResolutions = capabilities?.video_resolutions?.[video?.model ?? 'seedance-2.0'] ?? [];
 
   function popover(field: Field) {
     return {
@@ -131,18 +129,15 @@ export function QuickParameters({
   function modelOptions(close: () => void) {
     if (capabilityStatus) return capabilityStatus;
     if (video) {
-      const available = (capabilities?.video_models ?? ['seedance-2.0'])
-        .filter((id): id is keyof typeof videoLabels => Object.hasOwn(videoLabels, id));
-      return (available.length ? available : ['seedance-2.0'] as const).map((id) => (
+      return availableVideoModels(capabilities).filter((id) =>
+        (fixedDuration ?? 0) <= videoMaxDuration(id) &&
+        (!targetSpec || capabilities?.video_resolutions?.[id]?.some((item) => item === targetSpec.resolution))
+      ).map((id) => (
         <ModelChoice key={id} label={videoLabels[id]} selected={id === (video.model ?? 'seedance-2.0')}
-          disabled={id === 'seedance-2.0' && (fixedDuration ?? 0) > 15}
           onClick={() => {
-            if (id !== video.model) onChange({ ...value, video: {
-              ...video,
-              model: id,
-              ratio: id === 'seedance-2.0' && video.ratio === 'adaptive' ? '16:9' : video.ratio,
-              duration: Math.min(video.duration ?? 5, id === 'seedance-2.5' ? 30 : 15),
-            } });
+            if (id !== video.model) onChange({
+              ...value, video: changeVideoModel(video, id, capabilities, hasFirstFrame),
+            });
             close();
           }} />
       ));
@@ -175,8 +170,9 @@ export function QuickParameters({
   function specOptions(): ReactNode {
     if (video) {
       if (targetSpec) return <span className="quick-parameter-label">交付规格 · {specText}</span>;
-      const ratios = video.model === 'seedance-2.5' || video.ratio === 'adaptive'
-        ? [...videoRatios, 'adaptive'] as const : videoRatios;
+      if (capabilityStatus) return capabilityStatus;
+      const ratios = video.model === 'seedance-2.5' && hasFirstFrame
+        ? ['adaptive'] as const : videoRatios;
       return <>
         <RatioOptions options={ratios} value={video.ratio}
           onChange={(ratio) => onChange({ ...value, video: { ...video, ratio } })} />
@@ -230,10 +226,10 @@ export function QuickParameters({
                 {video && (
                   <label className="canvas-video-duration">
                     <span className="quick-parameter-label">时长</span>
-                    <select value={duration} onChange={(event) =>
+                    <select value={duration <= maxDuration ? duration : ''} onChange={(event) =>
                       onChange({ ...value, video: { ...video, duration: Number(event.target.value) } })
                     }>
-                      {duration > maxDuration && <option value={duration} disabled>{duration} 秒（超出上限）</option>}
+                      {duration > maxDuration && <option value="" hidden>请选择时长</option>}
                       {durations.map((seconds) => <option key={seconds} value={seconds}>{seconds} 秒</option>)}
                     </select>
                   </label>

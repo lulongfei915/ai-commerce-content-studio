@@ -1,9 +1,98 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { CanvasComposer } from '../src/features/creation/CanvasComposer';
-import { defaults, defaultVideo } from '../src/features/creation/api';
+import { defaults, defaultVideo, type DraftEdits } from '../src/features/creation/api';
+import { QuickParameters } from '../src/features/creation/QuickParameters';
+import { VideoFields } from '../src/features/creation/VideoFields';
 import { executionStatus } from '../src/features/creation/useImageExecution';
 import { StudioImagePlaceholder } from '../src/features/tasks/StudioImagePlaceholder';
+import { TemplateFields } from '../src/features/templates/TemplateFields';
+import type { TemplateContent } from '../src/features/templates/api';
+
+test('video settings only show resolutions supported by the configured model', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({
+    models: [], video_models: ['seedance-2.0'],
+    video_resolutions: { 'seedance-2.0': ['480p', '720p'] },
+  }));
+  try {
+    const onChange = vi.fn();
+    render(<>
+      <QuickParameters value={{ prompt: '', parameters: defaults, video: defaultVideo }}
+        onChange={onChange} disabled={false} canvas={{ onReset: vi.fn() }} />
+      <VideoFields value={defaultVideo} onChange={onChange} />
+    </>);
+    fireEvent.click(screen.getByRole('button', { name: /画面规格/ }));
+    const buttons = await screen.findByRole('group', { name: '清晰度' });
+    expect(within(buttons).getAllByRole('button').map((item) => item.textContent))
+      .toEqual(['480p', '720p']);
+    const select = screen.getByRole('combobox', { name: '清晰度' });
+    expect(within(select).getAllByRole('option').map((item) => item.textContent))
+      .toEqual(['480p', '720p']);
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
+  }
+});
+
+const videoCapabilities = {
+  models: [], video_models: ['seedance-2.0', 'seedance-2.0-fast', 'seedance-2.0-mini'],
+  video_resolutions: {
+    'seedance-2.0': ['480p', '720p', '1080p', '4k'],
+    'seedance-2.0-fast': ['480p', '720p'],
+    'seedance-2.0-mini': ['480p', '720p'],
+  },
+};
+
+test.each(['Fast', 'Mini'])('switches to Seedance 2.0 %s and drops unsupported 4K', async (tier) => {
+  vi.stubGlobal('fetch', async () => Response.json(videoCapabilities));
+  function Settings() {
+    const [value, onChange] = useState<DraftEdits>({
+      prompt: '', parameters: defaults, video: { ...defaultVideo, resolution: '4k' },
+    });
+    return <QuickParameters value={value} onChange={onChange} disabled={false} />;
+  }
+  try {
+    render(<Settings />);
+    fireEvent.click(screen.getByRole('button', { name: '生成模型，Seedance 2.0' }));
+    fireEvent.click(await screen.findByRole('button', { name: `Seedance 2.0 ${tier}` }));
+    expect(screen.getByRole('button', { name: `生成模型，Seedance 2.0 ${tier}` })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /画面规格/ }));
+    const resolutions = within(screen.getByRole('group', { name: '清晰度' }));
+    expect(resolutions.getByRole('button', { name: '720p', pressed: true })).toBeVisible();
+    expect(resolutions.getAllByRole('button').map((item) => item.textContent))
+      .toEqual(['480p', '720p']);
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
+  }
+});
+
+test('video templates can select Mini and only show its supported resolutions', async () => {
+  vi.stubGlobal('fetch', async () => Response.json(videoCapabilities));
+  function Settings() {
+    const [editor, setEditor] = useState<TemplateContent>({
+      name: '视频模板', category: 'home', purpose: 'video', prompt: '',
+      video_parameters: { ...defaultVideo, resolution: '1080p' },
+    });
+    return <TemplateFields editor={editor} setEditor={setEditor}
+      categories={[]} busy={false} onCases={vi.fn()} />;
+  }
+  try {
+    render(<Settings />);
+    await screen.findByRole('option', { name: 'Seedance 2.0 Mini' });
+    fireEvent.change(screen.getByRole('combobox', { name: '模型' }), {
+      target: { value: 'seedance-2.0-mini' },
+    });
+    const resolution = screen.getByRole('combobox', { name: '清晰度' });
+    expect(resolution).toHaveValue('720p');
+    expect(within(resolution).getAllByRole('option').map((item) => item.textContent))
+      .toEqual(['480p', '720p']);
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
+  }
+});
 
 test('shows that a timed-out image needs confirmation and offers no blind retry', () => {
   const output = {

@@ -319,6 +319,7 @@ export function QuickCreation({
             {isVideo ? '视频生成' : '图片生成'}
           </b>
           <QuickParameters key={editorId} value={value} targetSpec={targetVideoSpec ?? targetSpec}
+            hasFirstFrame={references.some((ref) => ref.usage === 'first_frame')}
             fixedDuration={targetVideoSpec?.duration} disabled={disabled} onChange={change} />
           <div className="studio-prompt-actions">
             <button type="button" aria-busy={optimizing} disabled={disabled || !value.prompt.trim()}

@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
-import { defaults, loadCapabilities, type Capabilities } from '../creation/api';
+import { defaultVideo, defaults, loadCapabilities, type Capabilities } from '../creation/api';
+import {
+  availableVideoModels, changeVideoModel, videoLabels, videoMaxDuration, videoRatios,
+} from '../creation/videoOptions';
 import type { Category } from '../products/api';
 import type { TemplateContent } from './api';
 const productRule = '商品一致性必检';
@@ -32,6 +35,11 @@ export function TemplateFields({
   }, [retry]);
   const image = editor.parameters ?? defaults;
   const video = editor.purpose === 'video' ? editor.video_parameters : null;
+  const videoModel = video?.model ?? 'seedance-2.0';
+  const videoModels = availableVideoModels(caps);
+  const videoResolutions = caps?.video_resolutions?.[videoModel] ?? [];
+  const videoDuration = video?.duration ?? 5;
+  const maxVideoDuration = videoMaxDuration(videoModel);
   const models = caps?.models ?? [];
   const model = models.find((m) => m.model === image.model);
   const sizes = model?.sizes ?? caps?.sizes ?? [];
@@ -83,13 +91,7 @@ export function TemplateFields({
                 case_ids: [],
                 video_parameters:
                   e.target.value === 'video'
-                    ? {
-                        model: 'seedance-2.0',
-                        ratio: '9:16',
-                        resolution: '720p',
-                        duration: 5,
-                        count: 1,
-                      }
+                    ? { ...defaultVideo, ratio: '9:16' }
                     : null,
               })
             }
@@ -122,8 +124,15 @@ export function TemplateFields({
         <label>
           模型
           {video ? (
-            <select aria-label="模型" value={video.model} onChange={() => {}}>
-              <option value="seedance-2.0">公司默认模型</option>
+            <select disabled={!videoModels.length}
+              value={videoModels.includes(videoModel) ? videoModel : ''}
+              onChange={(event) => {
+                const next = videoModels.find((id) => id === event.target.value);
+                if (next) setEditor({ ...editor, video_parameters: changeVideoModel(video, next, caps) });
+              }}
+            >
+              {!videoModels.includes(videoModel) && <option value="" hidden>{videoLabels[videoModel]}</option>}
+              {videoModels.map((id) => <option key={id} value={id}>{videoLabels[id]}</option>)}
             </select>
           ) : (
             <select
@@ -176,7 +185,7 @@ export function TemplateFields({
         <label>
           画面比例
           <select
-            value={video?.ratio ?? image.ratio}
+            value={video ? (video.ratio === 'adaptive' ? '' : video.ratio) : image.ratio}
             onChange={(e) => {
               if (video)
                 return setEditor({
@@ -194,8 +203,9 @@ export function TemplateFields({
                 });
             }}
           >
+            {video?.ratio === 'adaptive' && <option value="" hidden>请选择比例</option>}
             {(video
-              ? ['16:9', '9:16', '1:1']
+              ? videoRatios
               : [...new Set([image.ratio, ...sizes.map((s) => s.ratio)])]
             ).map((r) => (
               <option key={r}>{r}</option>
@@ -205,15 +215,26 @@ export function TemplateFields({
         <label>
           清晰度
           <select
-            value={video?.resolution ?? image.resolution}
+            disabled={!!video && !videoResolutions.length}
+            value={video ? (videoResolutions.includes(video.resolution) ? video.resolution : '') : image.resolution}
             onChange={(e) => {
+              if (video) {
+                const resolution = videoResolutions.find((item) => item === e.target.value);
+                if (resolution) setEditor({ ...editor, video_parameters: { ...video, resolution } });
+                return;
+              }
               const size = resolutions.find((s) => s.resolution === e.target.value);
-              if (!video && size)
+              if (size)
                 setEditor({ ...editor, parameters: { ...image, resolution: size.resolution } });
             }}
           >
             {video ? (
-              <option>{video.resolution}</option>
+              <>
+                {!videoResolutions.includes(video.resolution) && <option value="" hidden>请选择清晰度</option>}
+                {videoResolutions.map((resolution) => (
+                  <option key={resolution} value={resolution}>{resolution === '4k' ? '4K' : resolution}</option>
+                ))}
+              </>
             ) : (
               <>
                 {!resolutions.some((s) => s.resolution === image.resolution) && (
@@ -246,16 +267,18 @@ export function TemplateFields({
             总时长
             <select
               aria-label="时长"
-              value={video.duration}
+              value={videoDuration <= maxVideoDuration ? videoDuration : ''}
               onChange={(e) =>
                 setEditor({
                   ...editor,
-                  video_parameters: { ...video, duration: e.target.value === '10' ? 10 : 5 },
+                  video_parameters: { ...video, duration: Number(e.target.value) },
                 })
               }
             >
-              <option value={5}>5 秒</option>
-              <option value={10}>10 秒</option>
+              {videoDuration > maxVideoDuration && <option value="" hidden>请选择时长</option>}
+              {Array.from({ length: maxVideoDuration - 3 }, (_, i) => i + 4).map((seconds) => (
+                <option key={seconds} value={seconds}>{seconds} 秒</option>
+              ))}
             </select>
           </label>
         )}

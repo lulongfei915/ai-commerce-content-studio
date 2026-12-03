@@ -1,42 +1,48 @@
 import { useEffect, useState } from 'react';
-import { loadCapabilities, type VideoParameters } from './api';
+import { loadCapabilities, type Capabilities, type VideoParameters } from './api';
+import { availableVideoModels, changeVideoModel, videoLabels, videoMaxDuration, videoRatios } from './videoOptions';
 
 export function VideoFields({
   value,
   onChange,
   group,
+  hasFirstFrame,
 }: {
   value: VideoParameters;
   onChange: (value: VideoParameters) => void;
   group?: 'model' | 'specs';
+  hasFirstFrame?: boolean;
 }) {
-  const [models, setModels] = useState<string[]>(['seedance-2.0']);
+  const [capabilities, setCapabilities] = useState<Capabilities>();
   useEffect(() => {
     const controller = new AbortController();
     void loadCapabilities(controller.signal)
-      .then((data) => setModels(data.video_models ?? ['seedance-2.0']))
+      .then((data) => setCapabilities(data))
       .catch(() => {});
     return () => controller.abort();
   }, []);
-  const maxDuration = value.model === 'seedance-2.5' ? 30 : 15;
+  const model = value.model ?? 'seedance-2.0';
+  const models = availableVideoModels(capabilities);
+  const resolutions = capabilities?.video_resolutions?.[model] ?? [];
+  const ratios: readonly VideoParameters['ratio'][] = model === 'seedance-2.5' && hasFirstFrame
+    ? ['adaptive'] : videoRatios;
+  const maxDuration = videoMaxDuration(model);
   return (
     <div className="creative-parameters">
       {group !== 'specs' && <label>
         模型
-        <select value={value.model} onChange={(event) => {
-          const model = event.target.value as VideoParameters['model'];
-          onChange({ ...value, model });
+        <select disabled={!models.length} value={models.includes(model) ? model : ''} onChange={(event) => {
+          const next = models.find((id) => id === event.target.value);
+          if (next) onChange(changeVideoModel(value, next, capabilities, hasFirstFrame));
         }}>
-          <option value="seedance-2.0">Seedance 2.0</option>
-          {(models.includes('seedance-2.5') || value.model === 'seedance-2.5') && (
-            <option value="seedance-2.5" disabled={!models.includes('seedance-2.5')}>Seedance 2.5</option>
-          )}
+          {!models.includes(model) && <option value="" hidden>{videoLabels[model]}</option>}
+          {models.map((id) => <option key={id} value={id}>{videoLabels[id]}</option>)}
         </select>
       </label>}
       {group !== 'model' && <><label>
         比例
         <select
-          value={value.ratio}
+          value={ratios.includes(value.ratio) ? value.ratio : ''}
           onChange={(event) =>
             onChange({
               ...value,
@@ -44,30 +50,30 @@ export function VideoFields({
             })
           }
         >
-          {['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'].map((ratio) => (
+          {!ratios.includes(value.ratio) && <option value="" hidden>请选择比例</option>}
+          {ratios.map((ratio) => (
             <option key={ratio} value={ratio}>
-              {ratio}
+              {ratio === 'adaptive' ? '自适应首帧' : ratio}
             </option>
           ))}
-          {(value.model === 'seedance-2.5' || value.ratio === 'adaptive') && (
-            <option value="adaptive">自适应首帧</option>
-          )}
         </select>
       </label>
       <label>
         清晰度
-        <select value={value.resolution} onChange={(event) => onChange({
+        <select disabled={!resolutions.length} value={resolutions.includes(value.resolution) ? value.resolution : ''}
+          onChange={(event) => onChange({
           ...value, resolution: event.target.value as VideoParameters['resolution'],
         })}>
-          {['480p', '720p', '1080p', '4k'].map((resolution) => (
-            <option key={resolution} value={resolution}>{resolution}</option>
+          {!resolutions.includes(value.resolution) && <option value="" hidden>请选择清晰度</option>}
+          {resolutions.map((resolution) => (
+            <option key={resolution} value={resolution}>{resolution === '4k' ? '4K' : resolution}</option>
           ))}
         </select>
       </label></>}
       {!group && <label>
         时长
         <select
-          value={value.duration}
+          value={(value.duration ?? 5) <= maxDuration ? value.duration ?? 5 : ''}
           onChange={(event) =>
             onChange({
               ...value,
@@ -75,7 +81,7 @@ export function VideoFields({
             })
           }
         >
-          {value.duration > maxDuration && <option value={value.duration} disabled>{value.duration} 秒（超出上限）</option>}
+          {(value.duration ?? 5) > maxDuration && <option value="" hidden>请选择时长</option>}
           {Array.from({ length: maxDuration - 3 }, (_, i) => i + 4).map((duration) => (
             <option key={duration} value={duration}>{duration} 秒</option>
           ))}
