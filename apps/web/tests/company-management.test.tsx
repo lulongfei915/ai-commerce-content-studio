@@ -87,3 +87,17 @@ test('requires confirmation before publishing a template version', async () => {
     ),
   );
 });
+
+test('shows image presets with samples and photo requirements alongside an existing company catalog', async () => {
+  renderManager();
+  await screen.findByRole('article');
+  fireEvent.change(screen.getByRole('combobox', { name: '模板状态' }), { target: { value: 'preset' } });
+  for (const name of ['白底主图', '场景主图', '细节特写', '卖点图']) {
+    expect(screen.getByRole('heading', { name: `鞋服 · ${name}` })).toBeVisible();
+  }
+  const card = screen.getByRole('heading', { name: '鞋服 · 细节特写' }).closest('article')!;
+  fireEvent.click(within(card).getByRole('button', { name: '查看配置' }));
+  const details = await screen.findByRole('dialog', { name: '模板配置' });
+  expect(details).toHaveTextContent('同 SKU 的目标部位近照');
+  expect(within(details).getByRole('img', { name: '鞋服 · 细节特写构图样张' })).toBeVisible();
+});

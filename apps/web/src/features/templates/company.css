@@ -146,3 +146,21 @@
     padding-inline: 16px;
   }
 }
+.company-template-thumb,
+.company-template-sample img {
+  display: block;
+  inline-size: 100%;
+  block-size: 140px;
+  object-fit: contain;
+  background: #f3f4f5;
+}
+.company-template-sample {
+  margin: 0;
+}
+.company-template-sample img {
+  block-size: min(38dvh, 340px);
+}
+.company-template-sample figcaption {
+  padding-top: 6px;
+  font-size: 12px;
+}

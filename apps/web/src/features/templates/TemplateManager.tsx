@@ -12,7 +12,7 @@ import type { Category } from '../products/api';
 import { listTemplates, loadTemplateVersion, templateAction, writeTemplate } from './api';
 import type { Template, TemplateContent } from './api';
 import { TemplateCard, TemplateDetails } from './TemplateCard';
-import { starterTemplates, matchesTemplate, newTemplate } from './starters';
+import { starterTemplates, starterSample, matchesTemplate, newTemplate } from './starters';
 import './company.css';
 
 export function TemplateManager({
@@ -54,7 +54,7 @@ export function TemplateManager({
   const [pickCases, setPickCases] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const presets = !page.loading && !page.error && !page.hasPrevious && !page.items.length;
+  const presets = state === 'preset' || (!state && !page.loading && !page.error && !page.hasPrevious && !page.items.length);
   const catalog = presets
     ? starterTemplates().filter((t) => categories.some((c) => c.id === t.content.category))
     : page.items;
@@ -180,7 +180,7 @@ export function TemplateManager({
           </select>
           <select aria-label="模板状态" value={state} onChange={(e) => setState(e.target.value)}>
             <option value="">全部状态</option>
-            {presets && <option value="preset">预设</option>}
+            <option value="preset">预设</option>
             <option value="draft">草稿</option>
             <option value="published">已发布</option>
             <option value="disabled">已停用</option>
@@ -252,12 +252,12 @@ export function TemplateManager({
         </>
       )}
       <div className="work-actions">
-        {page.hasPrevious && (
+        {!presets && page.hasPrevious && (
           <button type="button" onClick={page.first}>
             回到首页
           </button>
         )}
-        {page.next && (
+        {!presets && page.next && (
           <button type="button" onClick={page.more}>
             下一页
           </button>
@@ -276,6 +276,7 @@ export function TemplateManager({
             content={details.content}
             number={details.number}
             categories={categories}
+            sample={starterSample(details.item.id)}
           />
           <button
             onClick={() => {

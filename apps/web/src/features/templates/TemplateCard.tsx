@@ -1,5 +1,6 @@
 import type { Category } from '../products/api';
 import type { Template, TemplateContent } from './api';
+import { starterSample } from './starters';
 
 function specs(content: TemplateContent) {
   if (content.purpose === 'video' && content.video_parameters) {
@@ -14,10 +15,12 @@ export function TemplateDetails({
   content,
   number,
   categories,
+  sample,
 }: {
   content: TemplateContent;
   number: number | null;
   categories: Category[];
+  sample?: ReturnType<typeof starterSample>;
 }) {
   return (
     <div className="work-form">
@@ -25,6 +28,10 @@ export function TemplateDetails({
         {content.name} · {number ? `V${number}` : '未发布草稿'}
       </h3>
       <dl className="delivery-requirements">
+        {sample && <div>
+          <dt>所需实拍</dt>
+          <dd>{sample.photos}</dd>
+        </div>}
         <div>
           <dt>适用范围</dt>
           <dd>
@@ -57,6 +64,10 @@ export function TemplateDetails({
           <dd className="creative-prewrap">{content.prompt}</dd>
         </div>
       </dl>
+      {sample && <figure className="company-template-sample">
+        <img src={sample.image} alt={`${content.name}构图样张`} loading="lazy" />
+        <figcaption>构图参考 · AI 样张</figcaption>
+      </figure>}
     </div>
   );
 }
@@ -81,6 +92,7 @@ export function TemplateCard({
   toggle: () => void;
 }) {
   const content = t.published_content ?? t.content;
+  const sample = starterSample(t.id);
   return (
     <article className="resource-slot company-template">
       <header>
@@ -93,6 +105,7 @@ export function TemplateCard({
         </b>
       </header>
       <h3>{content.name}</h3>
+      {sample && <img className="company-template-thumb" src={sample.image} alt={`${content.name}构图样张`} loading="lazy" />}
       {t.has_unpublished_changes && <small>有待发布修改</small>}
       <small>
         {content.purpose === 'video'
