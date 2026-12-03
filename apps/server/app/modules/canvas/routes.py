@@ -17,11 +17,13 @@ from app.modules.identity.security import (
 from app.modules.tasks.service import get_task
 from app.shared.studio_errors import check_version
 
+from .audio_routes import router as audio_router
 from .models import CanvasLayout, CanvasViewport
 from .schemas import CanvasView, LayoutEdit, LayoutView, ViewportEdit, ViewportView
 from .service import check_positions, layout_view, project, query_files
 
 router = APIRouter(prefix="/tasks/{task_id}/canvas", tags=["画布"])
+router.include_router(audio_router)
 
 
 @router.get("")

@@ -13,7 +13,6 @@ from app.adapters.ark_video import (
     ArkVideoError,
     VideoGenerationRequest,
     VideoReference,
-    matches_video_dimensions,
 )
 from app.adapters.media_probe import InvalidMedia, MediaUnavailable, inspect_media
 from app.adapters.object_storage import ObjectStorage, S3Storage
@@ -33,7 +32,7 @@ REJECTED = {"configuration", "authentication", "invalid_request", "rate_limited"
 POLL_RETRY = {"provider_timeout", "provider_unavailable", "rate_limited", "invalid_response"}
 VIDEO_VALIDATION_ERRORS = {
     "invalid_video", "media_type_mismatch", "unsupported_video_dimensions_or_duration",
-    "video_spec_mismatch", "invalid_result_url", "result_too_large", "video_result_url_unavailable",
+    "invalid_result_url", "result_too_large", "video_result_url_unavailable",
 }
 
 
@@ -79,17 +78,8 @@ def save_result(
     with TemporaryDirectory(prefix="studio-generated-video-") as directory:
         path = Path(directory) / "result.mp4"
         path.write_bytes(body)
-        info = inspect_media(path, "video/mp4")
+        info = inspect_media(path, "video/mp4", max_video_edge=6000)
     step.result_size = f"{info.width}x{info.height}"
-    spec = job.snapshot["video_request"]
-    if (
-        not matches_video_dimensions(
-            info.width, info.height, spec["ratio"], spec["resolution"],
-            seedance_25=spec.get("seedance_25", False), frame_size=job.snapshot.get("frame_size"),
-        )
-        or abs(info.duration_seconds - spec["duration"]) >= 0.5
-    ):
-        raise InvalidMedia("video_spec_mismatch")
     key = f"generated/{job.tenant_id}/{output.id}.mp4"
     storage.put(key, BytesIO(body), "video/mp4", len(body))
     db.add(PrivateFile(
@@ -181,12 +171,14 @@ def process_video(
                 sent = True
                 with generation_stage("provider_call"):
                     step.provider_id = provider.create_task(request).id
+                    step.provider_status = "queued"
             step.fee_state = "unverified"
             cooldown = 10
         elif phase == "generating":
             with ArkVideoClient(settings) as provider:
                 with generation_stage("provider_poll"):
                     task = provider.get_task(step.provider_id or "")
+            step.provider_status = task.status
             if task.status == "succeeded":
                 step.result_url = str(task.video_url)
                 output.status = "saving"

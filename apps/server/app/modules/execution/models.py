@@ -42,3 +42,7 @@ class ImageStep(Base):
     quality: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     decision: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     reconciliation: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    updated_at: Mapped[datetime | None] = mapped_column(
+        default=datetime.utcnow, onupdate=datetime.utcnow,
+    )
+    provider_status: Mapped[str | None] = mapped_column(String(24))

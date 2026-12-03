@@ -10,6 +10,7 @@ from redis.exceptions import RedisError
 from sqlalchemy import case, or_, select
 
 from app.api.router import api_router  # noqa: F401
+from app.modules.canvas.models import CanvasAudioNode, CanvasAudioRun
 from app.modules.creation.models import Creation, CreationOutput
 from app.modules.execution.models import Execution, ImageStep
 from app.shared.config import get_settings
@@ -65,11 +66,24 @@ def dispatch(after_tenant: str = "", *, held_executions: tuple[str, ...] = ()) -
         if held_executions:
             query = query.where(Execution.id.not_in(held_executions))
         result = list(db.execute(query))
+        audio_query = (
+            select(CanvasAudioRun.id, CanvasAudioNode.tenant_id, CanvasAudioRun.status)
+            .join(CanvasAudioNode, CanvasAudioRun.node_id == CanvasAudioNode.id)
+            .where(CanvasAudioRun.status.in_(statuses),
+                   or_(CanvasAudioRun.lease.is_(None), CanvasAudioRun.lease <= datetime.utcnow()))
+            .order_by(CanvasAudioRun.created_at, CanvasAudioRun.id)
+        )
+        if held_executions:
+            audio_query = audio_query.where(CanvasAudioRun.id.not_in(held_executions))
+        audio = [(identifier, tenant, status)
+                 for identifier, tenant, status in db.execute(audio_query)]
     batch = {
         identifier for identifier, _, status, entry in result
         if status == "queued" and entry == "batch"
     }
     rows = [(identifier, tenant, status) for identifier, tenant, status, _ in result]
+    audio_ids = {identifier for identifier, _, _ in audio}
+    rows.extend(audio)
     rows.sort(key=lambda row: row[0] in batch)
     identifiers = dispatch_order(rows, after_tenant=after_tenant)
     queued = {identifier: tenant for identifier, tenant, status in rows if status == "queued"}
@@ -80,7 +94,8 @@ def dispatch(after_tenant: str = "", *, held_executions: tuple[str, ...] = ()) -
             continue
         try:
             celery_app.send_task(
-                "studio.process_image", args=[identifier, token], expires=DELIVERY_SECONDS,
+                "studio.process_audio" if identifier in audio_ids else "studio.process_image",
+                args=[identifier, token], expires=DELIVERY_SECONDS,
                 priority=6 if identifier in batch else 0, retry=False,
             )
         except Exception:

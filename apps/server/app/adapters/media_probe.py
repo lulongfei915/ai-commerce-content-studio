@@ -25,11 +25,11 @@ class MediaInfo:
 _IMAGE_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
 
 
-def inspect_media(path: Path, content_type: str) -> MediaInfo:
+def inspect_media(path: Path, content_type: str, *, max_video_edge: int = 4096) -> MediaInfo:
     return (
         _image(path, content_type)
         if content_type.startswith("image/")
-        else _video(path, content_type)
+        else _video(path, content_type, max_video_edge)
     )
 
 
@@ -54,7 +54,7 @@ def _image(path: Path, content_type: str) -> MediaInfo:
         raise InvalidMedia("invalid_image") from exc
 
 
-def _video(path: Path, content_type: str) -> MediaInfo:
+def _video(path: Path, content_type: str, max_edge: int) -> MediaInfo:
     ffprobe, ffmpeg = shutil.which("ffprobe"), shutil.which("ffmpeg")
     if not ffprobe or not ffmpeg:
         raise MediaUnavailable
@@ -103,8 +103,9 @@ def _video(path: Path, content_type: str) -> MediaInfo:
         duration = float(result["format"]["duration"])
         numer, denom = map(int, stream["avg_frame_rate"].split("/"))
         if not (
-            0 < width <= 4096
-            and 0 < height <= 4096
+            0 < width <= max_edge
+            and 0 < height <= max_edge
+            and width * height <= 4096**2
             and 0 < duration <= 120
             and 0 < denom
             and 0 < (fps := numer / denom) <= 120

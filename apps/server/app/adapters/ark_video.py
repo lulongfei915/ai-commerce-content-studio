@@ -14,36 +14,25 @@ SAFE_IDENTIFIER = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}"
 TaskStatus = Literal["queued", "running", "succeeded", "failed", "cancelled", "expired"]
 Body = TypeVar("Body", bound=BaseModel)
 
-VIDEO_DIMENSIONS = {
-    "480p": ((854, 480), (752, 560), (640, 640), (992, 432)),
-    "720p": ((1280, 720), (1112, 834), (960, 960), (1470, 630)),
-    "1080p": ((1920, 1080), (1664, 1248), (1440, 1440), (2206, 946)),
-    "4k": ((3840, 2160), (3326, 2494), (2880, 2880), (4398, 1886)),
-}
+VideoResolution = Literal["480p", "720p", "1080p", "4k"]
 
 
-def matches_video_dimensions(
-    width: int, height: int, ratio: str, resolution: str, *, seedance_25: bool = False,
-    frame_size: list[int] | None = None,
-) -> bool:
-    sizes = VIDEO_DIMENSIONS.get(resolution.lower())
-    if not sizes or width <= 0 or height <= 0:
-        return False
-    if ratio == "adaptive":
-        if not frame_size:
-            return False
-        frame_width, frame_height = frame_size
-        square_side = sizes[2][0]
-        return (
-            abs(width / height / (frame_width / frame_height) - 1) <= 0.02
-            and abs(width * height / square_side**2 - 1) <= 0.08
-        )
-    if resolution == "480p" and not seedance_25:
-        sizes = ((864, 480), (736, 544), (640, 640), (960, 416))
-    expected = dict(zip(("16:9", "4:3", "1:1", "21:9"), sizes, strict=True))
-    expected["9:16"] = sizes[0][::-1]
-    expected["3:4"] = sizes[1][::-1]
-    return (width, height) == expected.get(ratio)
+def video_models(settings: Settings) -> dict[str, str]:
+    models = {
+        "seedance-2.0": settings.ark_video_model,
+        "seedance-2.0-fast": settings.ark_video_fast_model,
+        "seedance-2.0-mini": settings.ark_video_mini_model,
+        "seedance-2.5": settings.ark_video_25_model,
+    }
+    return {variant: endpoint for variant, endpoint in models.items() if endpoint}
+
+
+def video_resolutions(variant: str, model: str) -> list[VideoResolution]:
+    if variant in {"seedance-2.0-fast", "seedance-2.0-mini"} or any(
+        f"-{tier}-" in model.lower() for tier in ("fast", "mini", "flash")
+    ):
+        return ["480p", "720p"]
+    return ["480p", "720p", "1080p", "4k"]
 
 
 class VideoReference(BaseModel):

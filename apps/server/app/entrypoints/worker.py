@@ -39,3 +39,27 @@ def process_image(output_id: str, delivery: str | None = None) -> None:
             release_delivery(settings.redis_url, output_id, delivery)
         if advanced and advanced not in ("queued", "generating"):
             notify_scheduler(settings.redis_url)
+
+
+@celery_app.task(name="studio.process_audio", ignore_result=True)  # type: ignore[untyped-decorator]
+def process_audio(run_id: str, delivery: str | None = None) -> None:
+    from app.adapters.object_storage import get_object_storage
+    from app.api.router import api_router  # noqa: F401
+    from app.modules.canvas.audio_runner import process
+    from app.shared.db import SessionLocal
+
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    context = output_context.set(run_id)
+    advanced = None
+    try:
+        with SessionLocal() as db:
+            storage = get_object_storage()
+            advanced = process(db, run_id, storage, settings)
+            if advanced == "saving":
+                advanced = process(db, run_id, storage, settings)
+    finally:
+        output_context.reset(context)
+        if delivery:
+            release_delivery(settings.redis_url, run_id, delivery)
+        if advanced and advanced != "queued":
+            notify_scheduler(settings.redis_url)

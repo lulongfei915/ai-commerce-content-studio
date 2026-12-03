@@ -134,7 +134,7 @@ def validate_selection(
         or draft.product_id != pos.product_id or draft.purpose != pos.purpose
         or not file or file.tenant_id != task.tenant_id or not file_ready(file, output.file_version)
         or (file.content_type == "video/mp4") != (pos.purpose == "video")
-        or not matches_module(pos, job) or not matches_spec(pos, file)
+        or not matches_module(pos, job) or not matches_spec(pos, file, job)
     ):
         raise HTTPException(409, "task_review_invalid_selection")
     if output.status == "candidate":

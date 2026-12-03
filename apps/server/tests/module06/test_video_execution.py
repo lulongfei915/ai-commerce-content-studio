@@ -8,6 +8,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.adapters.ark_video import ArkVideoClient
+from app.adapters.media_probe import InvalidMedia
 from app.main import app
 from app.modules.assets.routes import get_storage
 from app.modules.execution import runner
@@ -20,16 +21,25 @@ from ..module05.test_canvas import API, create_draft, setup_task
 @pytest.mark.parametrize("entry", ["quick", "canvas"])
 @pytest.mark.parametrize("unlimited", [False, True])
 @pytest.mark.parametrize("studio", [False, True])
-@pytest.mark.parametrize("archive", ["normal", "retry", "invalid"])
+@pytest.mark.parametrize("archive,model,provider_model", [
+    ("normal", "seedance-2.0", "doubao-seedance-2-0-260128"),
+    ("retry", "seedance-2.0", "doubao-seedance-2-0-260128"),
+    ("invalid", "seedance-2.0", "doubao-seedance-2-0-260128"),
+    ("seedance_20_480p", "seedance-2.0", "doubao-seedance-2-0-260128"),
+    ("normal", "seedance-2.0-fast", "doubao-seedance-2-0-fast-260128"),
+    ("normal", "seedance-2.0-mini", "doubao-seedance-2-0-mini-260615"),
+])
 def test_video_submission_polls_existing_task_and_archives_result(
-    client, db, monkeypatch, entry, unlimited, studio, archive,
+    client, db, monkeypatch, entry, unlimited, studio, archive, model, provider_model,
 ):
     headers, _, product, task = setup_task(client, db)
     if studio:
         db.get(Tenant, "alpha").slug = "studio"
         db.commit()
+    resolution = "480p" if archive == "seedance_20_480p" else "720p"
     draft = create_draft(
         client, headers, task, product, entry=entry, purpose="video", prompt="散步",
+        video_parameters={"model": model, "resolution": resolution, "ratio": "16:9"},
     )
     monkeypatch.setenv("VIDEO_BUDGET_UNLIMITED", str(unlimited))
     settings = Settings(
@@ -58,6 +68,8 @@ def test_video_submission_polls_existing_task_and_archives_result(
             payload = json.loads(request.content)
             assert payload["content"] == [{"type": "text", "text": "散步"}]
             assert payload["duration"] == 5
+            assert payload["resolution"] == resolution
+            assert payload["model"] == provider_model
             return httpx.Response(200, json={"id": "video-test-task"})
         assert request.url.path.endswith("/video-test-task")
         if len(calls) == 2:
@@ -84,9 +96,15 @@ def test_video_submission_polls_existing_task_and_archives_result(
         return b"mp4"
 
     monkeypatch.setattr(video_runner, "download", fetch_result)
-    monkeypatch.setattr(video_runner, "inspect_media", lambda *_: SimpleNamespace(
-        width=1280, height=720, duration_seconds=8 if archive == "invalid" else 5,
-    ))
+    width, height = (864, 496) if archive == "seedance_20_480p" else (1280, 720)
+    duration = 5.041667 if archive == "seedance_20_480p" else 5
+
+    def inspect(*_, **_kwargs):
+        if archive == "invalid":
+            raise InvalidMedia("invalid_video")
+        return SimpleNamespace(width=width, height=height, duration_seconds=duration)
+
+    monkeypatch.setattr(video_runner, "inspect_media", inspect)
 
     class Store:
         def __init__(self):
@@ -105,10 +123,14 @@ def test_video_submission_polls_existing_task_and_archives_result(
     store = Store()
     app.dependency_overrides[get_storage] = lambda: store
     final_status = "approved" if studio else "pending_review"
-    for status in ("generating", "generating", "saving"):
+    for status, provider_status in (
+        ("generating", "queued"), ("generating", "running"), ("saving", "succeeded"),
+    ):
         runner.process(db, output, store, settings)
         actual = client.get(f"{API}/executions/{job['id']}").json()["outputs"][0]
         assert actual["status"] == status
+        assert actual["provider_status"] == provider_status
+        assert actual["updated_at"]
         step = db.get(ImageStep, output)
         step.lease = None
         db.commit()
@@ -119,7 +141,7 @@ def test_video_submission_polls_existing_task_and_archives_result(
     runner.process(db, output, store, settings)
     if archive == "invalid":
         assert (current()["status"], current()["error"]) == (
-            "result_unavailable", "video_spec_mismatch",
+            "result_unavailable", "invalid_video",
         )
         assert client.post(f"{API}/outputs/{output}/retry", headers=headers).status_code == 409
         assert not store.files
@@ -134,13 +156,16 @@ def test_video_submission_polls_existing_task_and_archives_result(
     assert current()["status"] == final_status
     assert calls == ["POST", "GET", "GET"]
     result = client.get(f"{API}/tasks/{task['id']}/results").json()[0]
-    assert (result["media"], result["previewable"], result["duration"]) == ("video", True, 5)
+    assert (result["media"], result["previewable"]) == ("video", True)
+    assert (result["width"], result["height"], result["duration"]) == (width, height, duration)
     url = f"{API}/tasks/{task['id']}/results/{output}/preview?file_version=1"
     preview = client.get(url, headers={"Range": "bytes=0-1"})
     assert (preview.status_code, preview.content) == (206, b"mp")
     canvas = client.get(f"{API}/tasks/{task['id']}/canvas").json()
     assert any(node["id"] == f"result:{output}" for node in canvas["nodes"]) == (entry == "canvas")
-    if archive == "normal" and entry == "canvas" and not unlimited and not studio:
+    if model == "seedance-2.0" and archive == "normal" and entry == "canvas" and not any((
+        unlimited, studio,
+    )):
         results = f"{API}/tasks/{task['id']}/results"
         metadata = f"{results}/{output}/node-list"
         renamed = client.patch(metadata, headers=headers, json={"name": "咖啡杯演示"})

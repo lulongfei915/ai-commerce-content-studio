@@ -15,6 +15,8 @@ from app.modules.products.models import ProductPhotoBinding
 from app.modules.tasks.models import Task, TaskProduct
 from app.shared.studio_errors import reject
 
+from .audio import ACTIVE as AUDIO_ACTIVE
+from .audio import task_audio
 from .models import CanvasLayout, CanvasViewport
 from .schemas import CanvasEdge, CanvasNode, CanvasView, LayoutView, ViewportView
 
@@ -235,17 +237,30 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
                     status="unavailable",
                 )
             )
+    audio = task_audio(db, tenant, task_id)
+    nodes.extend(
+        CanvasNode(
+            id=f"creation:{node.id}", kind="creation", source_id=node.id, label="音频生成",
+            media="audio", product_id=node.product_id, submitted=True if node.runs else None,
+            status=next((run.status for run in node.runs if run.status in AUDIO_ACTIVE),
+                        node.runs[0].status if node.runs else "draft"),
+        )
+        for node in audio
+    )
     return CanvasView(
         layout=layout,
         viewport=ViewportView.model_validate(personal, from_attributes=True) if personal else None,
         nodes=nodes,
         edges=edges,
         creations=creations,
+        audio_nodes=audio,
     )
 
 
 def check_positions(canvas: CanvasView, previous: LayoutView) -> None:
     existing = {point.id for point in previous.positions}
+    previously_hidden = {point.id for point in previous.positions if point.hidden}
+    referenced = {edge.source for edge in canvas.edges}
     nodes = {node.id: node for node in canvas.nodes if node.status != "unavailable"}
     incoming = [point.id for point in canvas.layout.positions]
     if len(set(incoming)) != len(incoming):
@@ -255,7 +270,16 @@ def check_positions(canvas: CanvasView, previous: LayoutView) -> None:
         reject("positions", "canvas_node_unknown")
     for point in canvas.layout.positions:
         node = nodes.get(point.id)
-        if point.hidden and node is not None and not (node.kind == "creation" and node.submitted):
+        if not point.hidden or node is None or point.id in previously_hidden:
+            continue
+        failed_result = (
+            node.kind == "result" and node.source_creation_id is not None
+            and node.status in {
+                "generation_failed", "result_unavailable", "save_failed", "unknown", "failed",
+            }
+            and node.id not in referenced
+        )
+        if not (failed_result or (node.kind == "creation" and node.submitted)):
             reject("positions", "canvas_node_not_hideable")
     for identifier in added:
         node = nodes[identifier]

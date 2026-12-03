@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.adapters.ark_video import VideoResolution
 from app.modules.cases.schemas import UsagePurpose
 from app.modules.products.schemas import ProductPhoto, ResourceId, WriteSchema
 from app.modules.templates.schemas import VersionInput
@@ -127,3 +128,4 @@ class Capabilities(BaseModel):
     sizes: list[SizeOption]
     models: list[ImageModelOption]
     video_models: list[str] = Field(default_factory=list)
+    video_resolutions: dict[str, list[VideoResolution]] = Field(default_factory=dict)

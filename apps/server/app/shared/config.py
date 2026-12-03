@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     ark_base_url: str = "https://ark.cn-beijing.volces.com/api/v3"
     ark_image_model: str = "doubao-seedream-5-5-261028"
     ark_video_model: str = DEFAULT_ARK_VIDEO_MODEL
+    ark_video_fast_model: str = "doubao-seedance-2-0-fast-260128"
+    ark_video_mini_model: str = "doubao-seedance-2-0-mini-260615"
     ark_video_25_model: str = ""
     video_budget_cents: int = Field(default=0, ge=0)
     video_budget_unlimited: bool = Field(default_factory=shared_workbench)

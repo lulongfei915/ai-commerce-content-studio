@@ -6,6 +6,8 @@ from app.modules.cases.schemas import UsagePurpose
 from app.modules.creation.schemas import CreationView, ReferenceUsage
 from app.modules.products.schemas import WriteSchema
 
+from .audio import AudioNodeView
+
 NodeId = Annotated[str, StringConstraints(pattern=r"^(creation|upload|case|result):[^:]{1,36}$")]
 Coordinate = Annotated[float, Field(ge=-10_000_000, le=10_000_000)]
 
@@ -47,7 +49,7 @@ class CanvasNode(BaseModel):
     kind: Literal["creation", "upload", "case", "result"]
     source_id: str
     label: str
-    media: Literal["image", "video"]
+    media: Literal["image", "video", "audio"]
     product_id: str | None = None
     source_creation_id: str | None = None
     file_id: str | None = None
@@ -76,3 +78,4 @@ class CanvasView(BaseModel):
     nodes: list[CanvasNode]
     edges: list[CanvasEdge]
     creations: list[CreationView]
+    audio_nodes: list[AudioNodeView] = Field(default_factory=list)

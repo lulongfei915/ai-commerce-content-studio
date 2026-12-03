@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import or_, select
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.adapters.ark_video import video_models, video_resolutions
 from app.modules.assets.preview import image_preview
 from app.modules.assets.routes import Storage
 from app.modules.cases.service import ready_file
@@ -80,9 +81,13 @@ def primary_slots(entry: CreationEntry, user: str) -> tuple[str, ...]:
 @router.get("/creation-capabilities")
 def get_creation_capabilities(identity: ActiveIdentity, settings: AppSettings) -> Capabilities:
     require_permission(identity, Permission.VIEW)
+    models = video_models(settings)
     return Capabilities(
         model=MODEL, max_outputs=MAX_OUTPUTS, sizes=SIZES, models=image_models(settings),
-        video_models=["seedance-2.0"] + (["seedance-2.5"] if settings.ark_video_25_model else []),
+        video_models=list(models),
+        video_resolutions={
+            variant: video_resolutions(variant, model) for variant, model in models.items()
+        },
     )
 
 

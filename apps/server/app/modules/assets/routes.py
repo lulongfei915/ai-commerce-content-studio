@@ -173,6 +173,8 @@ def download(
         item = find_file(db, identity.tenant.id, file_id)
     except FileError as exc:
         raise HTTPException(exc.status, exc.code) from exc
+    if item.content_type.startswith("audio/"):
+        raise HTTPException(404, "use_canvas_audio")
     return stream_private_file(item, request, identity, db, storage)
 
 
@@ -187,14 +189,17 @@ def stream_private_file(
     audit: tuple[str, str] | None = None,
 ) -> StreamingResponse:
     try:
-        media = metadata(item)
-        if item.object_key is None:
+        if item.status != "ready" or item.object_key is None:
             raise FileError(404, "file_not_found")
+        if not item.content_type.startswith("audio/"):
+            metadata(item)
         require_permission(
             identity, Permission.VIEW if inline and identity.shared_studio else Permission.DOWNLOAD,
         )
         tenant_id, user_id, key = identity.tenant.id, identity.user.id, item.object_key
-        byte_range = parse_byte_range(request.headers.get("range"), media.size_bytes)
+        file_id, filename = item.id, item.filename
+        size, content_type = item.size_bytes, item.content_type
+        byte_range = parse_byte_range(request.headers.get("range"), size)
     except FileError as exc:
         headers = {"Content-Range": f"bytes */{item.size_bytes}"} if exc.status == 416 else None
         raise HTTPException(exc.status, exc.code, headers=headers) from exc
@@ -217,22 +222,22 @@ def stream_private_file(
     headers = {
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, no-store",
-        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(media.filename, safe='')}",
-        "Content-Length": str(media.size_bytes),
+        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(filename, safe='')}",
+        "Content-Length": str(size),
         "X-Content-Type-Options": "nosniff",
     }
     if byte_range is not None:
         start, end = byte_range
         headers.update(
             {
-                "Content-Range": f"bytes {start}-{end}/{media.size_bytes}",
+                "Content-Range": f"bytes {start}-{end}/{size}",
                 "Content-Length": str(end - start + 1),
             }
         )
-    logger.info("private file read tenant=%s user=%s file=%s", tenant_id, user_id, media.id)
+    logger.info("private file read tenant=%s user=%s file=%s", tenant_id, user_id, file_id)
     return StreamingResponse(
         _chunks(body),
         status_code=206 if byte_range else 200,
-        media_type=media.content_type,
+        media_type=content_type,
         headers=headers,
     )

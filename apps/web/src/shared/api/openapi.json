@@ -1211,6 +1211,364 @@
         }
       }
     },
+    "/api/v1/tasks/{task_id}/canvas/audio": {
+      "post": {
+        "tags": [
+          "画布"
+        ],
+        "summary": "Create Audio",
+        "operationId": "create_audio_api_v1_tasks__task_id__canvas_audio_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudioNodeCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudioNodeView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/canvas/audio/{node_id}": {
+      "put": {
+        "tags": [
+          "画布"
+        ],
+        "summary": "Edit Audio",
+        "operationId": "edit_audio_api_v1_tasks__task_id__canvas_audio__node_id__put",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "node_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Node Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudioNodeEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudioNodeView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "画布"
+        ],
+        "summary": "Delete Audio",
+        "operationId": "delete_audio_api_v1_tasks__task_id__canvas_audio__node_id__delete",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "node_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Node Id"
+            }
+          },
+          {
+            "name": "expected_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Expected Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/canvas/audio/{node_id}/runs": {
+      "post": {
+        "tags": [
+          "画布"
+        ],
+        "summary": "Submit Audio",
+        "operationId": "submit_audio_api_v1_tasks__task_id__canvas_audio__node_id__runs_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "node_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Node Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudioSubmit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudioRunView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/canvas/audio/{node_id}/runs/{run_id}/{action}": {
+      "post": {
+        "tags": [
+          "画布"
+        ],
+        "summary": "Change Audio Run",
+        "operationId": "change_audio_run_api_v1_tasks__task_id__canvas_audio__node_id__runs__run_id___action__post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "node_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Node Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Action"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudioRunView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/canvas/audio/{node_id}/runs/{run_id}/content": {
+      "get": {
+        "tags": [
+          "画布"
+        ],
+        "summary": "Audio Content",
+        "operationId": "audio_content_api_v1_tasks__task_id__canvas_audio__node_id__runs__run_id__content_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "node_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Node Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Download"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{task_id}/canvas": {
       "get": {
         "tags": [
@@ -5737,6 +6095,221 @@
         ],
         "title": "AssistanceView"
       },
+      "AudioNodeCreate": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Product Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id"
+        ],
+        "title": "AudioNodeCreate"
+      },
+      "AudioNodeEdit": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Version"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Prompt"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/AudioParameters"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version",
+          "prompt",
+          "parameters"
+        ],
+        "title": "AudioNodeEdit"
+      },
+      "AudioNodeView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/AudioParameters"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/AudioRunView"
+            },
+            "type": "array",
+            "title": "Runs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "product_id",
+          "version",
+          "prompt",
+          "parameters",
+          "runs"
+        ],
+        "title": "AudioNodeView"
+      },
+      "AudioParameters": {
+        "properties": {
+          "output_format": {
+            "type": "string",
+            "enum": [
+              "wav",
+              "mp3",
+              "ogg_opus"
+            ],
+            "title": "Output Format",
+            "default": "wav"
+          },
+          "sample_rate": {
+            "type": "integer",
+            "enum": [
+              8000,
+              16000,
+              24000,
+              32000,
+              44100,
+              48000
+            ],
+            "title": "Sample Rate",
+            "default": 44100
+          },
+          "speech_rate": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": -50.0,
+            "title": "Speech Rate",
+            "default": 0
+          },
+          "loudness_rate": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": -50.0,
+            "title": "Loudness Rate",
+            "default": 0
+          },
+          "pitch_rate": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": -12.0,
+            "title": "Pitch Rate",
+            "default": 0
+          },
+          "watermark": {
+            "type": "boolean",
+            "title": "Watermark",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AudioParameters"
+      },
+      "AudioRunView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "playable": {
+            "type": "boolean",
+            "title": "Playable"
+          },
+          "submitted_by": {
+            "type": "string",
+            "title": "Submitted By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "error",
+          "updated_at",
+          "playable",
+          "submitted_by"
+        ],
+        "title": "AudioRunView"
+      },
+      "AudioSubmit": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Version"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Prompt"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/AudioParameters"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Idempotency Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version",
+          "prompt",
+          "parameters",
+          "idempotency_key"
+        ],
+        "title": "AudioSubmit"
+      },
       "BatchExecutionRecord": {
         "properties": {
           "execution": {
@@ -5849,7 +6422,8 @@
             "type": "string",
             "enum": [
               "image",
-              "video"
+              "video",
+              "audio"
             ],
             "title": "Media"
           },
@@ -6033,6 +6607,13 @@
             },
             "type": "array",
             "title": "Creations"
+          },
+          "audio_nodes": {
+            "items": {
+              "$ref": "#/components/schemas/AudioNodeView"
+            },
+            "type": "array",
+            "title": "Audio Nodes"
           }
         },
         "type": "object",
@@ -6075,6 +6656,22 @@
             },
             "type": "array",
             "title": "Video Models"
+          },
+          "video_resolutions": {
+            "additionalProperties": {
+              "items": {
+                "type": "string",
+                "enum": [
+                  "480p",
+                  "720p",
+                  "1080p",
+                  "4k"
+                ]
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Video Resolutions"
           }
         },
         "type": "object",
@@ -7437,6 +8034,29 @@
               }
             ],
             "title": "Result Size"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "provider_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Status"
           }
         },
         "type": "object",
@@ -9991,6 +10611,8 @@
             "type": "string",
             "enum": [
               "seedance-2.0",
+              "seedance-2.0-fast",
+              "seedance-2.0-mini",
               "seedance-2.5"
             ],
             "title": "Model",

@@ -399,6 +399,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/canvas/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Audio */
+        post: operations["create_audio_api_v1_tasks__task_id__canvas_audio_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/canvas/audio/{node_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Edit Audio */
+        put: operations["edit_audio_api_v1_tasks__task_id__canvas_audio__node_id__put"];
+        post?: never;
+        /** Delete Audio */
+        delete: operations["delete_audio_api_v1_tasks__task_id__canvas_audio__node_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/canvas/audio/{node_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Audio */
+        post: operations["submit_audio_api_v1_tasks__task_id__canvas_audio__node_id__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/canvas/audio/{node_id}/runs/{run_id}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Audio Run */
+        post: operations["change_audio_run_api_v1_tasks__task_id__canvas_audio__node_id__runs__run_id___action__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/canvas/audio/{node_id}/runs/{run_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Audio Content */
+        get: operations["audio_content_api_v1_tasks__task_id__canvas_audio__node_id__runs__run_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/canvas": {
         parameters: {
             query?: never;
@@ -1583,6 +1669,96 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** AudioNodeCreate */
+        AudioNodeCreate: {
+            /** Product Id */
+            product_id: string;
+        };
+        /** AudioNodeEdit */
+        AudioNodeEdit: {
+            /** Expected Version */
+            expected_version: number;
+            /** Prompt */
+            prompt: string;
+            parameters: components["schemas"]["AudioParameters"];
+        };
+        /** AudioNodeView */
+        AudioNodeView: {
+            /** Id */
+            id: string;
+            /** Product Id */
+            product_id: string;
+            /** Version */
+            version: number;
+            /** Prompt */
+            prompt: string;
+            parameters: components["schemas"]["AudioParameters"];
+            /** Runs */
+            runs: components["schemas"]["AudioRunView"][];
+        };
+        /** AudioParameters */
+        AudioParameters: {
+            /**
+             * Output Format
+             * @default wav
+             * @enum {string}
+             */
+            output_format: "wav" | "mp3" | "ogg_opus";
+            /**
+             * Sample Rate
+             * @default 44100
+             * @enum {integer}
+             */
+            sample_rate: 8000 | 16000 | 24000 | 32000 | 44100 | 48000;
+            /**
+             * Speech Rate
+             * @default 0
+             */
+            speech_rate: number;
+            /**
+             * Loudness Rate
+             * @default 0
+             */
+            loudness_rate: number;
+            /**
+             * Pitch Rate
+             * @default 0
+             */
+            pitch_rate: number;
+            /**
+             * Watermark
+             * @default false
+             */
+            watermark: boolean;
+        };
+        /** AudioRunView */
+        AudioRunView: {
+            /** Id */
+            id: string;
+            /** Status */
+            status: string;
+            /** Error */
+            error: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Playable */
+            playable: boolean;
+            /** Submitted By */
+            submitted_by: string;
+        };
+        /** AudioSubmit */
+        AudioSubmit: {
+            /** Expected Version */
+            expected_version: number;
+            /** Prompt */
+            prompt: string;
+            parameters: components["schemas"]["AudioParameters"];
+            /** Idempotency Key */
+            idempotency_key: string;
+        };
         /** BatchExecutionRecord */
         BatchExecutionRecord: {
             execution: components["schemas"]["ExecutionState"];
@@ -1631,7 +1807,7 @@ export interface components {
              * Media
              * @enum {string}
              */
-            media: "image" | "video";
+            media: "image" | "video" | "audio";
             /** Product Id */
             product_id?: string | null;
             /** Source Creation Id */
@@ -1675,6 +1851,8 @@ export interface components {
             edges: components["schemas"]["CanvasEdge"][];
             /** Creations */
             creations: components["schemas"]["CreationView"][];
+            /** Audio Nodes */
+            audio_nodes?: components["schemas"]["AudioNodeView"][];
         };
         /** Capabilities */
         Capabilities: {
@@ -1688,6 +1866,10 @@ export interface components {
             models: components["schemas"]["ImageModelOption"][];
             /** Video Models */
             video_models?: string[];
+            /** Video Resolutions */
+            video_resolutions?: {
+                [key: string]: ("480p" | "720p" | "1080p" | "4k")[];
+            };
         };
         /** Card */
         Card: {
@@ -2139,6 +2321,10 @@ export interface components {
             actual_cents: number | null;
             /** Result Size */
             result_size?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Provider Status */
+            provider_status?: string | null;
         };
         /**
          * Permission
@@ -3008,7 +3194,7 @@ export interface components {
              * @default seedance-2.0
              * @enum {string}
              */
-            model: "seedance-2.0" | "seedance-2.5";
+            model: "seedance-2.0" | "seedance-2.0-fast" | "seedance-2.0-mini" | "seedance-2.5";
             /**
              * Ratio
              * @default 16:9
@@ -3873,6 +4059,212 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TaskResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_audio_api_v1_tasks__task_id__canvas_audio_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudioNodeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudioNodeView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_audio_api_v1_tasks__task_id__canvas_audio__node_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudioNodeEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudioNodeView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_audio_api_v1_tasks__task_id__canvas_audio__node_id__delete: {
+        parameters: {
+            query: {
+                expected_version: number;
+            };
+            header?: never;
+            path: {
+                task_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_audio_api_v1_tasks__task_id__canvas_audio__node_id__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudioSubmit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudioRunView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_audio_run_api_v1_tasks__task_id__canvas_audio__node_id__runs__run_id___action__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                node_id: string;
+                run_id: string;
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudioRunView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    audio_content_api_v1_tasks__task_id__canvas_audio__node_id__runs__run_id__content_get: {
+        parameters: {
+            query?: {
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                task_id: string;
+                node_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Any, Literal
 
 from fastapi import HTTPException
@@ -5,6 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.adapters.ark_video import video_models, video_resolutions
 from app.entrypoints import generation_queue
 from app.modules.assets.models import PrivateFile
 from app.modules.commerce.models import ModelCall
@@ -13,7 +15,7 @@ from app.modules.creation.models import Creation, CreationOutput
 from app.modules.creation.results import asset_id_for
 from app.modules.creation.schemas import InputSnapshot, VideoParameters
 from app.modules.creation.service import REFERENCE_TAG, build_input_snapshot, get_creation
-from app.modules.delivery.service import LABELS, has_reservation, module_for
+from app.modules.delivery.service import LABELS, has_reservation, matches_video_request, module_for
 from app.modules.identity.models import Tenant, User, new_id
 from app.modules.identity.team import add_record
 from app.modules.products.schemas import ResourceId
@@ -44,6 +46,8 @@ class OutputState(BaseModel):
     reserved_cents: int
     actual_cents: int | None
     result_size: str | None = None
+    updated_at: datetime | None = None
+    provider_status: str | None = None
 
 
 class ExecutionState(BaseModel):
@@ -54,6 +58,7 @@ class ExecutionState(BaseModel):
 
 
 def state(db: Session, job: Execution) -> ExecutionState:
+    video = job.snapshot.get("media") == "video"
     rows = db.execute(
         select(CreationOutput, ImageStep)
         .join(ImageStep, ImageStep.output_id == CreationOutput.id)
@@ -63,7 +68,7 @@ def state(db: Session, job: Execution) -> ExecutionState:
     return ExecutionState(
         id=job.id,
         submitted_by=job.user_id,
-        media="video" if job.snapshot.get("media") == "video" else "image",
+        media="video" if video else "image",
         outputs=[
             OutputState(
                 id=o.id,
@@ -74,6 +79,10 @@ def state(db: Session, job: Execution) -> ExecutionState:
                 reserved_cents=s.reserved_cents,
                 actual_cents=s.actual_cents,
                 result_size=s.result_size,
+                updated_at=(
+                    (s.updated_at or job.created_at).replace(tzinfo=timezone.utc) if video else None
+                ),
+                provider_status=s.provider_status if video else None,
             )
             for o, s in rows
         ],
@@ -139,14 +148,12 @@ def video_snapshot(
     require_video_provider(settings)
     params = source.draft.video_parameters or VideoParameters()
     version_25 = params.model == "seedance-2.5"
-    model = settings.ark_video_25_model if version_25 else settings.ark_video_model
+    model = video_models(settings).get(params.model)
     if not model:
         raise HTTPException(422, "video_model_unavailable")
     if not version_25 and params.duration > 15:
         raise HTTPException(422, "video_duration_unsupported")
-    if params.resolution in {"1080p", "4k"} and any(
-        f"-{tier}-" in model.lower() for tier in ("fast", "mini", "flash")
-    ):
+    if params.resolution not in video_resolutions(params.model, model):
         raise HTTPException(422, "resolution_unsupported")
     frames = [ref for ref in source.references if ref.usage in {"first_frame", "last_frame"}]
     if frames and (
@@ -320,17 +327,7 @@ def submit(
             position = position_for(db, draft, target_id)
             if not position:
                 raise HTTPException(409, "position_unavailable")
-            request = snapshot["video_request"]
-            ratio = request["ratio"]
-            if ratio == "adaptive" and position.ratio and snapshot.get("frame_size"):
-                w, h = snapshot["frame_size"]
-                a, b = map(int, position.ratio.split(":"))
-                if abs(w / h / (a / b) - 1) < 0.01:
-                    ratio = position.ratio
-            if position.ratio and (
-                (ratio, request["resolution"].lower(), request["duration"])
-                != (position.ratio, position.resolution, position.duration)
-            ):
+            if not matches_video_request(position, snapshot):
                 raise HTTPException(422, "delivery_spec_mismatch")
             if not parent and (has_reservation(db, position.id) or position.status == "adopted"):
                 raise HTTPException(409, "position_already_reserved")

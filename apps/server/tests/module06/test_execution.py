@@ -2,6 +2,7 @@ from io import BytesIO
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy.orm import Session
 
 from app.adapters.ark_image import ArkImageClient, ImageGenerationResponse
@@ -273,6 +274,8 @@ def test_unlimited_images_still_reserve_and_can_retry(client, db, monkeypatch):
     assert retry.json()["outputs"][0] == item
 
     monkeypatch.setattr(settings, "assistance_ceiling_cents", 1)
+    monkeypatch.setattr(settings, "assistance_budget_unlimited", False)
+    monkeypatch.setattr(settings, "ark_api_key", SecretStr("mock-key"))
     assistance = client.post(
         path + "/assistances",
         headers=headers,

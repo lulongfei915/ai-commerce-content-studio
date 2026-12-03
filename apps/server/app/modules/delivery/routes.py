@@ -89,7 +89,7 @@ def matching_positions(
     return [
         p.id for p in positions
         if p.purpose == item.purpose and p.product_id == item.product_id
-        and matches_module(p, job) and matches_spec(p, item)
+        and matches_module(p, job) and matches_spec(p, item, job)
     ]
 
 
@@ -119,7 +119,7 @@ def deliverable(db: Database, pos: DeliveryPosition, identifier: str) -> Private
         or file.tenant_id != pos.tenant_id
         or out.status != "approved"
         or not file_ready(file, out.file_version)
-        or not matches_spec(pos, file)
+        or not matches_spec(pos, file, job)
         or draft.product_id != pos.product_id
         or draft.purpose != pos.purpose
         or not matches_module(pos, job)

@@ -9,7 +9,7 @@ import pytest
 from pydantic import SecretStr
 from sqlalchemy import select
 
-from app.adapters.ark_video import VideoGenerationRequest, VideoReference, matches_video_dimensions
+from app.adapters.ark_video import VideoGenerationRequest, VideoReference
 from app.main import app
 from app.modules.assets.routes import get_storage
 from app.modules.execution.models import Execution, ImageStep
@@ -29,13 +29,57 @@ def test_seedance_25_first_frame_accepts_long_fixed_duration():
     assert request.to_payload()["ratio"] == "adaptive"
 
 
-def test_video_dimension_table_handles_non_widescreen_outputs():
-    assert matches_video_dimensions(960, 960, "1:1", "720p")
-    assert matches_video_dimensions(1470, 630, "21:9", "720p")
-    assert matches_video_dimensions(834, 1112, "3:4", "720p")
-    assert matches_video_dimensions(960, 960, "adaptive", "720p", frame_size=[1280, 1280])
-    assert not matches_video_dimensions(720, 720, "1:1", "720p")
-    assert not matches_video_dimensions(720, 720, "adaptive", "720p", frame_size=[1280, 1280])
+@pytest.mark.parametrize("tier,expected", [
+    ("", ["480p", "720p", "1080p", "4k"]),
+    ("-fast", ["480p", "720p"]),
+    ("-mini", ["480p", "720p"]),
+])
+def test_video_capabilities_follow_configured_provider_model(
+    client, db, monkeypatch, tier, expected,
+):
+    setup_task(client, db)
+    settings = Settings(ark_video_model=f"doubao-seedance-2-0{tier}-260128")
+    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+    response = client.get(f"{API}/creation-capabilities")
+    assert response.status_code == 200, response.text
+    assert response.json()["video_resolutions"]["seedance-2.0"] == expected
+
+
+def test_video_capabilities_include_fast_and_mini_as_separate_models(client, db, monkeypatch):
+    setup_task(client, db)
+    settings = Settings(ark_video_25_model="")
+    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+    response = client.get(f"{API}/creation-capabilities")
+    assert response.status_code == 200, response.text
+    assert response.json()["video_models"] == [
+        "seedance-2.0", "seedance-2.0-fast", "seedance-2.0-mini",
+    ]
+    for variant in ("seedance-2.0-fast", "seedance-2.0-mini"):
+        assert response.json()["video_resolutions"][variant] == ["480p", "720p"]
+
+
+@pytest.mark.parametrize("variant", ["seedance-2.0-fast", "seedance-2.0-mini"])
+def test_fast_and_mini_reject_unsupported_resolution_before_submission(
+    client, db, monkeypatch, variant,
+):
+    settings = Settings(
+        ark_api_key=SecretStr("test-key"),
+        video_budget_unlimited=True,
+        ark_video_fast_model="ep-example-one",
+        ark_video_mini_model="ep-example-two",
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+    headers, product, _, task = setup_task(client, db)
+    draft = create_draft(
+        client, headers, task, product, purpose="video",
+        video_parameters={"model": variant, "resolution": "1080p"},
+    )
+    response = client.post(f"{API}/creations/{draft['id']}/executions", headers=headers, json={
+        "expected_version": draft["version"], "idempotency_key": "unsupported-resolution",
+    })
+    assert response.status_code == 422
+    assert response.json()["detail"] == "resolution_unsupported"
+    assert db.scalar(select(Execution).where(Execution.creation_id == draft["id"])) is None
 
 
 @pytest.mark.parametrize("entry", ["quick", "canvas", "batch"])
@@ -204,8 +248,16 @@ def test_direct_video_ignores_obsolete_draft_storyboard_and_checks_target_scope(
     assert job.snapshot["video_request"]["prompt"] == "新画面"
 
 
-@pytest.mark.parametrize("entry", ["quick", "canvas", "batch"])
-def test_film_review_rework_and_export(client, db, monkeypatch, tmp_path, video_provider, entry):
+@pytest.mark.parametrize("entry,size", [
+    ("quick", "1280x720"),
+    ("canvas", "1280x720"),
+    ("batch", "1280x720"),
+    ("canvas", "1280x736"),
+    ("canvas", "4398x1886"),
+])
+def test_film_review_rework_and_export(
+    client, db, monkeypatch, tmp_path, video_provider, entry, size,
+):
     from app.modules.creation.models import CreationOutput
 
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
@@ -246,7 +298,8 @@ def test_film_review_rework_and_export(client, db, monkeypatch, tmp_path, video_
         job = response.json()
     name = tmp_path / "result.mp4"
     subprocess.run([
-        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24",
+        "ffmpeg", "-v", "error", "-f", "lavfi",
+        "-i", f"{'color' if size == '4398x1886' else 'testsrc2'}=size={size}:rate=24",
         "-t", "5", "-c:v", "libx264", "-preset", "ultrafast", str(name),
     ], check=True)
     body = name.read_bytes()
@@ -300,6 +353,14 @@ def test_film_review_rework_and_export(client, db, monkeypatch, tmp_path, video_
                        json={"decision": "approved", "version": 2}).status_code == 200
     adoption_path = f"{API}/delivery-positions/{position['id']}/adoption"
     adopted = client.get(adoption_path).json()
+    if size != "1280x720":
+        assert adopted is None
+        candidate = client.get(f"{API}/assets/{new.id}").json()
+        assert candidate["previewable"]
+        assert candidate["matching_positions"] == []
+        rejected = client.put(adoption_path, headers=headers, json={"version_id": new.id})
+        assert (rejected.status_code, rejected.json()["detail"]) == (409, "asset_not_deliverable")
+        return
     if entry == "canvas":
         assert adopted is None
         items = client.get(f"{API}/assets", params={"task_id": task["id"]}).json()

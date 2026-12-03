@@ -1,10 +1,10 @@
 from collections.abc import Sequence
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters.ark_video import matches_video_dimensions
 from app.modules.assets.models import PrivateFile
 from app.modules.creation.capabilities import GPT_SIZES, SIZES
 from app.modules.creation.models import Creation, CreationOutput
@@ -17,6 +17,12 @@ from app.modules.tasks.models import DeliveryPosition
 from .models import Adoption
 
 LABELS = {"main": "商品主图", "detail": "详情素材", "video": "带货视频"}
+VIDEO_DIMENSIONS = {
+    "480p": ((864, 480), (736, 544), (640, 640), (960, 416)),
+    "720p": ((1280, 720), (1112, 834), (960, 960), (1470, 630)),
+    "1080p": ((1920, 1080), (1664, 1248), (1440, 1440), (2206, 946)),
+    "4k": ((3840, 2160), (3326, 2494), (2880, 2880), (4398, 1886)),
+}
 
 
 def module_for(position: DeliveryPosition) -> str:
@@ -47,17 +53,42 @@ def has_reservation(db: Session, position_id: str) -> bool:
     ) is not None
 
 
-def matches_spec(position: DeliveryPosition, file: PrivateFile | TaskResult) -> bool:
+def matches_video_request(position: DeliveryPosition, snapshot: dict[str, Any]) -> bool:
+    if not position.ratio:
+        return True
+    request = snapshot.get("video_request")
+    if not request:
+        return False
+    ratio = request["ratio"]
+    if ratio == "adaptive" and (frame_size := snapshot.get("frame_size")):
+        width, height = frame_size
+        numerator, denominator = map(int, position.ratio.split(":"))
+        if abs(width / height / (numerator / denominator) - 1) < 0.01:
+            ratio = position.ratio
+    return (
+        (ratio, request["resolution"].lower(), request["duration"])
+        == (position.ratio, position.resolution, position.duration)
+    )
+
+
+def matches_spec(
+    position: DeliveryPosition, file: PrivateFile | TaskResult, job: Execution | None = None,
+) -> bool:
     if not position.ratio:
         return True
     if position.purpose == "video":
-        duration = file.duration_seconds if isinstance(file, PrivateFile) else file.duration
-        return bool(
-            matches_video_dimensions(
-                file.width or 0, file.height or 0, position.ratio, position.resolution or "",
-            )
-            and duration
-            and abs(duration - (position.duration or 0)) < 0.5
+        duration = file.duration if isinstance(file, TaskResult) else file.duration_seconds
+        sizes = VIDEO_DIMENSIONS.get((position.resolution or "").lower())
+        if not sizes or duration is None or position.duration is None:
+            return False
+        if (position.resolution == "480p" and job
+                and job.snapshot.get("video_request", {}).get("seedance_25")):
+            sizes = ((854, 480), (752, 560), (640, 640), (992, 432))
+        expected = dict(zip(("16:9", "4:3", "1:1", "21:9"), sizes, strict=True))
+        expected.update({"9:16": sizes[0][::-1], "3:4": sizes[1][::-1]})
+        return (
+            (file.width, file.height) == expected.get(position.ratio)
+            and abs(duration - position.duration) <= 0.25
         )
     return any(
         s["ratio"] == position.ratio
@@ -115,10 +146,10 @@ def fill_open_position(db: Session, position: DeliveryPosition) -> None:
     candidates = db.execute(query)
     selected: CreationOutput | None = None
     for output, file in candidates:
-        if not file_ready(file, output.file_version) or not matches_spec(position, file):
+        if not file_ready(file, output.file_version):
             continue
         job = db.get(Execution, output.execution_id)
-        if not matches_module(position, job):
+        if not matches_module(position, job) or not matches_spec(position, file, job):
             continue
         if position.purpose == "video" and (not job or job.position_id != position.id):
             continue

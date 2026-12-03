@@ -9,7 +9,9 @@ TemplatePurpose = Literal["main", "detail", "video"]
 
 
 class VideoParameters(WriteSchema):
-    model: Literal["seedance-2.0", "seedance-2.5"] = "seedance-2.0"
+    model: Literal[
+        "seedance-2.0", "seedance-2.0-fast", "seedance-2.0-mini", "seedance-2.5"
+    ] = "seedance-2.0"
     ratio: Literal["21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "adaptive"] = "16:9"
     resolution: Literal["480p", "720p", "1080p", "4k"] = "720p"
     duration: int = Field(default=5, ge=4, le=30, strict=True)
