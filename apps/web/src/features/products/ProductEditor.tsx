@@ -223,7 +223,8 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
   }
 
   return (
-    <Modal title={product ? '编辑商品资料' : '添加新商品'} onClose={onClose} busy={busy}>
+    <Modal title={product ? '编辑商品资料' : '添加新商品'} onClose={onClose} busy={busy}
+      viewport>
       <form
         ref={formRef}
         className="product-editor"
@@ -235,7 +236,7 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
         <div className="product-dialog-body">
           <fieldset disabled={busy} className="work-form product-fields">
             <section
-              className={`new-product-photos${dragging ? ' is-dragging' : ''}`}
+              className={`new-product-photos${count === 0 ? ' is-empty' : ''}${dragging ? ' is-dragging' : ''}`}
               aria-label="商品实拍"
               onDragOver={(event) => {
                 if (!event.dataTransfer.types.includes('Files')) return;
@@ -253,11 +254,24 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
                 addFiles(Array.from(event.dataTransfer.files));
               }}
             >
-              <div className="new-product-photo-heading">
-                <strong>商品实拍</strong>
-                <small className="work-muted" role="status">
-                  已选 {count} / 8
-                </small>
+              <div className="new-product-photo-info">
+                <div className="new-product-photo-heading">
+                  <strong>商品实拍</strong>
+                  <small className="work-muted" role="status">
+                    已选 {count} / 8
+                  </small>
+                </div>
+                <div className="product-photo-hint">
+                  <small className="work-muted">JPG / PNG / WebP，≤ 10 MB/张</small>
+                  {removed && (
+                    <span className="product-photo-undo" role="status">
+                      已移除图片
+                      <button type="button" onClick={undoRemoval} disabled={count >= 8}>
+                        撤销
+                      </button>
+                    </span>
+                  )}
+                </div>
               </div>
               <ul aria-label="所选实拍与上传">
                 {product &&
@@ -313,17 +327,6 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
                   </label>
                 </li>
               </ul>
-              <div className="product-photo-hint">
-                <small className="work-muted">JPG、PNG 或 WebP，单张不超过 10 MB</small>
-                {removed && (
-                  <span className="product-photo-undo" role="status">
-                    已移除图片
-                    <button type="button" onClick={undoRemoval} disabled={count >= 8}>
-                      撤销
-                    </button>
-                  </span>
-                )}
-              </div>
             </section>
             {!product && renderRequiredField('name', '商品名称', 80, '例如：轻行低帮运动鞋')}
             <div className="product-field-row">
@@ -346,13 +349,14 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
                 </select>
               </label>
             </div>
-            <label>
-              {specificationLabel}
+            <label className="product-specification">
+              <span>{specificationLabel} <small className="work-muted" aria-hidden="true">选填</small></span>
               <textarea
-                rows={3}
+                aria-label={specificationLabel}
+                rows={2}
                 maxLength={500}
                 value={specification}
-                placeholder="例如：米白色、低帮、36–44 码。只填写已确认的信息。"
+                placeholder="例如：米白色、低帮、36–44 码"
                 onChange={(event) => {
                   setSpecification(event.target.value);
                   setConfirmed(false);

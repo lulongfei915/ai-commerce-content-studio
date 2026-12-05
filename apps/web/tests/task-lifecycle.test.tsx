@@ -48,6 +48,50 @@ test.each([
   expect(request.mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true);
 });
 
+test('keeps archive loading, retry and empty feedback inside the task table', async () => {
+  let finishArchivedRequest: (response: Response) => void = () => {};
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input) => {
+    const url = new URL(String(input), location.origin);
+    if (url.searchParams.get('scope') === 'archived') {
+      return new Promise<Response>((resolve) => { finishArchivedRequest = resolve; });
+    }
+    return Response.json({
+      items: [{ id: 'draft', name: '未归档任务', status: 'draft', version: 1,
+        created_at: '2026-11-30T08:30:45Z' }],
+    });
+  }));
+  const props = {
+    onOpen: vi.fn(),
+    lifecycle: { token: 'test', archived: false, onScopeChange: vi.fn(),
+      onViewArchived: vi.fn(), onChanged: vi.fn() },
+  };
+  const { rerender } = render(<TaskList {...props} showProgressTable />);
+  const table = within(screen.getByRole('table', { name: '任务进度' }));
+  const header = table.getByRole('columnheader', { name: '任务 / 商品' });
+  expect(table.getByRole('status')).toHaveTextContent('正在加载任务');
+  expect(await table.findByRole('row', { name: /未归档任务/ })).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: '已归档' }));
+  expect(props.lifecycle.onScopeChange).toHaveBeenCalledWith(true);
+  rerender(<TaskList {...props} showProgressTable lifecycle={{ ...props.lifecycle, archived: true }} />);
+  const loading = table.getByRole('status');
+  expect(loading).toHaveTextContent('正在加载任务');
+  expect(loading.closest('td')).toHaveAttribute('colspan', '7');
+  expect(table.queryByRole('row', { name: /未归档任务/ })).not.toBeInTheDocument();
+  expect(table.queryByText('暂无归档任务')).not.toBeInTheDocument();
+
+  finishArchivedRequest(Response.json({}, { status: 500 }));
+  const error = await table.findByRole('alert');
+  expect(error).toHaveTextContent('任务未加载');
+  expect(table.queryByRole('status')).not.toBeInTheDocument();
+  fireEvent.click(within(error).getByRole('button', { name: '重试' }));
+  expect(table.getByRole('status')).toHaveTextContent('正在加载任务');
+  finishArchivedRequest(Response.json({ items: [] }));
+  expect(await table.findByText('暂无归档任务')).toBeVisible();
+  expect(table.queryByRole('status')).not.toBeInTheDocument();
+  expect(table.getByRole('columnheader', { name: '任务 / 商品' })).toBe(header);
+});
+
 test('task rows confirm lifecycle changes and preserve the empty table after the last removal', async () => {
   const tasks = [
     { id: 'draft', name: '误建草稿', action: 'delete', version: 1 },

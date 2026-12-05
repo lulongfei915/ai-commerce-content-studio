@@ -16,10 +16,12 @@ export function listProducts(
   cursor: string | null,
   signal: AbortSignal,
   category?: string,
+  limit?: number,
 ) {
   const params = new URLSearchParams({ q: query });
   if (cursor) params.set('cursor', cursor);
   if (category) params.set('category', category);
+  if (limit !== undefined) params.set('limit', String(limit));
   return apiFetch<Schema['ProductList']>(`/products?${params}`, { signal });
 }
 

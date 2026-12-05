@@ -1,5 +1,8 @@
-import { useState } from 'react';
-import { ArrowRightOutlined, PictureOutlined, PlusOutlined } from '@ant-design/icons';
+import { useState, type MouseEvent } from 'react';
+import { ArrowRightOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons';
+import { Tooltip } from 'antd';
+import { CardPreviewImage } from '../../shared/ui/CardPreviewImage';
+import '../../shared/ui/media-tile.css';
 import { SearchBar } from '../../shared/ui/SearchBar';
 import { useSearchPage } from '../../shared/ui/useSearchPage';
 import { listProducts } from './api';
@@ -27,6 +30,10 @@ export function ProductCatalog({
 }: Props) {
   const page = useSearchPage(listProducts, revision);
   const [details, setDetails] = useState<Product>();
+  function openDetails(event: MouseEvent<HTMLButtonElement>, product: Product) {
+    event.currentTarget.focus({ preventScroll: true });
+    setDetails(product);
+  }
   return (
     <section className="products-page" aria-label="商品资料">
       <header className="products-heading">
@@ -57,35 +64,44 @@ export function ProductCatalog({
       )}
       <div className="products-grid">
         {page.items.map((product) => (
-          <article className="product-card" key={product.id}>
+          <article className="product-card media-tile" key={product.id}>
             <button
               type="button"
               className="product-cover"
               aria-label={`查看资料：${product.name}`}
-              title="查看资料"
-              onClick={() => setDetails(product)}
+              aria-haspopup="dialog"
+              onClick={(event) => openDetails(event, product)}
             >
-              {product.photos[0] ? (
-                <img
-                  loading="lazy"
-                  src={photoPreviewUrl(product.id, product.photos[0].file_id)}
-                  alt="商品实拍"
-                />
-              ) : (
-                <span>
-                  <PictureOutlined aria-hidden="true" /> 暂无实拍
-                </span>
-              )}
+              <CardPreviewImage
+                src={product.photos[0] && photoPreviewUrl(product.id, product.photos[0].file_id)}
+                alt="商品实拍"
+                emptyLabel="暂无实拍"
+                loading="lazy"
+              />
             </button>
-            <div className="product-card-body">
-              <div className="product-card-identity">
+            <div className="media-tile-caption">
+              <div>
                 <h3 title={product.name}>{product.name}</h3>
-                <small title={product.sku}>{product.sku}</small>
+                <small className="media-tile-subtitle" title={product.sku}>{product.sku}</small>
               </div>
-              {canCreate && (
-                <button type="button" className="product-start" onClick={() => onStart(product)}>
-                  用此商品制作 <ArrowRightOutlined aria-hidden="true" />
+            </div>
+            <div className="media-tile-actions">
+              <Tooltip title="查看商品资料" trigger={['hover', 'focus']}>
+                <button type="button" aria-label="查看商品资料" aria-haspopup="dialog"
+                  onClick={(event) => openDetails(event, product)}>
+                  <EyeOutlined aria-hidden="true" />
                 </button>
+              </Tooltip>
+              {canCreate && (
+                <Tooltip title="用此商品制作" trigger={['hover', 'focus']}>
+                  <button type="button" aria-label="用此商品制作" aria-haspopup="dialog"
+                    onClick={(event) => {
+                      event.currentTarget.focus({ preventScroll: true });
+                      onStart(product);
+                    }}>
+                    <ArrowRightOutlined aria-hidden="true" />
+                  </button>
+                </Tooltip>
               )}
             </div>
           </article>

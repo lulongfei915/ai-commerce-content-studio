@@ -98,9 +98,18 @@ export function TaskList({
   const archived = lifecycle?.archived ?? false;
   const [notice, setNotice] = useState('');
   const page = useSearchPage(archived ? listArchivedTasks : listTasks);
+  const feedback = page.loading ? (
+    <p role="status">正在加载任务…</p>
+  ) : page.error ? (
+    <p role="alert" className="work-error">
+      任务未加载。{' '}
+      <button type="button" onClick={page.reload}>重试</button>
+    </p>
+  ) : null;
   const empty = !page.loading && !page.error && !page.items.length
     ? <TaskEmpty search={Boolean(page.query)} archived={archived} />
     : null;
+  const tableState = feedback ?? empty;
   const rows = page.items.map((task) => {
     const query = page.query.toLocaleLowerCase();
     const products = task.products ?? [];
@@ -212,15 +221,7 @@ export function TaskList({
         </div>
       ) : <SearchBar label={searchLabel} onSearch={page.search} />}
       {notice && <p role="status" className="task-progress-notice">{notice}</p>}
-      {page.loading && <p role="status">正在加载任务…</p>}
-      {page.error && (
-        <p role="alert" className="work-error">
-          任务未加载。{' '}
-          <button type="button" onClick={page.reload}>
-            重试
-          </button>
-        </p>
-      )}
+      {!showProgressTable && feedback}
       {showProgressTable ? (
         <table className="task-progress-table" role="table" aria-label="任务进度">
           <thead className="task-progress-head" role="rowgroup">
@@ -231,14 +232,13 @@ export function TaskList({
             </tr>
           </thead>
           <tbody role="rowgroup">
-            {rows}
-            {empty && (
+            {tableState ? (
               <tr role="row">
                 <td className="task-progress-empty" colSpan={columns.length + 2} role="cell">
-                  {empty}
+                  {tableState}
                 </td>
               </tr>
-            )}
+            ) : rows}
           </tbody>
         </table>
       ) : empty ?? rows}

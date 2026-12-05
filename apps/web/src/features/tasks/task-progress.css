@@ -10,6 +10,7 @@
   align-items: center;
   gap: 8px;
 }
+.task-progress-tools .task-progress-search { width: min(300px, 100%); }
 .task-progress-buttons {
   --task-action-size: 34px;
   display: grid;
@@ -19,17 +20,18 @@
 }
 .workspace .task-progress-buttons > button {
   min-height: var(--task-action-size);
-  color: #365c2c;
+  color: var(--color-text-secondary);
 }
 .workspace .task-progress-buttons > button:first-child {
   padding-inline: 10px;
   border-color: transparent;
-  background: #e7f1df;
+  background: var(--color-accent-subtle);
+  color: var(--color-focus);
   font-weight: 650;
   white-space: nowrap;
 }
 .workspace .task-progress-buttons > button:first-child:hover {
-  background: #dcebd0;
+  background: var(--color-accent-selected);
 }
 .task-progress-notice { margin: 0; color: var(--work-muted); }
 .workspace .task-progress-buttons :is(.task-progress-more, .task-progress-delete) {
@@ -42,24 +44,24 @@
   color: var(--work-muted);
   font-size: 16px;
 }
-.workspace .task-progress-buttons .task-progress-delete { color: #a32c24; }
+.workspace .task-progress-buttons .task-progress-delete { color: var(--color-danger); }
 .workspace .task-progress-buttons .task-progress-delete:is(:hover, :focus-visible) {
-  border-color: #a32c24;
-  background: #fff0ef;
+  border-color: var(--color-danger);
+  background: var(--color-danger-bg);
 }
 .workspace .task-progress-buttons .task-progress-more:is(:hover, :focus-visible, [aria-expanded='true']) {
-  background: #e7f1df;
-  color: #365c2c;
+  background: var(--color-accent-selected);
+  color: var(--color-focus);
 }
 .studio-dialog .task-lifecycle-name { overflow-wrap: anywhere; }
 .studio-dialog .task-lifecycle-danger {
-  color: #fff;
-  border-color: #a32c24;
-  background: #a32c24;
+  color: var(--color-text-inverse);
+  border-color: var(--color-danger);
+  background: var(--color-danger);
 }
 .studio-dialog .task-lifecycle-danger:hover:not(:disabled) {
-  border-color: #86241d;
-  background: #86241d;
+  border-color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger), var(--color-text-inverse) 12%);
 }
 
 .workspace .task-progress-search input {
@@ -82,7 +84,7 @@
 }
 
 .workspace .task-progress-search button:hover {
-  background: #eef2ed;
+  background: var(--color-surface-hover);
   color: var(--work-text);
 }
 
@@ -101,7 +103,7 @@
 
 .task-progress-head {
   color: var(--work-muted);
-  background: #eef2ed;
+  background: var(--color-surface);
 }
 
 .task-progress-head th:first-child { width: 32%; }
@@ -147,8 +149,8 @@
   color: var(--work-muted);
 }
 .workspace .task-progress-details-trigger:is(:hover, :focus-visible, [aria-expanded='true']) {
-  background: #e7f1df;
-  color: #365c2c;
+  background: var(--color-accent-selected);
+  color: var(--color-focus);
 }
 .task-progress-details {
   width: min(320px, calc(100vw - 56px));
@@ -164,6 +166,7 @@
 .task-progress-action-note { margin: 8px 0 0; }
 .task-progress-action { text-align: right; }
 .task-progress-table .task-progress-empty { grid-column: 1 / -1; padding: 0; }
+.task-progress-empty > p { margin: 0; padding: 32px 12px; text-align: center; }
 .task-progress-empty .task-empty { border: 0; }
 .task-progress-label { display: none; }
 

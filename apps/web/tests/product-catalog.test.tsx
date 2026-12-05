@@ -50,10 +50,15 @@ test('keeps the card brief and opens the full editable record from the photo', a
   expect(within(card).getByText(product.sku)).toBeVisible();
   expect(card).not.toHaveTextContent(/鞋服|米白|已确认/);
   expect(draftCard).not.toHaveTextContent(/待完善|尚未填写规格/);
-  expect(within(card).getAllByRole('button')).toHaveLength(2);
+  expect(within(card).getAllByRole('button')).toHaveLength(3);
   fireEvent.click(within(card).getByRole('button', { name: '用此商品制作' }));
   expect(onStart).toHaveBeenCalledWith(product);
   fireEvent.click(within(card).getByRole('button', { name: `查看资料：${product.name}` }));
+  const photo = within(card).getByRole('button', { name: `查看资料：${product.name}` });
+  const initialDetails = screen.getByRole('dialog', { name: '商品资料' });
+  fireEvent.click(within(initialDetails).getAllByRole('button', { name: '关闭' })[0]);
+  expect(photo).toHaveFocus();
+  fireEvent.click(within(card).getByRole('button', { name: '查看商品资料' }));
   const details = screen.getByRole('dialog', { name: '商品资料' });
   expect(within(details).getByText('商品事实已确认')).toBeVisible();
   expect(within(details).getByText('鞋服')).toBeVisible();
