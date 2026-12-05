@@ -113,7 +113,11 @@ def validate_selection(
     row = db.execute(
         select(CreationOutput, Creation)
         .join(Creation)
-        .where(Creation.tenant_id == task.tenant_id, CreationOutput.id == output_id)
+        .where(
+            Creation.tenant_id == task.tenant_id,
+            CreationOutput.id == output_id,
+            CreationOutput.deleted_at.is_(None),
+        )
         .with_for_update()
         .execution_options(populate_existing=True)
     ).first()

@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import {
   CheckOutlined,
+  DeleteOutlined,
+  DiffOutlined,
   PictureOutlined,
   SafetyOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons';
 import { Modal } from '../../shared/ui/Modal';
-import { resultPreview, type ResultScope, type TaskResult } from '../creation/results';
+import { actionError } from '../creation/api';
+import { changeResultVisibility, resultPreview, type ResultScope, type TaskResult } from '../creation/results';
 import { statusLabel } from '../canvas/status';
 import type { ImageExecution } from '../creation/useImageExecution';
 import { AssetDetailDrawer } from './AssetDetailDrawer';
@@ -118,14 +121,48 @@ export function StudioResults({
   updateProgress?: (path: string) => Promise<void>;
 }) {
   const [media, setMedia] = useState('all');
+  const [comparing, setComparing] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [preview, setPreview] = useState<Artwork[]>([]);
+  const [deleted, setDeleted] = useState<Record<string, { label: string; expires: number }>>({});
+  const [changing, setChanging] = useState(false);
+  const [removalError, setRemovalError] = useState('');
+  const [now, setNow] = useState(0);
+  const undoable = Object.entries(deleted).filter(([, item]) => item.expires > now);
+  const nextExpiry = Math.min(...undoable.map(([, item]) => item.expires));
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiry)) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, nextExpiry - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [nextExpiry, now]);
   useEffect(() => {
     if (submittingCount)
       setMedia((current) => (current === 'all' ? current : submittingMedia));
   }, [submittingCount, submittingMedia]);
+  async function changeVisibility(id: string, label: string, restore = false) {
+    if (!taskId || !session || changing) return;
+    setChanging(true);
+    setRemovalError('');
+    try {
+      await changeResultVisibility(taskId, id, session.csrf_token, restore);
+      setDeleted((current) => {
+        const next = { ...current };
+        if (restore) delete next[id];
+        else next[id] = { label, expires: Date.now() + 30_000 };
+        return next;
+      });
+      if (!restore) setSelected((current) => current.filter((item) => item !== id));
+    } catch (cause) {
+      setRemovalError(actionError(cause));
+    } finally {
+      setChanging(false);
+      refresh?.();
+    }
+  }
+  const visibleResults = results.filter((result) => !deleted[result.version_id]);
+  const removalById = new Map(visibleResults.map((result) => [result.version_id, result.removal]));
   const gallery: Artwork[] = taskId
-    ? results.filter((result) => !result.progress).map((result) => {
+    ? visibleResults.filter((result) => !result.progress).map((result) => {
       const { purpose } = result;
       const type = result.media === 'video' ? '视频' : '图片';
       const content = purpose === 'main' || purpose === 'detail' || purpose === 'video'
@@ -155,7 +192,7 @@ export function StudioResults({
   const visible = gallery.filter(
     (item) => (media === 'all' || media === item.media) && (!status || status === item.status),
   );
-  const persistedSlots: ImageSlot[] = results.flatMap((result) => result.progress ? [{
+  const persistedSlots: ImageSlot[] = visibleResults.flatMap((result) => result.progress ? [{
     id: result.version_id,
     index: result.progress.index,
     media: result.media,
@@ -171,10 +208,10 @@ export function StudioResults({
   }] : []);
   const persistedById = new Map(persistedSlots.map((slot) => [slot.id, slot]));
   const localSlots = Object.entries(imageExecution?.jobs ?? {}).flatMap(([owner, job]) =>
-    job.outputs.map((output, index) => ({
+    job.outputs.flatMap((output, index) => output.deleted || deleted[output.id] ? [] : [{
       id: output.id, index, media: job.media ?? 'image', work: { owner, job, output },
       submitter: scope ? session?.email : undefined,
-    })),
+    }]),
   );
   const localIds = new Set(localSlots.map((slot) => slot.id));
   const slots: ImageSlot[] = [
@@ -208,7 +245,8 @@ export function StudioResults({
     ? results.find((item) => item.version_id === singleImage.id)
     : undefined;
   return (
-    <section id="studio-results" className="studio-results" aria-label="创作结果">
+    <section id="studio-results" className="studio-results" aria-label="创作结果"
+      data-comparing={comparing}>
       <header>
         <h2>
           创作结果 <SafetyOutlined />
@@ -227,6 +265,7 @@ export function StudioResults({
               className="studio-scope-filter"
               value={scope}
               onChange={(event) => {
+                setComparing(false);
                 setSelected([]);
                 setPreview([]);
                 onStatus?.('');
@@ -250,7 +289,7 @@ export function StudioResults({
                 'candidate',
                 'approved',
                 'rejected',
-                ...results.map((item) => item.status),
+                ...visibleResults.map((item) => item.status),
                 ...localSlots.map((slot) => slot.work.output.status),
                 ...(status ? [status] : []),
               ])).map((id) => (
@@ -258,6 +297,25 @@ export function StudioResults({
               ))}
             </select>
           )}
+          <div className="studio-compare-actions">
+            {comparing && (
+              <>
+                <span role="status">已选 {picked.length}/2</span>
+                <button type="button" className="work-primary" aria-haspopup="dialog"
+                  disabled={picked.length !== 2} onClick={() => setPreview(picked)}>
+                  并排对比
+                </button>
+              </>
+            )}
+            <button type="button" disabled={!comparing && (visible.length < 2 || loadingScope)}
+              onClick={() => {
+                if (comparing) setSelected([]);
+                setComparing(!comparing);
+              }}>
+              {!comparing && <DiffOutlined aria-hidden="true" />}
+              {comparing ? '取消对比' : '对比'}
+            </button>
+          </div>
         </div>
       </header>
       <div className="studio-result-grid">
@@ -268,6 +326,17 @@ export function StudioResults({
             data-asset-id={item?.assetId}
             data-version-id={item?.assetId ? item.id : undefined}
           >
+            {session && taskId && removalById.get(id) === 'allowed' && (
+              <button type="button" className="studio-result-delete" data-preview={Boolean(item)}
+                aria-label="删除结果" title="删除结果" disabled={changing || loadingScope}
+                onClick={() => {
+                  const mediaLabel = slot?.media === 'video' ? '视频' : '图片';
+                  const label = item?.shortName ?? item?.name ?? `${mediaLabel} ${(slot?.index ?? 0) + 1}`;
+                  void changeVisibility(id, label);
+                }}>
+                <DeleteOutlined aria-hidden="true" />
+              </button>
+            )}
             {slot && (
               <StudioImagePlaceholder
                 slot={slot}
@@ -290,21 +359,24 @@ export function StudioResults({
                   {item.media === 'video' ? <VideoCameraOutlined /> : <PictureOutlined />}{' '}
                   {item.type}
                 </span>
-                <button
-                  className="studio-check"
-                  aria-label={`选择 ${item.name}`}
-                  aria-pressed={selected.includes(item.id)}
-                  disabled={!selected.includes(item.id) && picked.length >= 2}
-                  onClick={() =>
-                    setSelected(
-                      selected.includes(item.id)
-                        ? selected.filter((id) => id !== item.id)
-                        : [...selected, item.id],
-                    )
-                  }
-                >
-                  {selected.includes(item.id) && <CheckOutlined />}
-                </button>
+                {comparing && (
+                  <button
+                    type="button"
+                    className="studio-check"
+                    aria-label={`选择 ${item.name}`}
+                    aria-pressed={selected.includes(item.id)}
+                    disabled={!selected.includes(item.id) && picked.length >= 2}
+                    onClick={() =>
+                      setSelected(
+                        selected.includes(item.id)
+                          ? selected.filter((id) => id !== item.id)
+                          : [...selected, item.id],
+                      )
+                    }
+                  >
+                    {selected.includes(item.id) && <CheckOutlined aria-hidden="true" />}
+                  </button>
+                )}
                 <footer>
                   <b title={item.name}>{item.shortName ?? item.name}</b>
                   {item.submitter && <small className="studio-result-submitter" title={item.submitter}>{item.submitter}</small>}
@@ -316,6 +388,12 @@ export function StudioResults({
                     </span>
                     {item.version && <small>V{item.version}</small>}
                   </div>
+                  {removalById.get(id) === 'under_review' && (
+                    <small className="studio-result-protection">已送审，暂不可删除</small>
+                  )}
+                  {removalById.get(id) === 'adopted' && (
+                    <small className="studio-result-protection">解除采用后可删除</small>
+                  )}
                 </footer>
               </>
             )}
@@ -323,13 +401,21 @@ export function StudioResults({
         ))}
       </div>
       {!cards.length && <p className="studio-empty">{loadingScope ? '正在读取创作结果…' : '暂无符合条件的结果'}</p>}
-      {!!picked.length && (
-        <div className="work-actions">
-          已选 {picked.length} 份{' '}
-          <button disabled={picked.length !== 2} onClick={() => setPreview(picked)}>
-            并排对比
-          </button>
-          <button onClick={() => setSelected([])}>取消选择</button>
+      {(undoable.length > 0 || removalError) && (
+        <div className="studio-result-notices">
+          {removalError && (
+            <div className="studio-result-notice">
+              <span role="alert">{removalError}</span>
+              <button type="button" onClick={() => setRemovalError('')}>关闭</button>
+            </div>
+          )}
+          {undoable.map(([id, { label }]) => (
+            <div className="studio-result-notice" key={id}>
+              <span role="status">已删除「{label}」</span>
+              <button type="button" disabled={changing}
+                onClick={() => void changeVisibility(id, label, true)}>撤销</button>
+            </div>
+          ))}
         </div>
       )}
       {detail && task && session && refresh ? (

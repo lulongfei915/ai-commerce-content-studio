@@ -1,5 +1,11 @@
+from datetime import datetime
+
+import pytest
+
 from app.modules.assets.models import PrivateFile
-from app.modules.creation.models import CreationOutput
+from app.modules.creation.models import Creation, CreationOutput
+from app.modules.delivery.models import Adoption
+from app.modules.tasks.models import TaskReview
 from app.shared.config import get_settings
 
 from ..module02.conftest import login
@@ -77,3 +83,84 @@ def test_operator_cannot_cancel_or_retry_a_colleagues_generation(client, db, mon
     assert client.post(cancel, headers=owner_headers).json()["outputs"][0]["status"] == "cancelled"
     supervisor = {"X-CSRF-Token": login(client)}
     assert client.post(retry, headers=supervisor).json()["outputs"][0]["status"] == "queued"
+
+
+@pytest.mark.parametrize("entry", ["quick", "canvas", "batch"])
+def test_quick_result_deletion_hides_only_that_version_and_can_be_undone(
+    client, db, monkeypatch, entry,
+):
+    _, product, _, task = setup_task(client, db)
+    monkeypatch.setattr(get_settings(), "image_budget_unlimited", True)
+    monkeypatch.setattr(get_settings(), "image_ceiling_cents", 1)
+    owner = {"X-CSRF-Token": login(client, "dina")}
+    saved = submit_quick(client, owner, task, product, "saved")
+    version = saved["outputs"][0]["id"]
+    failed = submit_quick(client, owner, task, product, "failed")["outputs"][0]["id"]
+    photo(db, "draft-image", "alpha", "dina")
+    file = db.get(PrivateFile, "draft-image")
+    output = db.get(CreationOutput, version)
+    output.file_id, output.file_version, output.status = file.id, file.version, "pending_review"
+    failed_output = db.get(CreationOutput, failed)
+    failed_output.status = "generation_failed"
+    for result in (output, failed_output):
+        db.get(Creation, result.creation_id).entry = entry
+    db.commit()
+    results = f"{API}/tasks/{task['id']}/results"
+    target = f"{results}/{version}"
+    supervisor = {"X-CSRF-Token": login(client)}
+    assert client.delete(target, headers=supervisor).status_code == 403
+    owner = {"X-CSRF-Token": login(client, "dina")}
+    assert all(row["removal"] == "allowed" for row in client.get(f"{results}?scope=mine").json())
+    assert client.delete(target, headers=owner).status_code == 204
+    for scope in ("mine", "team"):
+        remaining = client.get(f"{results}?scope={scope}").json()
+        assert [row["version_id"] for row in remaining] == [failed]
+    assert client.get(results).json() == []
+    assert client.get(f"{API}/assets/{version}").status_code == 404
+    archived = client.get(f"{API}/executions/{saved['id']}").json()["outputs"][0]
+    assert archived["deleted"] is True
+    assert archived["status"] == "pending_review"
+    assert output.file_id == file.id
+
+    assert client.post(f"{target}/restore", headers=owner).status_code == 204
+    assert [row["version_id"] for row in client.get(results).json()] == [version]
+    assert client.delete(f"{results}/{failed}", headers=owner).status_code == 204
+    assert client.post(f"{API}/outputs/{failed}/retry", headers=owner).status_code == 404
+    assert [row["version_id"] for row in client.get(f"{results}?scope=mine").json()] == [version]
+    db.get(CreationOutput, failed).deleted_at = datetime(2000, 1, 1)
+    db.commit()
+    assert client.post(f"{results}/{failed}/restore", headers=owner).json() == {
+        "detail": "result_restore_expired",
+    }
+
+
+def test_quick_results_protect_active_review_and_delivery(client, db, monkeypatch):
+    _, product, _, task = setup_task(client, db)
+    monkeypatch.setattr(get_settings(), "image_budget_unlimited", True)
+    monkeypatch.setattr(get_settings(), "image_ceiling_cents", 1)
+    owner = {"X-CSRF-Token": login(client, "dina")}
+    version = submit_quick(client, owner, task, product, "protected")["outputs"][0]["id"]
+    results = f"{API}/tasks/{task['id']}/results"
+    target = f"{results}/{version}"
+    assert client.delete(target, headers=owner).json() == {"detail": "result_delete_unavailable"}
+    photo(db, "chosen-image", "alpha", "dina")
+    file = db.get(PrivateFile, "chosen-image")
+    output = db.get(CreationOutput, version)
+    output.file_id, output.file_version, output.status = file.id, file.version, "pending_review"
+    position_id = next(
+        pos["id"] for pos in task["positions"]
+        if pos["product_id"] == product["id"] and pos["purpose"] == "main"
+    )
+    review = TaskReview(
+        tenant_id="alpha", task_id=task["id"], round=1, status="pending_review",
+        selections={position_id: version}, submitted_by="dina",
+    )
+    db.add(review)
+    db.commit()
+    assert client.get(f"{results}?scope=mine").json()[0]["removal"] == "under_review"
+    assert client.delete(target, headers=owner).json() == {"detail": "result_under_review"}
+    review.status, output.status = "approved", "approved"
+    db.add(Adoption(position_id=position_id, output_id=version, token="adopted"))
+    db.commit()
+    assert client.get(f"{results}?scope=mine").json()[0]["removal"] == "adopted"
+    assert client.delete(target, headers=owner).json() == {"detail": "result_adopted"}

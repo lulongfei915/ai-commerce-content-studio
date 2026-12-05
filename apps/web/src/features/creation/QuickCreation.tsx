@@ -13,12 +13,14 @@ import type { components } from '../../shared/api/generated';
 import { Modal } from '../../shared/ui/Modal';
 import { CaseBrowser } from '../cases/CaseBrowser';
 import type { Category, Product } from '../products/api';
+import type { Task } from '../tasks/api';
 import { TemplateOptions } from '../templates/TemplatePicker';
 import type { Template } from '../templates/api';
 import { CanvasPromptField } from './CanvasPromptField';
 import { QuickMaterialMenu, QuickPhotoPicker, SelectedQuickMaterials } from './QuickMaterials';
 import { QuickParameterPopover } from './QuickParameterPopover';
 import { QuickParameters } from './QuickParameters';
+import { TaskResultPicker } from './TaskResultPicker';
 import {
   actionError,
   addProductPhotoReference,
@@ -37,6 +39,7 @@ import { referenceTag } from './canvasPromptReferences';
 import type { ImageExecution } from './useImageExecution';
 
 type Props = {
+  task: Task;
   product: Product;
   purpose: Draft['purpose'];
   editorId: string;
@@ -61,6 +64,7 @@ type Props = {
 };
 
 export function QuickCreation({
+  task,
   product,
   purpose,
   editorId,
@@ -79,7 +83,7 @@ export function QuickCreation({
   execution,
   onSubmitting,
 }: Props) {
-  const [panel, setPanel] = useState<'photos' | 'inspiration' | 'template'>();
+  const [panel, setPanel] = useState<'photos' | 'inspiration' | 'template' | 'history'>();
   const [feedback, setFeedback] = useState<{ id: string; message: string; error?: boolean }>();
   const [optimizing, setOptimizing] = useState(false);
   const isVideo = purpose === 'video';
@@ -274,14 +278,11 @@ export function QuickCreation({
   return (
     <section className="studio-quick" aria-label="快捷创作">
       <div className="studio-composer">
-        <div className="studio-material-row">
-          <QuickMaterialMenu disabled={disabled} onPhotos={() => {
-            setFeedback(undefined);
-            setPanel('photos');
-          }} onCases={() => {
-            setFeedback(undefined);
-            setPanel('inspiration');
-          }} onUpload={openLocalUpload} />
+        <div className="studio-input">
+          {selected && (
+            <SelectedQuickMaterials draft={selected} references={orderedReferences}
+              label={referenceLabel} disabled={disabled} remove={removeMaterial} compact />
+          )}
           <input
             ref={localFile}
             type="file"
@@ -295,12 +296,6 @@ export function QuickCreation({
               if (file) uploadMaterial(file);
             }}
           />
-          {selected && (
-            <SelectedQuickMaterials draft={selected} references={orderedReferences}
-              label={referenceLabel} disabled={disabled} remove={removeMaterial} />
-          )}
-        </div>
-        <div className="studio-input">
           <CanvasPromptField
             key={editorId}
             variant="quick"
@@ -314,6 +309,16 @@ export function QuickCreation({
           />
         </div>
         <div className="studio-toolbar">
+          <QuickMaterialMenu quick disabled={disabled} onPhotos={() => {
+            setFeedback(undefined);
+            setPanel('photos');
+          }} onCases={() => {
+            setFeedback(undefined);
+            setPanel('inspiration');
+          }} onResults={() => {
+            setFeedback(undefined);
+            setPanel('history');
+          }} onUpload={openLocalUpload} />
           <b>
             {isVideo ? <VideoCameraOutlined aria-hidden="true" /> : <PictureOutlined aria-hidden="true" />}{' '}
             {isVideo ? '视频生成' : '图片生成'}
@@ -422,6 +427,21 @@ export function QuickCreation({
             imageOnly={!isVideo} allowVideo={isVideo} disabled={disabled}
             onPick={(item) => addMaterial((draft) =>
               draftWrite(draft, token, '/references', { kind: 'case', source_id: item.id }),
+            )}
+          />
+        </Modal>
+      )}
+      {panel === 'history' && (
+        <Modal title="历史生成" busy={disabled} onClose={closePromptTool}>
+          {editorFeedback?.error && <p role="alert" className="work-error">{editorFeedback.message}</p>}
+          <TaskResultPicker key={product.id} task={task} sku={product.id} canPlayVideo={false}
+            busy={disabled} showThumbnails historyFiles={new Set(references.map((ref) => ref.file_id))}
+            referenceLabel="添加为参考"
+            onReference={(result) => addMaterial((draft) =>
+              draftWrite(draft, token, '/references', {
+                kind: 'result', source_id: result.version_id,
+                source_version: result.version, file_version: result.file_version ?? undefined,
+              }),
             )}
           />
         </Modal>

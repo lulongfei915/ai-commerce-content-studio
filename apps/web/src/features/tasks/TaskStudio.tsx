@@ -333,6 +333,7 @@ export function TaskStudio({
         <>
           {canCreate && product && purpose && (
             <QuickCreation
+              task={task}
               product={product}
               purpose={purpose}
               editorId={editorId}

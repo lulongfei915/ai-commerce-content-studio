@@ -86,7 +86,10 @@ def available_actions(
     remaining = [task_id for task_id in ids if task_id not in submitted]
     if remaining:
         submitted.update(db.scalars(union(*delivery_history(tenant, remaining))))
-    unfinished = set(db.scalars(outputs.where(CreationOutput.status.in_(UNFINISHED)).distinct()))
+    unfinished_outputs = outputs.where(
+        CreationOutput.status.in_(UNFINISHED), CreationOutput.deleted_at.is_(None),
+    )
+    unfinished = set(db.scalars(unfinished_outputs.distinct()))
     for task in active:
         if task.id not in submitted:
             if task.status == "draft":
@@ -122,7 +125,9 @@ def change_lifecycle(
         def present(query: Select[str]) -> bool:
             return db.scalar(query.limit(1).with_for_update()) is not None
 
-        if present(outputs.where(CreationOutput.status.in_(UNFINISHED))):
+        if present(outputs.where(
+            CreationOutput.status.in_(UNFINISHED), CreationOutput.deleted_at.is_(None),
+        )):
             raise HTTPException(409, "task_work_in_progress")
         history = (executions, outputs, deliveries, *delivery_history(tenant, ids))
         submitted = any(present(query) for query in history)

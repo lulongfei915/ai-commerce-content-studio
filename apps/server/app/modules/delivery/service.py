@@ -136,6 +136,7 @@ def fill_open_position(db: Session, position: DeliveryPosition) -> None:
             Creation.product_id == position.product_id,
             Creation.purpose == position.purpose,
             CreationOutput.status == "approved",
+            CreationOutput.deleted_at.is_(None),
             PrivateFile.tenant_id == position.tenant_id,
             Adoption.output_id.is_(None),
         )

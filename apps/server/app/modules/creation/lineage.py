@@ -7,7 +7,7 @@ from app.modules.assets.models import PrivateFile
 from app.shared.studio_errors import reject
 
 from .models import Creation, CreationOutput
-from .results import pending_canvas_image
+from .results import pending_canvas_image, quick_history_image
 
 
 def output_files(db: Session, tenant: str, file_ids: set[str]) -> set[str]:
@@ -24,10 +24,21 @@ def output_files(db: Session, tenant: str, file_ids: set[str]) -> set[str]:
     }
 
 
+def is_quick_history_source(
+    output: CreationOutput, source: Creation, file: PrivateFile | None, target: Mapping[str, object]
+) -> bool:
+    return (
+        target.get("entry") == "quick"
+        and target.get("task_id") == source.task_id
+        and target.get("product_id") == source.product_id
+        and quick_history_image(output, source, file)
+    )
+
+
 def result_reference_status_allowed(
     output: CreationOutput, source: Creation, file: PrivateFile | None, target: Mapping[str, object]
 ) -> bool:
-    return output.status == "approved" or (
+    return output.status == "approved" or is_quick_history_source(output, source, file, target) or (
         target.get("entry") == "canvas"
         and target.get("task_id") == source.task_id
         and target.get("product_id") == source.product_id
@@ -43,6 +54,7 @@ def output_source(
         .join(Creation, Creation.id == CreationOutput.creation_id)
         .where(
             CreationOutput.id == identifier,
+            CreationOutput.deleted_at.is_(None),
             Creation.tenant_id == draft.tenant_id,
         )
         .with_for_update()
@@ -52,7 +64,14 @@ def output_source(
     source = db.get(Creation, output.creation_id)
     if source is None or source.product_id != draft.product_id:
         reject(field, "reference_other_sku")
-    pending = [source.id]
+    target = (
+        {"entry": draft.entry, "task_id": draft.task_id, "product_id": draft.product_id}
+        if allow_pending_canvas
+        else {}
+    )
+    file = db.get(PrivateFile, output.file_id) if output.file_id else None
+    # Quick history points to a completed execution, which may belong to this same draft.
+    pending = [] if is_quick_history_source(output, source, file, target) else [source.id]
     visited: set[str] = set()
     while pending:
         identifier = pending.pop()
@@ -77,15 +96,7 @@ def output_source(
                     .with_for_update()
                 )
             )
-    if output.file_id is None:
-        reject(field, "reference_not_ready")
-    target = (
-        {"entry": draft.entry, "task_id": draft.task_id, "product_id": draft.product_id}
-        if allow_pending_canvas
-        else {}
-    )
-    file = db.get(PrivateFile, output.file_id)
-    if not result_reference_status_allowed(output, source, file, target):
+    if output.file_id is None or not result_reference_status_allowed(output, source, file, target):
         reject(field, "reference_not_ready")
     from app.modules.execution.models import Execution
     from app.modules.execution.sources import verify_sources

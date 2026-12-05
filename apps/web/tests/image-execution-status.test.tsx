@@ -104,6 +104,7 @@ test('shows that a timed-out image needs confirmation and offers no blind retry'
     fee_state: 'unverified',
     reserved_cents: 10,
     actual_cents: null,
+    deleted: false,
   };
   render(
     <StudioImagePlaceholder
@@ -128,6 +129,7 @@ test('the video composer keeps queue controls and leaves failure reasons off the
   const output: NonNullable<ImageExecution['job']>['outputs'][number] = {
     id: 'output', status: 'queued', fee_state: 'reserved', reserved_cents: 0,
     error: null, provider_id: null, actual_cents: null, updated_at: '2026-12-03T05:36:20Z',
+    deleted: false,
   };
   const composer = (current: typeof output) => <CanvasComposer draft={{
     ...values, id: 'draft', task_id: 'task', product_id: 'cup', purpose: 'video',

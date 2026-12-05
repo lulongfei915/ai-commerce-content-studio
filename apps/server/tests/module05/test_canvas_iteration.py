@@ -60,7 +60,7 @@ def test_pending_canvas_image_is_available_for_same_sku_iteration(client, db, mo
         (source, {}, "reference_cycle"),
         (other_sku, {}, "reference_other_sku"),
         (other_canvas, {}, "reference_not_ready"),
-        (quick, {}, "reference_not_ready"),
+        (quick, {"company_library": True}, "reference_not_ready"),
         (target, {"company_library": True}, "reference_not_ready"),
     ]:
         response = bind(draft, **options)

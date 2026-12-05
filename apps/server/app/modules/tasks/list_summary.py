@@ -82,6 +82,7 @@ def list_summaries(db: Session, tenant: str, tasks: list[Task]) -> list[TaskList
         .where(
             Creation.tenant_id == tenant,
             Creation.task_id.in_(ids),
+            CreationOutput.deleted_at.is_(None),
             CreationOutput.status.in_((*IN_PROGRESS, "pending_review", "approved")),
         )
         .group_by(Creation.task_id, CreationOutput.status)

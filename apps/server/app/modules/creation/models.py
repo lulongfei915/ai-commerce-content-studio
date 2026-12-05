@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
@@ -71,3 +72,4 @@ class CreationOutput(Base):
     file_version: Mapped[int | None]
     display_name: Mapped[str | None] = mapped_column(String(120))
     node_list_hidden: Mapped[bool] = mapped_column(server_default=false())
+    deleted_at: Mapped[datetime | None]

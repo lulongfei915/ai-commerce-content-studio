@@ -24,12 +24,13 @@ function deferredResponse() {
 }
 
 function QuickEditorFixture(
-  props: Omit<ComponentProps<typeof QuickCreation>, 'execution' | 'onSubmitting'>,
+  props: Omit<ComponentProps<typeof QuickCreation>, 'task' | 'execution' | 'onSubmitting'>,
 ) {
   const execution = useImageExecution(props.selected, props.token);
   return (
     <>
-      <QuickCreation {...props} execution={execution} onSubmitting={vi.fn()} />
+      <QuickCreation {...props} execution={execution} onSubmitting={vi.fn()}
+        task={{ id: 'task-one', name: '测试', version: 1, status: 'draft', products: [props.product], positions: [] }} />
       <StudioResults results={[]} taskId="task-one" imageExecution={execution} />
     </>
   );
@@ -527,7 +528,7 @@ test('quick material sources add SKU photos in one selection and upload only to 
   fireEvent.click(screen.getByRole('button', { name: '参考素材' }));
   const menu = await screen.findByRole('menu');
   expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent))
-    .toEqual(['选择商品实拍', '从案例灵感选取', '本地上传']);
+    .toEqual(['选择商品实拍', '从案例灵感选取', '本地上传', '历史生成']);
   fireEvent.click(within(menu).getByRole('menuitem', { name: '选择商品实拍' }));
   const dialog = screen.getByRole('dialog', { name: '选择商品实拍' });
   fireEvent.click(within(dialog).getByRole('button', { name: '实拍 1' }));

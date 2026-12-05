@@ -5365,6 +5365,24 @@
               "default": false,
               "title": "Node List"
             }
+          },
+          {
+            "name": "history_product",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "History Product"
+            }
           }
         ],
         "responses": {
@@ -5381,6 +5399,94 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/results/{version_id}": {
+      "delete": {
+        "tags": [
+          "任务产出"
+        ],
+        "summary": "Delete Task Result",
+        "operationId": "delete_task_result_api_v1_tasks__task_id__results__version_id__delete",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/results/{version_id}/restore": {
+      "post": {
+        "tags": [
+          "任务产出"
+        ],
+        "summary": "Restore Task Result",
+        "operationId": "restore_task_result_api_v1_tasks__task_id__results__version_id__restore_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -8057,6 +8163,11 @@
               }
             ],
             "title": "Provider Status"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted",
+            "default": false
           }
         },
         "type": "object",
@@ -10041,6 +10152,22 @@
               }
             ],
             "title": "Node List Editable"
+          },
+          "removal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "allowed",
+                  "under_review",
+                  "adopted"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removal"
           }
         },
         "type": "object",

@@ -1,4 +1,4 @@
-import { apiFetch, apiPrefix } from '../../shared/api/client';
+import { apiFetch, apiPrefix, apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
 import { isSharedStudio, type Session } from '../auth/session';
 
@@ -14,9 +14,20 @@ export function canReviewResult(asset: TaskResult, session: Session) {
 
 const path = (task: string) => `/tasks/${encodeURIComponent(task)}/results`;
 
+export function changeResultVisibility(task: string, version: string, token: string, restore: boolean) {
+  const result = `${path(task)}/${encodeURIComponent(version)}`;
+  return restore ? apiWrite<void>(`${result}/restore`, token)
+    : apiWrite<void>(result, token, undefined, 'DELETE');
+}
+
 export function getTaskResults(task: string, signal: AbortSignal, scope?: ResultScope, nodeList = false) {
   const query = nodeList ? '?node_list=true' : scope ? `?scope=${scope}` : '';
   return apiFetch<TaskResult[]>(`${path(task)}${query}`, { signal });
+}
+
+export function getQuickHistory(task: string, product: string, signal: AbortSignal) {
+  const query = new URLSearchParams({ history_product: product });
+  return apiFetch<TaskResult[]>(`${path(task)}?${query}`, { signal });
 }
 
 export async function getResultUpdates(

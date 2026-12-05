@@ -1487,6 +1487,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/results/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Task Result */
+        delete: operations["delete_task_result_api_v1_tasks__task_id__results__version_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/results/{version_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Task Result */
+        post: operations["restore_task_result_api_v1_tasks__task_id__results__version_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/results/{version_id}/node-list": {
         parameters: {
             query?: never;
@@ -2325,6 +2359,11 @@ export interface components {
             updated_at?: string | null;
             /** Provider Status */
             provider_status?: string | null;
+            /**
+             * Deleted
+             * @default false
+             */
+            deleted: boolean;
         };
         /**
          * Permission
@@ -3001,6 +3040,8 @@ export interface components {
             display_name?: string | null;
             /** Node List Editable */
             node_list_editable?: boolean | null;
+            /** Removal */
+            removal?: ("allowed" | "under_review" | "adopted") | null;
         };
         /** TaskScope */
         TaskScope: {
@@ -6659,6 +6700,7 @@ export interface operations {
                 version_id?: string[] | null;
                 scope?: ("mine" | "team") | null;
                 node_list?: boolean;
+                history_product?: string | null;
             };
             header?: never;
             path: {
@@ -6676,6 +6718,66 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TaskResult"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_task_result_api_v1_tasks__task_id__results__version_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_task_result_api_v1_tasks__task_id__results__version_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -6,6 +6,7 @@ import { chromium, expect } from '@playwright/test';
 const origin = process.env.STUDIO_QUICK_URL ?? 'http://127.0.0.1:5179';
 const modelsOnly = process.argv.includes('--models-only');
 const countsOnly = process.argv.includes('--counts-only');
+const materialsOnly = process.argv.includes('--materials-only');
 const artifacts = resolve(import.meta.dirname, '../../../output/playwright/quick-composer');
 const fixtureAssets = resolve(import.meta.dirname, '../../../prototype/assets');
 const fixturePhoto = resolve(fixtureAssets, 'sneaker-white.jpg');
@@ -81,6 +82,7 @@ await mkdir(artifacts, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
   for (const [width, media] of [[1600, 'image'], [1280, 'image'], [390, 'image'], [320, 'image'], [390, 'video']]) {
+    if (materialsOnly && media === 'video') continue;
     const purpose = media === 'image' ? 'main' : 'video';
     const photos = media === 'image' && (width === 1280 || width === 390) ? skuPhotos : [];
     const task = {
@@ -140,10 +142,16 @@ try {
       if (path === '/tasks/t/batches/image') return reply({
         prompt: '', ratio: '1:1', resolution: '1K', count: 1, version: 0,
       });
-      if (path === '/tasks/t/results') return reply(artwork.map((name, index) => ({
-        asset_id: `asset-${index}`, version_id: name, label: `帆布鞋 · 方案 ${index + 1}`,
-        media: 'image', status: 'pending_review', version: 1, file_version: 1, previewable: true,
-      })));
+      if (path === '/tasks/t/results') {
+        const historyProduct = new URL(request.url()).searchParams.get('history_product');
+        const results = artwork.map((name, index) => ({
+          asset_id: `asset-${index}`, version_id: name, label: `帆布鞋 · 方案 ${index + 1}`,
+          task_id: task.id, product_id: product.id, file_id: `result-file-${index}`,
+          media: 'image', status: 'pending_review', version: 1, file_version: 1, previewable: true,
+        }));
+        if (historyProduct) expect(historyProduct).toBe(product.id);
+        return reply(historyProduct ? results.slice(0, 1) : results);
+      }
       const artworkName = path.split('/').at(-2);
       if (path.startsWith('/tasks/t/results/') && artwork.includes(artworkName)) {
         return route.fulfill({ path: resolve(fixtureAssets, `${artworkName}.jpg`), contentType: 'image/jpeg' });
@@ -181,6 +189,18 @@ try {
       if (path === '/files/file-two/complete') return reply({ id: 'file-two' });
       if (path === '/creations/d/references') {
         const data = request.postDataJSON();
+        if (data.kind === 'result') {
+          expect(data).toEqual({
+            kind: 'result', source_id: artwork[0], source_version: 1, file_version: 1,
+            expected_version: draft.version,
+          });
+          const added = {
+            ...reference, kind: 'result', id: 'history-ref', source_id: artwork[0],
+            file_id: 'result-file-0', label: '帆布鞋 · 方案 1',
+          };
+          draft = { ...draft, references: [...draft.references, added], version: draft.version + 1 };
+          return reply(draft);
+        }
         if (data.kind === 'case') {
           expect(data).toEqual({
             kind: 'case', source_id: licensedCase.id, expected_version: draft.version,
@@ -381,12 +401,14 @@ try {
     await page.screenshot({ path: resolve(artifacts, `purpose-open-${width}-${media}.png`) });
     await page.keyboard.press('Escape');
     await expect(status).toHaveCSS('height', '36px');
-    const tabsBox = await results.locator('.studio-tabs').boundingBox();
-    const statusBox = await status.boundingBox();
-    if (width <= 350) {
-      expect(statusBox.y + statusBox.height).toBeLessThanOrEqual(tabsBox.y);
-    } else {
-      expect(statusBox.y).toBeLessThan(tabsBox.y + tabsBox.height);
+    if (!materialsOnly) {
+      const tabsBox = await results.locator('.studio-tabs').boundingBox();
+      const statusBox = await status.boundingBox();
+      if (width <= 350) {
+        expect(statusBox.y + statusBox.height).toBeLessThanOrEqual(tabsBox.y);
+      } else {
+        expect(statusBox.y).toBeLessThan(tabsBox.y + tabsBox.height);
+      }
     }
     const firstCardTop = await cards.first().evaluate((card) => card.offsetTop);
     await status.click();
@@ -412,7 +434,11 @@ try {
     await expect.poll(() => results.locator('.studio-art img')
       .evaluateAll((images) => images.every((image) => image.naturalWidth > 0))).toBe(true);
     expect(tile.x).toBeCloseTo(input.x);
-    expect(tile.y + tile.height).toBeLessThanOrEqual(input.y);
+    expect(tile.y).toBeGreaterThanOrEqual(input.y + input.height);
+    const submitBox = await editor.getByRole('button', {
+      name: media === 'video' ? '生成视频' : '生成图片', exact: true,
+    }).boundingBox();
+    expect(tile.y + tile.height / 2).toBeCloseTo(submitBox.y + submitBox.height / 2);
     const toolbar = editor.locator('.studio-toolbar');
     await expect(toolbar).toHaveCSS('border-top-width', '0px');
     await expect(toolbar).toHaveCSS('column-gap', '4px');
@@ -477,7 +503,7 @@ try {
 
       await attachment.click();
       await expect(materialMenu.getByRole('menuitem')).toHaveText([
-        '选择商品实拍', '从案例灵感选取', '本地上传',
+        '选择商品实拍', '从案例灵感选取', '本地上传', '历史生成',
       ]);
       await expect(materialMenu).toBeInViewport({ ratio: 1 });
       await expect(page.locator('.studio-material-menu').filter({ visible: true })).toHaveCSS('opacity', '1');
@@ -485,6 +511,22 @@ try {
       await page.keyboard.press('Escape');
       await expect(materialMenu).toBeHidden();
       await expect(attachment).toBeFocused();
+      await attachment.click();
+      await materialMenu.getByRole('menuitem', { name: '历史生成' }).click();
+      const history = page.getByRole('dialog', { name: '历史生成' });
+      await history.getByRole('button', { name: /帆布鞋 · 方案 1/ }).click();
+      await expect(history.getByRole('button', { name: '添加为参考' })).toBeEnabled();
+      await history.getByRole('button', { name: '添加为参考' }).click();
+      await expect(history).toBeHidden();
+      await expect(thumbnails.locator('img')).toHaveCount(1);
+      await expect(prompt).toHaveText(optimizedPrompt);
+      await attachment.click();
+      await materialMenu.getByRole('menuitem', { name: '历史生成' }).click();
+      await history.getByRole('button', { name: /帆布鞋 · 方案 1/ }).click();
+      await expect(history.getByRole('button', { name: '已添加' })).toBeDisabled();
+      await page.keyboard.press('Escape');
+      await thumbnails.getByRole('button', { name: '移除图片 1' }).click();
+      await expect(thumbnails).toHaveCount(0);
       if (photos.length) {
         await attachment.click();
         await materialMenu.getByRole('menuitem', { name: '选择商品实拍' }).click();
@@ -524,10 +566,20 @@ try {
       await uploadLocal(resolve(fixtureAssets, secondReference.label));
       await expect(thumbnails).toHaveText('');
       await expect(thumbnails.locator('img')).toHaveCount(2);
-      const preview = await thumbnails.locator('li').first().boundingBox();
-      expect(preview.width).toBeCloseTo(tile.width);
-      expect(preview.height).toBeCloseTo(tile.height);
-      expect(preview.y).toBeCloseTo((await attachment.boundingBox()).y);
+      const thumbnail = thumbnails.locator('li').first();
+      const thumbBox = await thumbnail.boundingBox();
+      expect(thumbBox.width).toBeLessThanOrEqual(44);
+      expect(thumbBox.y + thumbBox.height).toBeLessThanOrEqual((await prompt.boundingBox()).y);
+      await thumbnail.hover();
+      const hoverPreview = page.locator('.studio-material-preview img');
+      await expect(hoverPreview).toBeVisible();
+      await expect(hoverPreview).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => hoverPreview.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+      await expect.poll(async () => (await hoverPreview.boundingBox())?.width ?? 0)
+        .toBeGreaterThan(thumbBox.width);
+      await page.screenshot({ path: resolve(artifacts, `material-preview-${width}.png`), animations: 'disabled' });
+      await prompt.hover();
+      await expect(hoverPreview).toBeHidden();
       expect(writes.some((path) => path.endsWith('/facts'))).toBe(false);
       const casePrompt = '保留当前草稿的手写提示词。';
       await prompt.fill(casePrompt);
@@ -551,6 +603,12 @@ try {
       await expect(attachment).toBeFocused();
       await expect.poll(() => thumbnails.locator('img')
         .evaluateAll((images) => images.every((image) => image.naturalWidth > 0))).toBe(true);
+      if (materialsOnly) {
+        expect(errors).toEqual([]);
+        await page.close();
+        console.log(`${width}px: quick materials passed`);
+        continue;
+      }
       await prompt.fill('以@');
       await expect(mentions.getByRole('option')).toHaveCount(2);
       await expect(mentions).not.toContainText('.jpg');

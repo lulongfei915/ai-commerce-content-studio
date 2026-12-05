@@ -48,7 +48,11 @@ def version_for(
     query = (
         select(CreationOutput, Creation)
         .join(Creation)
-        .where(Creation.tenant_id == tenant, CreationOutput.id == identifier)
+        .where(
+            Creation.tenant_id == tenant,
+            CreationOutput.id == identifier,
+            CreationOutput.deleted_at.is_(None),
+        )
     )
     if lock:
         query = query.with_for_update().execution_options(populate_existing=True)
@@ -67,7 +71,11 @@ def list_versions(
         .join(PrivateFile, PrivateFile.id == CreationOutput.file_id)
         .join(Product, Product.id == Creation.product_id)
         .join(Task, Task.id == Creation.task_id)
-        .where(Creation.tenant_id == tenant, PrivateFile.tenant_id == tenant)
+        .where(
+            Creation.tenant_id == tenant,
+            PrivateFile.tenant_id == tenant,
+            CreationOutput.deleted_at.is_(None),
+        )
     )
     if status:
         query = query.where(CreationOutput.status == status)

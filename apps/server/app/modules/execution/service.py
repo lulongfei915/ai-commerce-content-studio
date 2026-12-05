@@ -48,6 +48,7 @@ class OutputState(BaseModel):
     result_size: str | None = None
     updated_at: datetime | None = None
     provider_status: str | None = None
+    deleted: bool = False
 
 
 class ExecutionState(BaseModel):
@@ -83,6 +84,7 @@ def state(db: Session, job: Execution) -> ExecutionState:
                     (s.updated_at or job.created_at).replace(tzinfo=timezone.utc) if video else None
                 ),
                 provider_status=s.provider_status if video else None,
+                deleted=o.deleted_at is not None,
             )
             for o, s in rows
         ],
@@ -318,7 +320,11 @@ def submit(
             "quality": (params.quality or "low") if params.provider == "gpt-image" else None,
         }
     snapshot["skip_review"] = is_studio_supervisor(db, tenant, user)
-    verify_sources(db, tenant, snapshot, allow_pending_canvas=not snapshot["skip_review"])
+    # Auto-approval still requires approved sources when the worker archives the result.
+    verify_sources(
+        db, tenant, snapshot,
+        allow_pending_canvas=draft.entry == "quick" or not snapshot["skip_review"],
+    )
     position = None
     if is_video:
         require_video_provider(settings)

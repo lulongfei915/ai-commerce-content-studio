@@ -12,6 +12,7 @@ function execution(status: string): BatchExecution {
       outputs: [{
         id: 'output', status, fee_state: 'reserved', error: null,
         provider_id: null, reserved_cents: 0, actual_cents: null,
+        deleted: false,
       }],
     },
   };

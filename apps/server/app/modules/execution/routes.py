@@ -105,6 +105,8 @@ def retry(
     step, output, job = lookup(db, identity.tenant.id, identifier)
     if not can_control_execution(identity, job.user_id):
         raise HTTPException(403, "permission_denied")
+    if output.deleted_at is not None:
+        raise HTTPException(404, "output_not_found")
     following = {"save_failed": "saving", "generation_failed": "queued"}
     if output.status not in following:
         raise HTTPException(409, "retry_unavailable")

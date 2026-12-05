@@ -30,7 +30,11 @@ const videoErrors: Record<string, string> = {
   media_probe_unavailable: '视频校验服务不可用，请联系管理员',
 };
 
-export function executionStatus(media: Job['media'], output: Pick<Output, 'status' | 'error' | 'result_size' | 'provider_status'>) {
+export function executionStatus(
+  media: Job['media'],
+  output: Pick<Output, 'status' | 'error' | 'result_size' | 'provider_status'> & Partial<Pick<Output, 'deleted'>>,
+) {
+  if (output.deleted) return '已删除';
   if (output.error === 'result_size_mismatch')
     return `尺寸不符${output.result_size ? `（${output.result_size.replace('x', '×')}）` : ''}`;
   if (media === 'image' && output.error === 'provider_timeout')
@@ -46,6 +50,7 @@ export function executionStatus(media: Job['media'], output: Pick<Output, 'statu
 }
 
 export function canRetryExecution(media: Job['media'], output: Output) {
+  if (output.deleted) return false;
   return (
     output.status === 'save_failed' ||
     (output.status === 'generation_failed' &&

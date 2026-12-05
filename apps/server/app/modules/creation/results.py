@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import datetime, timedelta
 from typing import Annotated, Literal, cast
 from uuid import UUID, uuid5
 
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.modules.assets.models import PrivateFile
 from app.modules.assets.preview import image_preview
 from app.modules.assets.routes import Storage, stream_private_file
+from app.modules.delivery.models import Adoption
 from app.modules.execution.access import can_control_execution
 from app.modules.execution.models import Execution, ImageStep
 from app.modules.identity.domain import Permission
@@ -23,6 +25,7 @@ from app.modules.identity.security import (
 from app.modules.identity.service import Identity
 from app.modules.identity.team import record
 from app.modules.products.schemas import ResourceId
+from app.modules.tasks.models import TaskReview
 from app.modules.tasks.service import get_task
 
 from .models import Creation, CreationOutput
@@ -30,6 +33,12 @@ from .models import Creation, CreationOutput
 router = APIRouter(prefix="/tasks/{task_id}/results", tags=["任务产出"])
 _ASSET_NAMESPACE = UUID("0b2805de-4e9a-4df7-9ffe-e572b7f31eb4")
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+UNDO_WINDOW = timedelta(seconds=30)
+REMOVABLE_STATUSES = {
+    "candidate", "pending_review", "approved", "rejected", "revoked",
+    "generation_failed", "result_unavailable", "save_failed", "cancelled",
+}
+ResultRemoval = Literal["allowed", "under_review", "adopted"]
 
 
 class ResultProgress(BaseModel):
@@ -69,6 +78,7 @@ class TaskResult(BaseModel):
     progress: ResultProgress | None = None
     display_name: str | None = None
     node_list_editable: bool | None = None
+    removal: ResultRemoval | None = None
 
 
 def file_ready(file: PrivateFile | None, version: int | None) -> bool:
@@ -81,18 +91,27 @@ def file_ready(file: PrivateFile | None, version: int | None) -> bool:
     )
 
 
-def pending_canvas_image(
+def quick_history_image(
     output: CreationOutput, owner: Creation, file: PrivateFile | None
 ) -> bool:
     return (
-        owner.entry == "canvas"
-        and owner.purpose != "video"
-        and output.status in ("candidate", "pending_review")
+        owner.purpose != "video"
+        and output.status in ("candidate", "pending_review", "approved")
         and file is not None
         and file.tenant_id == owner.tenant_id
         and file.content_type in IMAGE_TYPES
         and file.size_bytes <= 10 * 1024 * 1024
         and file_ready(file, output.file_version)
+    )
+
+
+def pending_canvas_image(
+    output: CreationOutput, owner: Creation, file: PrivateFile | None
+) -> bool:
+    return (
+        owner.entry == "canvas"
+        and output.status in ("candidate", "pending_review")
+        and quick_history_image(output, owner, file)
     )
 
 
@@ -113,6 +132,7 @@ def result_rows(
     version_id: str | None = None, version_ids: list[str] | None = None,
     newest_first: bool = False,
     include_approved_versions: set[str] | None = None,
+    product_id: str | None = None,
 ) -> Sequence[tuple[CreationOutput, Creation, PrivateFile | None]]:
     scope = Creation.task_id == task_id
     if include_approved_versions:
@@ -126,11 +146,14 @@ def result_rows(
         query = query.where(CreationOutput.id == version_id)
     if version_ids is not None:
         query = query.where(CreationOutput.id.in_(version_ids))
+    if product_id is not None:
+        query = query.where(Creation.product_id == product_id)
     if newest_first:
         query = query.outerjoin(
             Execution,
             (Execution.id == CreationOutput.execution_id) & (Execution.tenant_id == tenant),
         ).order_by(Execution.created_at.desc())
+    query = query.where(CreationOutput.deleted_at.is_(None))
     return [
         (output, owner, file)
         for output, owner, file in db.execute(
@@ -176,16 +199,40 @@ def result_view(output: CreationOutput, owner: Creation, file: PrivateFile | Non
     )
 
 
+def _under_review(
+    db: Session, tenant: str, task_id: str, *, lock: bool = False,
+) -> set[str]:
+    query = select(TaskReview.selections).where(
+        TaskReview.tenant_id == tenant,
+        TaskReview.task_id == task_id,
+        TaskReview.status == "pending_review",
+    )
+    if lock:
+        query = query.with_for_update()
+    return {identifier for selections in db.scalars(query) for identifier in selections.values()}
+
+
+def _removal(
+    output: CreationOutput, adopted: bool, under_review: set[str],
+) -> ResultRemoval | None:
+    if output.status not in REMOVABLE_STATUSES:
+        return None
+    if adopted:
+        return "adopted"
+    if output.id in under_review:
+        return "under_review"
+    return "allowed"
+
+
 def _scoped_results(
     db: Session, identity: Identity, task_id: str, scope: Literal["mine", "team"],
-    version_ids: list[str] | None,
+    version_ids: list[str] | None, editable: bool,
 ) -> list[TaskResult]:
     tenant = identity.tenant.id
-    # Archived legacy results can still be attributed through their stored file.
     submitter = func.coalesce(Execution.user_id, PrivateFile.created_by)
     query = (
         _result_query(tenant)
-        .add_columns(User.email, Execution.user_id, ImageStep)
+        .add_columns(User.email, submitter, ImageStep, Adoption.output_id)
         .outerjoin(
             Execution,
             (Execution.id == CreationOutput.execution_id)
@@ -197,8 +244,10 @@ def _scoped_results(
             ImageStep, (ImageStep.output_id == CreationOutput.id)
             & (ImageStep.execution_id == Execution.id),
         )
+        .outerjoin(Adoption, Adoption.output_id == CreationOutput.id)
         .where(
             Creation.task_id == task_id,
+            CreationOutput.deleted_at.is_(None),
             or_(PrivateFile.id.is_not(None), ImageStep.output_id.is_not(None)),
         )
         .order_by(
@@ -213,13 +262,18 @@ def _scoped_results(
 
     rows = []
     cancel_shown: set[str] = set()
+    can_remove = editable and Permission.CREATE in identity.grants
+    under_review = _under_review(db, tenant, task_id) if can_remove else set()
     # SQLAlchemy does not preserve the tuple type across add_columns.
     typed_query = cast(Select[
-        CreationOutput, Creation, PrivateFile | None, str | None, str | None, ImageStep | None
+        CreationOutput, Creation, PrivateFile | None, str | None, str | None,
+        ImageStep | None, str | None,
     ], query)
-    for output, owner, file, name, user_id, step in db.execute(typed_query):
+    for output, owner, file, name, user_id, step, adoption in db.execute(typed_query):
         result = result_view(output, owner, file)
         result.submitter_name = name
+        if can_remove and user_id == identity.user.id:
+            result.removal = _removal(output, adoption is not None, under_review)
         if file is None and step is not None and user_id is not None:
             can_control = can_control_execution(identity, user_id)
             can_cancel = (
@@ -249,13 +303,24 @@ def list_task_results(
     version_id: Annotated[list[ResourceId] | None, Query(max_length=100)] = None,
     scope: Literal["mine", "team"] | None = None,
     node_list: bool = False,
+    history_product: ResourceId | None = None,
 ) -> list[TaskResult]:
     require_permission(identity, Permission.VIEW)
     tenant = identity.tenant.id
     task = get_task(db, tenant, task_id)
+    if history_product is not None:
+        response.headers["Cache-Control"] = "no-store"
+        return [
+            result_view(output, owner, file)
+            for output, owner, file in result_rows(
+                db, tenant, task_id, version_ids=version_id, newest_first=True,
+                product_id=history_product,
+            )
+            if quick_history_image(output, owner, file)
+        ]
     if scope is not None:
         response.headers["Cache-Control"] = "no-store"
-        return _scoped_results(db, identity, task_id, scope, version_id)
+        return _scoped_results(db, identity, task_id, scope, version_id, task.status != "archived")
     rows = result_rows(db, tenant, task_id, version_ids=version_id, newest_first=node_list)
     if node_list:
         response.headers["Cache-Control"] = "no-store"
@@ -268,6 +333,70 @@ def list_task_results(
             result.node_list_editable = can_control_execution(identity, file.created_by)
         results.append(result)
     return results
+
+
+def _owned_result(
+    task_id: str, version_id: str, identity: Identity, db: Session,
+) -> CreationOutput:
+    require_permission(identity, Permission.CREATE)
+    tenant = identity.tenant.id
+    get_task(db, tenant, task_id, lock=True)
+    query = cast(Select[CreationOutput, Creation, PrivateFile | None, str | None], (
+        _result_query(tenant)
+        .add_columns(Execution.user_id)
+        .outerjoin(
+            Execution,
+            (Execution.id == CreationOutput.execution_id)
+            & (Execution.tenant_id == tenant)
+            & (Execution.creation_id == Creation.id),
+        )
+        .where(Creation.task_id == task_id, CreationOutput.id == version_id)
+        .with_for_update(of=CreationOutput)
+        .execution_options(populate_existing=True)
+    ))
+    row = db.execute(query).first()
+    if row is None:
+        raise HTTPException(404, "result_not_found")
+    output, _, file, submitter = row
+    if (submitter or (file.created_by if file else None)) != identity.user.id:
+        raise HTTPException(403, "permission_denied")
+    return output
+
+
+@router.delete("/{version_id}", status_code=204)
+def delete_task_result(
+    task_id: str, version_id: str, identity: WriteIdentity, db: Database,
+) -> Response:
+    output = _owned_result(task_id, version_id, identity, db)
+    if output.deleted_at is None:
+        adopted = db.scalar(
+            select(Adoption.output_id).where(Adoption.output_id == version_id).with_for_update()
+        )
+        review = _under_review(db, identity.tenant.id, task_id, lock=True)
+        removal = _removal(output, adopted is not None, review)
+        if removal != "allowed":
+            raise HTTPException(409, {
+                "adopted": "result_adopted",
+                "under_review": "result_under_review",
+            }.get(removal or "", "result_delete_unavailable"))
+        output.deleted_at = datetime.utcnow()
+        record(db, identity, "删除创作结果", version_id)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/{version_id}/restore", status_code=204)
+def restore_task_result(
+    task_id: str, version_id: str, identity: WriteIdentity, db: Database,
+) -> Response:
+    output = _owned_result(task_id, version_id, identity, db)
+    if output.deleted_at is not None:
+        if datetime.utcnow() - output.deleted_at >= UNDO_WINDOW:
+            raise HTTPException(409, "result_restore_expired")
+        output.deleted_at = None
+        record(db, identity, "撤销删除创作结果", version_id)
+    db.commit()
+    return Response(status_code=204)
 
 
 class ResultName(BaseModel):
