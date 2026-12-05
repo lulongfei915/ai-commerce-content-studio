@@ -208,6 +208,9 @@ try {
         contentType: 'image/jpeg',
       });
       if (path === '/executions/job') return reply(job);
+      if (path === '/files/uploads' && method === 'GET') return reply([{
+        id: 'library-file', filename: '上传参考.jpg', content_type: 'image/jpeg', version: 2,
+      }]);
       if (method === 'GET') return reply([]);
 
       writes.push(`${method} ${path}`);
@@ -247,6 +250,17 @@ try {
             file_id: licensedCase.file_id, label: licensedCase.name,
           };
           draft = { ...draft, references: [...draft.references, added], version: draft.version + 1 };
+          return reply(draft);
+        }
+        if (data.source_id === 'library-file') {
+          expect(data).toEqual({
+            kind: 'upload', source_id: 'library-file', source_version: 2, file_version: 2,
+            expected_version: draft.version,
+          });
+          draft = { ...draft, version: draft.version + 1, references: [...draft.references, {
+            ...reference, id: 'library-ref', file_id: 'library-file', source_id: 'library-file',
+            file_version: 2, source_version: 2, label: '上传参考.jpg',
+          }] };
           return reply(draft);
         }
         const added = skuPhotos.find((photo) => photo.file_id === data.source_id) ??
@@ -535,7 +549,7 @@ try {
     await page.keyboard.press('Escape');
     await expect(dimensions).toHaveCount(0);
     await expect(specs).toBeFocused();
-    await verifyCountGrid();
+    if (!materialsOnly) await verifyCountGrid();
     expect(writes).toEqual([]);
     await specs.click();
     await prompt.click();
@@ -566,7 +580,7 @@ try {
 
       await attachment.click();
       await expect(materialMenu.getByRole('menuitem')).toHaveText([
-        '选择商品实拍', '从案例灵感选取', '本地上传', '历史生成',
+        '选择商品实拍', '从案例灵感选取', '本地上传', '资产库',
       ]);
       await expect(materialMenu).toBeInViewport({ ratio: 1 });
       await expect(page.locator('.studio-material-menu').filter({ visible: true })).toHaveCSS('opacity', '1');
@@ -575,19 +589,32 @@ try {
       await expect(materialMenu).toBeHidden();
       await expect(attachment).toBeFocused();
       await attachment.click();
-      await materialMenu.getByRole('menuitem', { name: '历史生成' }).click();
-      const history = page.getByRole('dialog', { name: '历史生成' });
+      await materialMenu.getByRole('menuitem', { name: '资产库' }).click();
+      const history = page.getByRole('dialog', { name: '资产库' });
+      await expect(history).toBeInViewport({ ratio: 1 });
+      await expect(history.getByRole('button', { name: '历史生成' })).toHaveAttribute('aria-pressed', 'true');
       await history.getByRole('button', { name: /帆布鞋 · 方案 1/ }).click();
+      await page.screenshot({ path: resolve(artifacts, `asset-library-${width}.png`), animations: 'disabled' });
       await expect(history.getByRole('button', { name: '添加为参考' })).toBeEnabled();
       await history.getByRole('button', { name: '添加为参考' }).click();
       await expect(history).toBeHidden();
       await expect(thumbnails.locator('img')).toHaveCount(1);
       await expect(prompt).toHaveText(optimizedPrompt);
       await attachment.click();
-      await materialMenu.getByRole('menuitem', { name: '历史生成' }).click();
+      await materialMenu.getByRole('menuitem', { name: '资产库' }).click();
       await history.getByRole('button', { name: /帆布鞋 · 方案 1/ }).click();
       await expect(history.getByRole('button', { name: '已添加' })).toBeDisabled();
       await page.keyboard.press('Escape');
+      await thumbnails.getByRole('button', { name: '移除图片 1' }).click();
+      await expect(thumbnails).toHaveCount(0);
+      await attachment.click();
+      await materialMenu.getByRole('menuitem', { name: '资产库' }).click();
+      await history.getByRole('button', { name: '我上传的' }).click();
+      await history.getByRole('button', { name: '上传参考.jpg', exact: true }).click();
+      await history.getByRole('button', { name: '添加为参考' }).click();
+      await expect(history).toBeHidden();
+      await expect(thumbnails.locator('img')).toHaveCount(1);
+      await expect(prompt).toHaveText(optimizedPrompt);
       await thumbnails.getByRole('button', { name: '移除图片 1' }).click();
       await expect(thumbnails).toHaveCount(0);
       if (photos.length) {
@@ -634,7 +661,7 @@ try {
       expect(thumbBox.width).toBeLessThanOrEqual(44);
       expect(thumbBox.y + thumbBox.height).toBeLessThanOrEqual((await prompt.boundingBox()).y);
       await thumbnail.hover();
-      const hoverPreview = page.locator('.studio-material-preview img');
+      const hoverPreview = page.locator(`.studio-material-preview img[src$="/${reference.id}/preview"]`);
       await expect(hoverPreview).toBeVisible();
       await expect(hoverPreview).toBeInViewport({ ratio: 1 });
       await expect.poll(() => hoverPreview.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);

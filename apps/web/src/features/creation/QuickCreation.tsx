@@ -20,7 +20,7 @@ import { CanvasPromptField } from './CanvasPromptField';
 import { QuickMaterialMenu, QuickPhotoPicker, SelectedQuickMaterials } from './QuickMaterials';
 import { QuickParameterPopover } from './QuickParameterPopover';
 import { QuickParameters } from './QuickParameters';
-import { TaskResultPicker } from './TaskResultPicker';
+import { CreationAssetLibrary } from './CreationAssetLibrary';
 import {
   actionError,
   addProductPhotoReference,
@@ -83,7 +83,7 @@ export function QuickCreation({
   execution,
   onSubmitting,
 }: Props) {
-  const [panel, setPanel] = useState<'photos' | 'inspiration' | 'template' | 'history'>();
+  const [panel, setPanel] = useState<'photos' | 'inspiration' | 'template' | 'library'>();
   const [feedback, setFeedback] = useState<{ id: string; message: string; error?: boolean }>();
   const [optimizing, setOptimizing] = useState(false);
   const isVideo = purpose === 'video';
@@ -309,15 +309,15 @@ export function QuickCreation({
           />
         </div>
         <div className="studio-toolbar">
-          <QuickMaterialMenu quick disabled={disabled} onPhotos={() => {
+          <QuickMaterialMenu disabled={disabled} onPhotos={() => {
             setFeedback(undefined);
             setPanel('photos');
           }} onCases={() => {
             setFeedback(undefined);
             setPanel('inspiration');
-          }} onResults={() => {
+          }} onLibrary={() => {
             setFeedback(undefined);
-            setPanel('history');
+            setPanel('library');
           }} onUpload={openLocalUpload} />
           <b>
             {isVideo ? <VideoCameraOutlined aria-hidden="true" /> : <PictureOutlined aria-hidden="true" />}{' '}
@@ -431,20 +431,11 @@ export function QuickCreation({
           />
         </Modal>
       )}
-      {panel === 'history' && (
-        <Modal title="历史生成" busy={disabled} onClose={closePromptTool}>
-          {editorFeedback?.error && <p role="alert" className="work-error">{editorFeedback.message}</p>}
-          <TaskResultPicker key={product.id} task={task} sku={product.id} canPlayVideo={false}
-            busy={disabled} showThumbnails historyFiles={new Set(references.map((ref) => ref.file_id))}
-            referenceLabel="添加为参考"
-            onReference={(result) => addMaterial((draft) =>
-              draftWrite(draft, token, '/references', {
-                kind: 'result', source_id: result.version_id,
-                source_version: result.version, file_version: result.file_version ?? undefined,
-              }),
-            )}
-          />
-        </Modal>
+      {panel === 'library' && (
+        <CreationAssetLibrary key={product.id} taskId={task.id} productId={product.id} sku={product.sku}
+          video={isVideo} references={references} busy={disabled}
+          error={editorFeedback?.error ? editorFeedback.message : undefined} onClose={closePromptTool}
+          onAdd={(operation) => addMaterial((draft) => operation(draft, token))} />
       )}
     </section>
   );

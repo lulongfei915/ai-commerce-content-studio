@@ -58,3 +58,37 @@ def test_quick_can_generate_again_with_its_own_previous_image(client, db, monkey
     )
     assert rejected.status_code == 422
     assert rejected.json()["detail"]["code"] == "reference_not_ready"
+
+
+def test_canvas_history_matches_target_sku_status_and_lineage(client, db):
+    headers, red, blue, task = setup_task(client, db)
+    target = create_draft(client, headers, task, red, purpose="video")
+    source = create_draft(client, headers, task, red)
+    quick = create_draft(client, headers, task, red, entry="quick")
+    other = create_draft(client, headers, task, blue)
+    for identifier, draft, status in (
+        ("canvas-history", source, "pending_review"),
+        ("quick-pending", quick, "pending_review"),
+        ("quick-approved", quick, "approved"),
+        ("other-sku", other, "approved"),
+    ):
+        photo(db, identifier, "alpha", "alice")
+        db.add(CreationOutput(
+            id=identifier, creation_id=draft["id"], execution_id=f"{identifier}-job",
+            output_index=0, version=1, status=status, file_id=identifier, file_version=2,
+        ))
+    db.commit()
+    path = f"{API}/tasks/{task['id']}/results"
+    response = client.get(path, params={"history_creation": target["id"]})
+    assert response.status_code == 200, response.text
+    assert {item["version_id"] for item in response.json()} == {"canvas-history", "quick-approved"}
+    source_history = client.get(path, params={"history_creation": source["id"]})
+    assert [item["version_id"] for item in source_history.json()] == ["quick-approved"]
+    added = client.post(
+        f"{API}/creations/{target['id']}/references", headers=headers,
+        json={
+            "expected_version": target["version"], "kind": "result",
+            "source_id": "canvas-history", "file_version": 2, "source_version": 1,
+        },
+    )
+    assert added.status_code == 200, added.text

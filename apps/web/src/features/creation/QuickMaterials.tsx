@@ -12,14 +12,14 @@ import './quick-materials.css';
 
 const materialPopup = (node: HTMLElement) => node.closest('dialog') ?? document.body;
 
-export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onResults, canvas, quick }: {
+export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onResults, onLibrary, canvas }: {
   disabled: boolean;
   onPhotos: () => void;
   onCases?: () => void;
   onUpload: () => void;
   onResults?: () => void;
+  onLibrary?: () => void;
   canvas?: 'image' | 'video';
-  quick?: boolean;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -43,7 +43,10 @@ export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onRes
           { key: 'upload', icon: <UploadOutlined aria-hidden="true" />, label: '本地上传' },
           ...(onResults ? [{
             key: 'results', icon: <FolderOpenOutlined aria-hidden="true" />,
-            label: quick ? '历史生成' : '任务作品',
+            label: '任务作品',
+          }] : []),
+          ...(onLibrary ? [{
+            key: 'library', icon: <FolderOpenOutlined aria-hidden="true" />, label: '资产库',
           }] : []),
         ],
         onClick: ({ key }) => {
@@ -53,6 +56,7 @@ export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onRes
           if (key === 'cases') onCases?.();
           if (key === 'upload') onUpload();
           if (key === 'results') onResults?.();
+          if (key === 'library') onLibrary?.();
         },
       }}
     >

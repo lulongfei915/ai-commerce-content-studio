@@ -272,11 +272,20 @@ try {
         return ok(!video && imageStatus
           ? [{ id: 'job', media: 'image', outputs: [{ id: 'o', status: imageStatus }] }] : []);
       if (path === '/tasks/t/results') {
+        if (materialsOnly && new URL(req.url()).searchParams.has('history_creation')) {
+          assert.equal(new URL(req.url()).searchParams.get('history_creation'), 'd');
+          return ok([{
+            version_id: 'history-image', version: 1, file_id: 'history-file', file_version: 1,
+            label: '历史参考图', media: 'image', previewable: true,
+          }]);
+        }
         return ok(videoReady ? [{
           asset_id: 'asset', version_id: 'o', version: 1, file_version: 1,
           label: '验证视频.mp4', media: 'video', status: 'pending_review', previewable: true,
         }] : []);
       }
+      if (materialsOnly && path === '/tasks/t/results/history-image/preview')
+        return route.fulfill({ path: fixturePhoto, contentType: 'image/jpeg' });
       if (path === '/templates')
         return ok({ items: video ? [videoTemplate] : [], next_cursor: null });
       if (path === '/cases') {
@@ -986,7 +995,7 @@ try {
     const start = page.getByRole('group', { name: '开始创作' });
     const hint = start.getByText('双击画布，添加节点');
     const entries = start.getByRole('button');
-    await expect(entries).toHaveCount(3, { timeout: 15000 }).catch(async (error) => {
+    if (!materialsOnly) await expect(entries).toHaveCount(3, { timeout: 15000 }).catch(async (error) => {
       console.error(await page.locator('body').innerText());
       throw error;
     });
@@ -1001,7 +1010,7 @@ try {
       const prompt = editor.getByRole('textbox', { name: '提示词' });
       await prompt.fill('保留手写提示词。');
       await upload.click();
-      await expect(menu.getByRole('menuitem')).toHaveText(['选择商品实拍', '从案例灵感选取', '本地上传']);
+      await expect(menu.getByRole('menuitem')).toHaveText(['选择商品实拍', '从案例灵感选取', '本地上传', '资产库']);
       await expect(menu).toHaveCSS('background-color', 'rgb(40, 41, 44)');
       await expect(menu).toBeInViewport({ ratio: 1 });
       await page.screenshot({ path: resolve(artifacts, `materials-${width}.png`), animations: 'disabled' });
@@ -1055,13 +1064,24 @@ try {
       await target.click();
       const videoEditor = page.getByRole('dialog', { name: '视频生成', exact: true });
       await videoEditor.getByRole('button', { name: '上传参考素材' }).click();
-      await expect(menu.getByRole('menuitem')).toHaveCount(3);
+      await expect(menu.getByRole('menuitem')).toHaveCount(4);
       const videoFile = page.waitForEvent('filechooser');
       await menu.getByRole('menuitem', { name: '本地上传' }).click();
       const videoChooser = await videoFile;
       assert.match(await videoChooser.element().getAttribute('accept'), /video\/mp4/);
       await videoChooser.setFiles({ name: 'clip.mp4', mimeType: 'video/mp4', buffer: Buffer.from('fixture') });
       await expect(videoEditor.getByRole('button', { name: '插入参考 1 标签' })).toBeVisible();
+      await videoEditor.getByRole('button', { name: '上传参考素材' }).click();
+      await menu.getByRole('menuitem', { name: '资产库' }).click();
+      const library = page.getByRole('dialog', { name: '资产库' });
+      await expect(library).toBeInViewport({ ratio: 1 });
+      await library.getByRole('button', { name: '我上传的' }).click();
+      await expect(library.getByRole('status')).toHaveText('暂无可引用的上传素材');
+      await library.getByRole('button', { name: '历史生成' }).click();
+      await library.getByRole('button', { name: '历史参考图' }).click();
+      await library.getByRole('button', { name: '添加为参考' }).click();
+      await expect(library).toBeHidden();
+      assert.equal(writes.at(-1).source_id, 'history-image');
       await page.close();
       console.log(`${width}px: canvas photo, case and local upload sources passed`);
       continue;

@@ -46,6 +46,30 @@ def result_reference_status_allowed(
     )
 
 
+def references_creation(
+    db: Session, tenant: str, source: str, target: str, *, lock: bool = False,
+) -> bool:
+    pending = [source]
+    visited: set[str] = set()
+    while pending:
+        identifier = pending.pop()
+        if identifier == target:
+            return True
+        if identifier in visited:
+            continue
+        visited.add(identifier)
+        ancestor = db.get(Creation, identifier, populate_existing=lock, with_for_update=lock)
+        if ancestor is None:
+            continue
+        outputs = [ref["source_id"] for ref in ancestor.references if ref["kind"] == "result"]
+        if outputs:
+            query = select(CreationOutput.creation_id).join(
+                Creation, Creation.id == CreationOutput.creation_id
+            ).where(CreationOutput.id.in_(outputs), Creation.tenant_id == tenant)
+            pending.extend(db.scalars(query.with_for_update() if lock else query))
+    return False
+
+
 def output_source(
     db: Session, draft: Creation, identifier: str, field: str, *, allow_pending_canvas: bool
 ) -> CreationOutput:
@@ -71,31 +95,10 @@ def output_source(
     )
     file = db.get(PrivateFile, output.file_id) if output.file_id else None
     # Quick history points to a completed execution, which may belong to this same draft.
-    pending = [] if is_quick_history_source(output, source, file, target) else [source.id]
-    visited: set[str] = set()
-    while pending:
-        identifier = pending.pop()
-        if identifier == draft.id:
-            reject(field, "reference_cycle")
-        if identifier in visited:
-            continue
-        visited.add(identifier)
-        ancestor = db.get(Creation, identifier, populate_existing=True, with_for_update=True)
-        if ancestor is None:
-            continue
-        outputs = [ref["source_id"] for ref in ancestor.references if ref["kind"] == "result"]
-        if outputs:
-            pending.extend(
-                db.scalars(
-                    select(CreationOutput.creation_id)
-                    .join(Creation, Creation.id == CreationOutput.creation_id)
-                    .where(
-                        CreationOutput.id.in_(outputs),
-                        Creation.tenant_id == draft.tenant_id,
-                    )
-                    .with_for_update()
-                )
-            )
+    if not is_quick_history_source(output, source, file, target) and references_creation(
+        db, draft.tenant_id, source.id, draft.id, lock=True,
+    ):
+        reject(field, "reference_cycle")
     if output.file_id is None or not result_reference_status_allowed(output, source, file, target):
         reject(field, "reference_not_ready")
     from app.modules.execution.models import Execution

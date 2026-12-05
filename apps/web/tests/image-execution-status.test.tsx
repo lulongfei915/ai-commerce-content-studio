@@ -142,7 +142,7 @@ test('the video composer keeps queue controls and leaves failure reasons off the
   }} values={{ ...values, video: defaultVideo }} busy={false} dangling={false} promptField={null} references={null}
     feedback={null} onSaved={noop} onInsertPreset={() => true} onRememberCaret={noop}
     onChangeParameters={noop} onTemplate={noop} onClearTemplate={noop} onCase={noop}
-    onUpload={noop} onPhotos={noop} onResetParameters={noop} onGenerate={async () => {}} />;
+    onUpload={noop} onPhotos={noop} onLibrary={noop} onResetParameters={noop} onGenerate={async () => {}} />;
   const { rerender } = render(composer(output));
   const footer = within(screen.getByRole('group', { name: '生成设置' }));
   expect(footer.getByRole('button', { name: '排队中' })).toBeDisabled();

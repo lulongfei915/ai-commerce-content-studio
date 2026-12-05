@@ -9,6 +9,7 @@ import { ParametersFields } from './ParametersFields';
 import { ReferenceStrip } from './ReferenceStrip';
 import { CanvasComposer } from './CanvasComposer';
 import { QuickPhotoPicker } from './QuickMaterials';
+import { CreationAssetLibrary } from './CreationAssetLibrary';
 import { CanvasPromptField, DraftPromptField, type CanvasMentionMaterial } from './CanvasPromptField';
 import { promptLimit, referencePattern, referenceTag } from './canvasPromptReferences';
 import type { CanvasPromptHandle } from './useCanvasPromptEditor';
@@ -76,7 +77,7 @@ export function CreationEditor({
   const canvasPrompt = useRef<CanvasPromptHandle>(null);
   const text = useRef<HTMLTextAreaElement>(null);
   const localFile = useRef<HTMLInputElement>(null);
-  const [picker, setPicker] = useState<'case' | 'template' | 'photos'>();
+  const [picker, setPicker] = useState<'case' | 'template' | 'photos' | 'library'>();
   const [working, setBusy] = useState(false);
   const busy = working || externalBusy;
   const [error, setError] = useState('');
@@ -419,6 +420,10 @@ export function CreationEditor({
             run(() => draftWrite(draft, token, '/template/clear', {}), 'references')
           }
           onUpload={openCanvasUpload}
+          onLibrary={() => {
+            setError('');
+            setPicker('library');
+          }}
           onPhotos={() => {
             setError('');
             setPicker('photos');
@@ -473,6 +478,15 @@ export function CreationEditor({
           onAdd={addPhotos}
           onUpload={openCanvasUpload}
         />
+      )}
+      {picker === 'library' && (
+        <CreationAssetLibrary taskId={draft.task_id} productId={product.id} sku={product.sku}
+          canvasId={draft.id} video={isVideo} references={draft.references} busy={busy} error={error}
+          onClose={() => {
+            setError('');
+            setPicker(undefined);
+          }}
+          onAdd={(operation) => run(() => operation(draft, token), 'references')} />
       )}
       {picker === 'case' && (
         <Modal title="添加案例参考" onClose={() => setPicker(undefined)} busy={busy}>

@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import Select, or_, select
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
@@ -21,8 +21,10 @@ from app.modules.identity.security import (
     WriteIdentity,
     require_permission,
 )
+from app.modules.products.models import ProductPhotoBinding
 
 from .models import PrivateFile
+from .preview import image_preview
 from .schemas import MediaFile, UploadRequest, UploadReservation
 from .service import (
     FileError,
@@ -61,6 +63,57 @@ def create_upload(
         return reserve_file(db, identity.tenant.id, identity.user.id, data, settings)
     except FileError as exc:
         raise HTTPException(exc.status, exc.code) from exc
+
+
+def _personal_uploads(tenant: str, user: str, include_video: bool) -> Select[PrivateFile]:
+    images = (
+        PrivateFile.content_type.in_(("image/jpeg", "image/png", "image/webp"))
+        & (PrivateFile.size_bytes <= 10 * 1024 * 1024)
+    )
+    return select(PrivateFile).where(
+        PrivateFile.tenant_id == tenant,
+        PrivateFile.created_by == user,
+        PrivateFile.status == "ready",
+        PrivateFile.width.is_not(None),
+        PrivateFile.height.is_not(None),
+        # Local uploads are stored under tenant/file; generated outputs use a separate prefix.
+        PrivateFile.object_key.like(PrivateFile.tenant_id + "/" + PrivateFile.id + "/%"),
+        ~select(ProductPhotoBinding.file_id).where(
+            ProductPhotoBinding.tenant_id == tenant, ProductPhotoBinding.file_id == PrivateFile.id
+        ).exists(),
+        or_(images, PrivateFile.content_type == "video/mp4") if include_video else images,
+    )
+
+
+@router.get("/uploads", operation_id="listMyUploads")
+def list_my_uploads(
+    response: Response, identity: ActiveIdentity, db: Database, include_video: bool = False,
+) -> list[MediaFile]:
+    require_permission(identity, Permission.VIEW)
+    response.headers["Cache-Control"] = "private, no-store"
+    query = _personal_uploads(identity.tenant.id, identity.user.id, include_video)
+    return [metadata(item) for item in db.scalars(query.order_by(
+        PrivateFile.expires_at.desc(), PrivateFile.id,
+    ))]
+
+
+@router.get("/uploads/{file_id}/preview", response_class=Response, operation_id="previewMyUpload")
+def preview_my_upload(
+    file_id: str, request: Request, identity: ActiveIdentity, db: Database, storage: Storage,
+    detailed: bool = False,
+) -> Response:
+    require_permission(identity, Permission.VIEW)
+    query = _personal_uploads(identity.tenant.id, identity.user.id, True)
+    item = db.scalar(query.where(PrivateFile.id == file_id))
+    if item is None or item.object_key is None:
+        raise HTTPException(404, "file_not_found")
+    if item.content_type == "video/mp4":
+        return stream_private_file(
+            item, request, identity, db, storage, inline=True, permission=Permission.VIEW,
+        )
+    key = item.object_key
+    db.rollback()
+    return image_preview(storage, key, edge=2048 if detailed else 384)
 
 
 @router.put(

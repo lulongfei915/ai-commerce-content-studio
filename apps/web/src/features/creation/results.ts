@@ -25,8 +25,8 @@ export function getTaskResults(task: string, signal: AbortSignal, scope?: Result
   return apiFetch<TaskResult[]>(`${path(task)}${query}`, { signal });
 }
 
-export function getQuickHistory(task: string, product: string, signal: AbortSignal) {
-  const query = new URLSearchParams({ history_product: product });
+export function getQuickHistory(task: string, product: string, signal: AbortSignal, canvasId?: string) {
+  const query = new URLSearchParams(canvasId ? { history_creation: canvasId } : { history_product: product });
   return apiFetch<TaskResult[]>(`${path(task)}?${query}`, { signal });
 }
 

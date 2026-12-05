@@ -155,3 +155,26 @@ def test_viewer_cannot_upload_and_writes_require_csrf(media: TestClient, picture
         ).status_code
         == 403
     )
+
+
+def test_my_uploads_lists_and_previews_only_my_ready_uploads(
+    media: TestClient, picture: bytes
+) -> None:
+    token = login(media, "dina")
+    ready = reserve(media, token, len(picture))
+    reserve(media, token, len(picture))
+    assert upload(media, ready, token, picture) == 204
+    assert media.post(
+        f"/api/v1/files/{ready}/complete", headers={"X-CSRF-Token": token}
+    ).status_code == 200
+
+    path = "/api/v1/files/uploads"
+    response = media.get(path)
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()] == [ready]
+    preview = f"{path}/{ready}/preview"
+    assert media.get(preview).status_code == 200
+    for account, workspace in (("vern", "alpha"), ("bob", "beta")):
+        login(media, account, workspace)
+        assert media.get(path).json() == []
+        assert media.get(preview).status_code == 404

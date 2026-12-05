@@ -325,10 +325,35 @@ def list_task_results(
     scope: Literal["mine", "team"] | None = None,
     node_list: bool = False,
     history_product: ResourceId | None = None,
+    history_creation: ResourceId | None = None,
 ) -> list[TaskResult]:
     require_permission(identity, Permission.VIEW)
     tenant = identity.tenant.id
     task = get_task(db, tenant, task_id)
+    if history_creation is not None:
+        from .lineage import references_creation, result_reference_status_allowed
+        from .service import get_creation
+
+        draft = get_creation(db, tenant, history_creation, user=identity.user.id)
+        if draft.task_id != task_id or draft.entry != "canvas":
+            raise HTTPException(404, "creation_not_found")
+        response.headers["Cache-Control"] = "no-store"
+        target = {"entry": draft.entry, "task_id": task_id, "product_id": draft.product_id}
+        allowed_sources: dict[str, bool] = {}
+        history = []
+        for output, owner, file in result_rows(
+            db, tenant, task_id, version_ids=version_id, newest_first=True,
+            product_id=draft.product_id,
+        ):
+            if not quick_history_image(output, owner, file) or not result_reference_status_allowed(
+                output, owner, file, target,
+            ):
+                continue
+            if owner.id not in allowed_sources:
+                allowed_sources[owner.id] = not references_creation(db, tenant, owner.id, draft.id)
+            if allowed_sources[owner.id]:
+                history.append(result_view(output, owner, file))
+        return history
     if history_product is not None:
         response.headers["Cache-Control"] = "no-store"
         return [

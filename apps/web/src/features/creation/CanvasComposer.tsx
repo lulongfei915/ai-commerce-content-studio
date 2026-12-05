@@ -39,6 +39,7 @@ type Props = {
   onCase: () => void;
   onUpload: () => void;
   onPhotos: () => void;
+  onLibrary: () => void;
   onResetParameters: () => void;
   onGenerate: (submit: (draft: Draft) => Promise<void>) => Promise<void>;
 };
@@ -90,7 +91,8 @@ export function CanvasComposer(props: Props) {
       <div className="composer-writing-surface">
         <div className="composer-prompt-actions" role="group" aria-label="编辑工具">
           <QuickMaterialMenu canvas={isVideo ? 'video' : 'image'} disabled={busy}
-            onPhotos={props.onPhotos} onCases={props.onCase} onUpload={props.onUpload} />
+            onPhotos={props.onPhotos} onCases={props.onCase} onUpload={props.onUpload}
+            onLibrary={props.onLibrary} />
           {props.canvasReference}
           <button type="button" disabled={busy} onPointerDown={props.onRememberCaret} onClick={() => setSection('presets')}>
             <EditOutlined aria-hidden="true" /> 预设提示词
