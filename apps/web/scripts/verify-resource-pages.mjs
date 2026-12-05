@@ -171,41 +171,41 @@ try {
     await page.getByRole('button', { name: '公司素材', exact: true }).click();
     await expect(page.getByText(/跨任务浏览 ·/)).toBeVisible();
     await expect(page.locator('.library-count')).toBeVisible();
-    const countBox = await page.locator('.library-count').boundingBox();
-    const chipBox = await page.getByRole('button', { name: /仅已批准/ }).boundingBox();
-    assert.ok(chipBox.y >= countBox.y + countBox.height);
+    const assetType = page.getByRole('combobox', { name: '素材类型' });
+    await expect(assetType).toHaveValue('');
+    await expect(page.getByRole('button', { name: /更多筛选/ })).toHaveCount(0);
     await expect.poll(() => page.locator('.library-gallery img').first().evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
     await shoot(`library-filters-${width}`);
-    await page.getByRole('button', { name: '更多筛选' }).click();
-    await expect(page.getByLabel('素材审核状态')).toHaveValue('approved');
+    await assetType.selectOption('image');
     const libraryCard = page.locator('.library-gallery article').first();
-    await libraryCard.getByRole('button', { name: '来源与版本', exact: true }).click();
-    const source = page.getByRole('dialog', { name: '公司素材 · 来源与版本' });
-    await expect(source.getByText('输入依据', { exact: true })).toBeVisible();
+    await libraryCard.hover();
+    await libraryCard.getByRole('button', { name: '查看素材详情', exact: true }).click();
+    const source = page.getByRole('dialog', { name: '公司素材详情' });
+    await expect(source.getByText('来源任务', { exact: true })).toBeVisible();
+    await expect(source.getByText('输入依据', { exact: true })).toBeHidden();
     await expect
       .poll(() => source.locator('img').evaluate((img) => img.naturalWidth))
       .toBeGreaterThan(0);
     await expect(source.getByText('采用至交付')).toHaveCount(0);
     await shoot(`library-source-${width}`);
+    // Keep this smoke test in the confirmation flow, even if there is one eligible draft.
+    const targetsPath = '**/api/v1/assets/*/reference-targets?*';
+    await page.route(targetsPath, route => route.fulfill({ json: [] }));
     await source.getByRole('button', { name: '引用至制作' }).click();
     const target = page.getByRole('dialog', { name: '引用到当前制作' });
-    await expect(target.getByText(/正在读取制作目标/)).toHaveCount(0);
-    await expect(target.getByRole('button', { name: /确认引用|新建草稿.*引用/ })).toBeEnabled();
+    await expect(target.getByRole('button', { name: /加入商品并引用|新建草稿并引用/ })).toBeEnabled();
     await shoot(`library-target-${width}`);
     await target.getByRole('button', { name: '取消' }).click();
+    await libraryCard.hover();
     await libraryCard.getByRole('button', { name: '引用至制作', exact: true }).click();
     await expect(target).toBeVisible();
     await page.keyboard.press('Escape');
-    await page.getByLabel('素材审核状态').selectOption('revoked');
-    await page.getByRole('button', { name: '重置筛选' }).click();
-    await expect(page.getByLabel('素材审核状态')).toHaveValue('approved');
+    await assetType.selectOption('');
     // Exercise the missing-SKU path without adding products to the live preview task.
-    const targetsPath = '**/api/v1/assets/*/reference-targets?*';
     const createPath = '**/api/v1/assets/*/reference-draft';
     const draftsPath = '**/api/v1/tasks/*/creations?*';
     const skuCard = page.locator('.library-gallery article').filter({ hasText: 'RED-MWT13A3G' }).first();
     let created;
-    await page.route(targetsPath, route => route.fulfill({ json: [] }));
     await page.route(createPath, async route => {
       const body = route.request().postDataJSON();
       const assetUrl = route.request().url().replace(/\/reference-draft$/, '');
@@ -225,8 +225,9 @@ try {
       ? route.fulfill({ json: [created] })
       : route.fallback());
     await page.route('**/api/v1/creations/reference-flow-test/**', route => route.fulfill({ json: [] }));
+    await skuCard.hover();
     await skuCard.getByRole('button', { name: '引用至制作' }).click();
-    await target.getByRole('button', { name: /新建草稿.*引用/ }).click();
+    await target.getByRole('button', { name: /加入商品并引用|新建草稿并引用/ }).click();
     await expect(target).toHaveCount(0);
     await expect(page.getByLabel('创作商品与用途')).toHaveValue('reference-flow-test');
     await expect(page.getByRole('textbox', { name: '提示词', exact: true })).toHaveText('引用验证');

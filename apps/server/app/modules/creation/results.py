@@ -51,6 +51,7 @@ class ResultProgress(BaseModel):
 
 class TaskResult(BaseModel):
     category_label: str | None = None
+    product_name: str | None = None
     task_name: str | None = None
     scene: str | None = None
     matching_positions: list[str] | None = None

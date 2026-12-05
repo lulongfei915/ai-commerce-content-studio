@@ -66,7 +66,10 @@ def list_versions(
     db: Session, tenant: str, status: str | None, product_id: str | None, task_id: str | None
 ) -> list[TaskResult]:
     query = (
-        select(CreationOutput, Creation, PrivateFile, Product.sku, Product.category, Task.name)
+        select(
+            CreationOutput, Creation, PrivateFile, Product.sku, Product.name, Product.category,
+            Task.name,
+        )
         .join(Creation, Creation.id == CreationOutput.creation_id)
         .join(PrivateFile, PrivateFile.id == CreationOutput.file_id)
         .join(Product, Product.id == Creation.product_id)
@@ -85,9 +88,16 @@ def list_versions(
         query = query.where(Creation.task_id == task_id)
     return [
         result_view(o, c, f).model_copy(
-            update={"sku": sku, "category_label": CATEGORIES[category].label, "task_name": name}
+            update={
+                "sku": sku,
+                "product_name": product_name,
+                "category_label": CATEGORIES[category].label,
+                "task_name": task_name,
+            }
         )
-        for o, c, f, sku, category, name in db.execute(query.order_by(CreationOutput.id))
+        for o, c, f, sku, product_name, category, task_name in db.execute(
+            query.order_by(CreationOutput.id)
+        )
     ]
 
 

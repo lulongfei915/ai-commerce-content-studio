@@ -42,6 +42,42 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('company library searches business names and filters approved assets by type', async () => {
+  const image = {
+    version_id: 'image', task_id: 'previous-task', task_name: '春季上新',
+    product_id: 'shoe', product_name: '帆布鞋', sku: 'SHOE',
+    label: '41e37277-6d09-4d5b-9784-fafeda4eb62d.png', display_name: '春日外景',
+    media: 'image', purpose: 'main', status: 'approved', version: 1,
+  };
+  vi.stubGlobal('fetch', async (url: string) =>
+    url.includes('/assets?') ? Response.json([
+      image,
+      { ...image, version_id: 'video', product_name: '咖啡杯', task_name: '短视频制作',
+        sku: 'CUP', display_name: '带货成片', media: 'video', purpose: 'video' },
+      { ...image, version_id: 'candidate', display_name: '待选版素材', status: 'candidate' },
+    ]) : new Response(null, { status: 404 }),
+  );
+  render(<CompanyResults review={false} session={session} onReturn={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: '公司素材' }));
+  await screen.findByRole('heading', { name: '春日外景' });
+  const search = screen.getByRole('searchbox', { name: '搜索资产' });
+  for (const value of ['帆布鞋', 'shoe', '春日外景', '春季上新']) {
+    fireEvent.change(search, { target: { value } });
+    expect(screen.getByRole('heading', { name: '春日外景' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: '带货成片' })).not.toBeInTheDocument();
+  }
+  expect(screen.queryByRole('button', { name: '更多筛选' })).not.toBeInTheDocument();
+  expect(screen.getAllByRole('combobox')).toHaveLength(1);
+  const type = screen.getByRole('combobox', { name: '素材类型' });
+  fireEvent.change(type, { target: { value: 'video' } });
+  expect(screen.getByText('没有符合条件的公司素材')).toBeVisible();
+  fireEvent.change(search, { target: { value: '' } });
+  expect(screen.getByRole('heading', { name: '带货成片' })).toBeVisible();
+  fireEvent.change(type, { target: { value: '' } });
+  expect(screen.getAllByRole('article')).toHaveLength(2);
+  expect(screen.queryByRole('heading', { name: '待选版素材' })).not.toBeInTheDocument();
+});
+
 test('studio operator selects one delivery version and submits the task', async () => {
   const candidate = (id: string) => ({
     version_id: id, task_id: 'task', creation_id: 'c', product_id: 'shoe', purpose: 'main',
@@ -286,7 +322,7 @@ test.each(['approved', 'rejected'] as const)(
     expect(dialog.getByRole('img', { name: '白底图' })).toHaveAttribute(
       'src', expect.stringContaining('detailed=true'),
     );
-    expect(dialog.getByText('SHOE · 主图 · 版本 V2')).toBeVisible();
+    expect(dialog.getByText('SHOE · 主图 · V2')).toBeVisible();
     expect(dialog.getByRole('group', { name: '商品实拍' })).toBeVisible();
     expect(dialog.getByRole('img', { name: '帆布鞋 · 商品实拍' })).toBeVisible();
 

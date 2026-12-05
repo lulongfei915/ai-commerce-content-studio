@@ -1,17 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import {
   ArrowLeftOutlined,
   ControlOutlined,
   DownloadOutlined,
+  EyeOutlined,
+  LinkOutlined,
+  PlayCircleOutlined,
   QuestionCircleOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
+import { Tooltip } from 'antd';
 import { ApiError, apiFetch, apiPrefix } from '../../shared/api/client';
 import { DeliveryRequirements } from './DeliveryRequirements';
 import { Modal } from '../../shared/ui/Modal';
 import { canPreviewVideo, isSharedStudio, type Session } from '../auth/session';
 import { statusLabel } from '../canvas/status';
 import { canReviewResult, resultPreview, type TaskResult } from '../creation/results';
+import { CardPreviewImage } from '../../shared/ui/CardPreviewImage';
+import '../../shared/ui/media-tile.css';
 import { actionError, type Draft } from '../creation/api';
 import { LibraryReference, LibrarySource } from './LibraryDialogs';
 import './library.css';
@@ -20,7 +26,6 @@ import { ReviewDialog } from './ReviewDialog';
 import { DeliveryChecklist, type Adoption } from './DeliveryChecklist';
 import { DeliveryAssetDialog } from './DeliveryAssetDialog';
 import { DeliveryTaskPicker } from './DeliveryTaskPicker';
-import { LibraryFilters, libraryDefaults, matchesFilters } from './LibraryFilters';
 import { TaskReviewDelivery, type ReviewSubmission } from './TaskReviewDelivery';
 import { TaskReviewQueue } from './TaskReviewQueue';
 
@@ -33,6 +38,15 @@ function Artwork({ item }: { item: TaskResult }) {
   ) : (
     <span>{item.media === 'video' ? '视频' : '暂无预览'}</span>
   );
+}
+
+function libraryTitle(item: TaskResult) {
+  if (item.display_name?.trim()) return item.display_name.trim();
+  if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\.[a-z\d]+$/i.test(item.label)) return item.label;
+  if (item.purpose === 'main' || item.purpose === 'detail' || item.purpose === 'video') {
+    return purposeLabel[item.purpose];
+  }
+  return item.media === 'video' ? '视频素材' : '图片素材';
 }
 
 export function CompanyResults(props: Parameters<typeof CompanyResultsContent>[0]) {
@@ -68,12 +82,16 @@ function CompanyResultsContent({
   const [allTasks, setAllTasks] = useState(!current);
   const [status, setStatus] = useState(review ? 'pending_review' : 'approved');
   const [query, setQuery] = useState('');
-  const [filters, setFilters] = useState(libraryDefaults);
+  const [media, setMedia] = useState('');
   const [requirements, setRequirements] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [items, setItems] = useState<TaskResult[]>([]);
   const [adoptions, setAdoptions] = useState<Record<string, Adoption | null>>({});
   const [selected, setSelected] = useState<TaskResult>();
+  function openLibrarySource(event: MouseEvent<HTMLButtonElement>, item: TaskResult) {
+    event.currentTarget.focus({ preventScroll: true });
+    setSelected(item);
+  }
   const [positionId, setPositionId] = useState<string>();
   const [sourceTask, setSourceTask] = useState<Task>();
   const [detailError, setDetailError] = useState('');
@@ -90,7 +108,7 @@ function CompanyResultsContent({
   const hasDeliveryData = delivery && loadedDeliveryTask === (current?.id ?? null);
   useEffect(() => {
     const ctl = new AbortController();
-    const params = new URLSearchParams({ status: '' });
+    const params = new URLSearchParams({ status: library ? 'approved' : '' });
     if ((delivery || (review && !allTasks)) && current) params.set('task_id', current.id);
     setLoading(true);
     setError('');
@@ -144,7 +162,7 @@ function CompanyResultsContent({
         if (!ctl.signal.aborted) setLoading(false);
       });
     return () => ctl.abort();
-  }, [delivery, review, current, allTasks, revision, taskReview]);
+  }, [delivery, library, review, current, allTasks, revision, taskReview]);
   useEffect(() => {
     if (!selected || library) return;
     const ctl = new AbortController();
@@ -163,13 +181,17 @@ function CompanyResultsContent({
       });
     return () => ctl.abort();
   }, [selected, library, current, detailRevision]);
-  const rows = items.filter(
-    (item) =>
-      (review ? !status || item.status === status : matchesFilters(item, filters)) &&
+  const keyword = query.trim().toLowerCase();
+  const rows = items.filter((item) => {
+    if (library) {
+      return item.status === 'approved' && (!media || item.media === media) &&
+        [item.product_name, item.sku, libraryTitle(item), item.label, item.task_name]
+          .some((value) => value?.toLowerCase().includes(keyword));
+    }
+    return (!status || item.status === status) &&
       `${item.label} ${item.sku} ${item.task_name ?? ''} ${item.task_id} ${item.product_id}`
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
+        .toLowerCase().includes(keyword);
+  });
   const filled = hasDeliveryData ? Object.values(adoptions).filter(
     (a) =>
       a &&
@@ -226,7 +248,9 @@ function CompanyResultsContent({
               <button
                 key={label}
                 aria-pressed={library === !!i}
+                aria-disabled={!!reference}
                 onClick={() => {
+                  if (reference) return;
                   setLibrary(!!i);
                   setMessage('');
                 }}
@@ -288,20 +312,22 @@ function CompanyResultsContent({
             <input
               type="search"
               aria-label="搜索资产"
-              placeholder="搜索素材、SKU 或来源任务"
+              placeholder={library ? '搜索商品名、SKU、素材或来源任务' : '搜索素材、SKU 或来源任务'}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          {!review && (
-            <LibraryFilters
-              items={items}
-              count={loading || error ? undefined : rows.length}
-              filters={filters}
-              setFilters={setFilters}
-              query={query}
-              setQuery={setQuery}
-            />
+          {library && (
+            <>
+              <select aria-label="素材类型" value={media} onChange={(event) => setMedia(event.target.value)}>
+                <option value="">全部类型</option>
+                <option value="image">图片</option>
+                <option value="video">视频</option>
+              </select>
+              {!loading && !error && (
+                <small className="library-count" role="status">找到 {rows.length} 份已批准素材</small>
+              )}
+            </>
           )}
         </div>
       )}
@@ -376,28 +402,47 @@ function CompanyResultsContent({
           <>
             <div className="resource-gallery library-gallery">
               {rows.map((i) => (
-                <article className="resource-card" key={i.version_id}>
-                  <button className="resource-art" aria-label={`查看${i.label}的来源与版本`} onClick={() => setSelected(i)}>
-                    <Artwork item={i} />
+                <article className="resource-card media-tile" key={i.version_id}>
+                  <button type="button" className="resource-art" aria-label={`查看 ${libraryTitle(i)} 的详情`}
+                    aria-haspopup="dialog" onClick={(event) => openLibrarySource(event, i)}>
+                    {i.media === 'video' ? <PlayCircleOutlined aria-label="视频" /> : (
+                      <CardPreviewImage
+                        src={i.previewable && i.file_version
+                          ? resultPreview(i.task_id, i.version_id, i.file_version, i.version)
+                          : undefined}
+                        alt={libraryTitle(i)}
+                      />
+                    )}
                   </button>
-                  <div className="resource-copy">
-                    <div className="library-meta"><small>V{i.version} · {i.media === 'video' ? '视频' : '图片'}</small><span>{statusLabel[i.status] ?? i.status}</span></div>
-                    <h3>{i.label}</h3>
-                    <p>
-                      {i.sku} · {i.scene || '未记录场景'}
-                    </p>
-                    <small>来源：{i.task_name ?? i.task_id}</small>
-                    <footer>
-                      <button onClick={() => setSelected(i)}>来源与版本</button>
-                      <button
-                        disabled={
-                          !current || !session.permissions.includes('create') || !i.referenceable
-                        }
-                        onClick={() => setReference(i)}
-                      >
-                        引用至制作
+                  <div className="media-tile-caption">
+                    <div>
+                      <h3 title={libraryTitle(i)}>{libraryTitle(i)}</h3>
+                      {i.sku && <small className="media-tile-subtitle" title={i.sku}>{i.sku}</small>}
+                    </div>
+                    <span className="library-tile-status" data-status={i.status}>
+                      {statusLabel[i.status] ?? i.status}
+                    </span>
+                  </div>
+                  <div className="media-tile-actions">
+                    <Tooltip title="查看素材详情" trigger={['hover', 'focus']}>
+                      <button type="button" aria-label="查看素材详情" aria-haspopup="dialog"
+                        onClick={(event) => openLibrarySource(event, i)}>
+                        <EyeOutlined aria-hidden="true" />
                       </button>
-                    </footer>
+                    </Tooltip>
+                    {current && session.permissions.includes('create') && i.referenceable && (
+                      <Tooltip title="引用至制作" trigger={['hover', 'focus']}>
+                        <button type="button" aria-label="引用至制作" aria-disabled={!!reference}
+                          onClick={(event) => {
+                            if (reference) return;
+                            event.currentTarget.focus({ preventScroll: true });
+                            setMessage('');
+                            setReference(i);
+                          }}>
+                          <LinkOutlined aria-hidden="true" />
+                        </button>
+                      </Tooltip>
+                    )}
                   </div>
                 </article>
               ))}
@@ -420,9 +465,13 @@ function CompanyResultsContent({
           refresh={() => setRevision((n) => n + 1)}
         />
       )}
-      {library && selected && <LibrarySource key={selected.version_id} item={selected}
-        canUse={!!current && session.permissions.includes('create')} canPlay={canPreviewVideo(session)}
-        close={() => setSelected(undefined)} reference={() => { setReference(selected); setSelected(undefined); }} />}
+      {library && selected && <LibrarySource key={selected.version_id} item={selected} title={libraryTitle(selected)}
+        canUse={!!current && !reference && session.permissions.includes('create')} canPlay={canPreviewVideo(session)}
+        close={() => setSelected(undefined)} reference={() => {
+          setMessage('');
+          setReference(selected);
+          setSelected(undefined);
+        }} />}
       {selected && delivery && selected.status !== 'pending_review' && (
         <DeliveryAssetDialog key={selected.version_id} item={selected} task={current}
           sourceTask={sourceTask?.id === selected.task_id ? sourceTask : undefined} positionId={positionId}
@@ -435,7 +484,7 @@ function CompanyResultsContent({
       {libraryHelp && (
         <Modal title="公司素材使用说明" onClose={() => setLibraryHelp(false)}>
           <p>
-            公司素材默认显示已批准版本。选择同 SKU
+            公司素材仅收录已批准版本。选择同 SKU
             的兼容草稿即可引用，来源和版本会随引用保存，新产出单独审核。
           </p>
         </Modal>
@@ -496,7 +545,7 @@ function CompanyResultsContent({
           saved={(draft, updatedTask) => {
             if (updatedTask) onTaskChange?.(updatedTask);
             setReference(undefined);
-            setMessage('已引用批准版本，保留来源与版本。');
+            setMessage('已引用至草稿');
             onReferenced?.(draft);
           }}
         />

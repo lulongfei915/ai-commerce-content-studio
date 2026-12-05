@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Tooltip } from 'antd';
+import { message, Tooltip } from 'antd';
 import { ApiError } from '../../shared/api/client';
 import {
   CloseOutlined,
@@ -55,6 +55,7 @@ export function Workspace({
   onLogout: () => void;
 }) {
   const [entry, setEntry] = useState(() => readEntry(session));
+  const [feedback, feedbackHolder] = message.useMessage();
   const [view, setView] = useState<View>('tasks');
   const workbench = isCreationEntry(view);
   const [navigationOpen, setNavigationOpen] = useState(false);
@@ -248,6 +249,7 @@ export function Workspace({
 
   return (
     <section className="workspace" data-sidebar-collapsed={collapsed}>
+      {feedbackHolder}
       <header className="work-mobile-bar">
         <button
           ref={navigationTrigger}
@@ -443,7 +445,10 @@ export function Workspace({
             onSelectTask={archivedDelivery ? undefined : (id) => openTask(id, 'assets')}
             onCreatePosition={(position) => navigate('quick', position)}
             onTaskChange={setCurrent}
-            onReferenced={draft => navigate(draft.entry ?? 'quick', undefined, draft.id)}
+            onReferenced={(draft) => {
+              void feedback.success('已引用至草稿');
+              navigate(draft.entry ?? 'quick', undefined, draft.id);
+            }}
           />
         )}
         {view === 'cases' && (

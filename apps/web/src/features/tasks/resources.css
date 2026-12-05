@@ -43,7 +43,7 @@
   align-items: center;
   gap: 8px;
   padding-left: 12px;
-  background: white;
+  background: var(--color-surface);
   border: 1px solid var(--work-line);
   border-radius: 6px;
   color: var(--work-muted);
@@ -77,8 +77,8 @@
   padding-bottom: 8px;
 }
 .workspace :is(.resource-tabs, .resource-segments) button[aria-pressed='true'] {
-  background: #e7f1df;
-  color: #426634;
+  background: var(--color-accent-selected);
+  color: var(--color-focus);
   font-weight: 650;
 }
 .resource-gallery,
@@ -96,7 +96,7 @@
   overflow: hidden;
   border: 1px solid var(--work-line);
   border-radius: 8px;
-  background: white;
+  background: var(--color-surface);
 }
 .resource-card {
   display: flex;
@@ -110,7 +110,7 @@
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: #edeeea;
+  background: var(--color-surface);
 }
 .resource-art img,
 .resource-art video {
@@ -127,7 +127,7 @@
   position: absolute;
   bottom: 8px;
   left: 8px;
-  background: white;
+  background: var(--color-surface);
   padding: 4px 7px;
   border-radius: 4px;
   font-size: 11px;
@@ -138,8 +138,8 @@
   color: var(--work-muted);
 }
 .workspace .resource-copy footer button[aria-pressed='true'] {
-  background: #e7f1df;
-  color: #426634;
+  background: var(--color-accent-selected);
+  color: var(--color-focus);
 }
 .resource-copy {
   flex: 1;
@@ -168,7 +168,7 @@
 .workspace .resource-copy footer button {
   min-height: 32px;
   font-size: 12px;
-  background: #f3f7ee;
+  background: var(--color-surface);
 }
 .resource-slot {
   padding: 16px;
@@ -178,7 +178,7 @@
 }
 .resource-slot b {
   font-size: 12px;
-  color: #48623b;
+  color: var(--color-text-secondary);
 }
 .resource-preview :is(img, video) {
   max-width: 100%;
@@ -192,7 +192,7 @@
 .resource-review {
   border: 1px solid var(--work-line);
   border-radius: 8px;
-  background: white;
+  background: var(--color-surface);
   overflow: hidden;
 }
 .resource-review-row {
@@ -206,7 +206,7 @@
   border-top: 1px solid var(--work-line);
 }
 .resource-review-head {
-  background: #eff2ee;
+  background: var(--color-surface);
   color: var(--work-muted);
   font-size: 12px;
 }
@@ -223,7 +223,7 @@
   flex: none;
   padding: 0;
   overflow: hidden;
-  background: #edeeea;
+  background: var(--color-surface);
 }
 .resource-review-item img {
   width: 100%;

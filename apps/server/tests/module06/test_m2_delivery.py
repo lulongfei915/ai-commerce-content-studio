@@ -76,6 +76,9 @@ def test_module_spec_matching_reservation_and_partial_package(client, db, monkey
     ).status_code == 409
     asset = client.get(f"{API}/assets?task_id={task['id']}").json()[0]
     assert asset["matching_positions"] == [upper["id"]]
+    company_asset = client.get(f"{API}/assets?status=approved").json()[0]
+    assert company_asset["version_id"] == output_id
+    assert company_asset["product_name"] == red["name"]
     package = client.get(f"{base}/delivery-package")
     assert package.status_code == 200
     with ZipFile(BytesIO(package.content)) as archive:

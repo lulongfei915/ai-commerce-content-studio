@@ -3106,6 +3106,8 @@ export interface components {
         TaskResult: {
             /** Category Label */
             category_label?: string | null;
+            /** Product Name */
+            product_name?: string | null;
             /** Task Name */
             task_name?: string | null;
             /** Scene */

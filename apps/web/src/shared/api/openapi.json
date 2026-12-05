@@ -10511,6 +10511,17 @@
             ],
             "title": "Category Label"
           },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          },
           "task_name": {
             "anyOf": [
               {
