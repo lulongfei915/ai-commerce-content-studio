@@ -2,15 +2,19 @@ from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.modules.assets.models import PrivateFile
 from app.modules.creation.models import CreationOutput
 from app.modules.delivery.models import Adoption
 from app.modules.execution.models import Execution
+from app.modules.identity.models import CompanyRecord, Tenant
+from app.modules.products.models import Product
 from app.modules.tasks.models import Task, TaskReview
 
 from ..module02.conftest import login
-from .test_production_setup import API, create_product
+from .test_production_setup import API, create_product, photo
 
 
 def create_task(client: TestClient, headers: dict[str, str], sku: str) -> tuple[dict, dict]:
@@ -76,7 +80,12 @@ def add_execution(
     draft_id = response.json()["id"]
     execution = Execution(
         tenant_id="alpha", user_id="alice", creation_id=draft_id, request_key=task["id"],
-        snapshot={"draft": {"version": 1}},
+        snapshot={
+            "draft": {"version": 1, "product_id": product["id"]},
+            "product_fact_version": product["fact_version"],
+            "product_photos": [],
+            "references": [],
+        },
     )
     db.add(execution)
     db.flush()
@@ -112,8 +121,10 @@ def test_zero_visible_progress_does_not_make_a_submitted_task_deletable(
         "in_progress": 0, "pending_review": 0, "approved": 0, "adopted": 0, "positions": 1,
     }
     assert item["lifecycle_action"] is None
-    assert item["lifecycle_reason"] == "task_has_history"
+    assert item["lifecycle_reason"] == "task_delivery_incomplete"
     assert change(client, task, headers, "delete").json()["detail"] == "task_has_history"
+    denied = change(client, task, headers, "archive")
+    assert (denied.status_code, denied.json()["detail"]) == (409, "task_delivery_incomplete")
 
 
 def test_review_record_alone_prevents_deletion(client: TestClient, db: Session) -> None:
@@ -127,7 +138,7 @@ def test_review_record_alone_prevents_deletion(client: TestClient, db: Session) 
 
     item = client.get(f"{API}/tasks").json()["items"][0]
     assert item["lifecycle_action"] is None
-    assert item["lifecycle_reason"] == "task_has_history"
+    assert item["lifecycle_reason"] == "task_delivery_incomplete"
     assert change(client, task, headers, "delete").json()["detail"] == "task_has_history"
     supervisor = {"X-CSRF-Token": login(client)}
     assert client.get(f"{API}/tasks").json()["items"][0]["lifecycle_action"] == "archive"
@@ -160,6 +171,92 @@ def test_assigned_owner_takes_precedence_over_creator(client: TestClient, db: Se
     owner = {"X-CSRF-Token": login(client, "denied")}
     assert client.get(f"{API}/tasks").json()["items"][0]["lifecycle_action"] == "delete"
     assert change(client, task, owner, "delete").status_code == 204
+
+
+def adopt_approved_output(
+    client: TestClient, db: Session, task: dict, product: dict, headers: dict[str, str],
+) -> tuple[str, str]:
+    _, output_id = add_execution(client, db, task, product, headers, "approved")
+    photo(db, output_id, "alpha", "dina")
+    output = db.get_one(CreationOutput, output_id)
+    output.file_id, output.file_version = output_id, 2
+    position_id = task["positions"][0]["id"]
+    db.add(Adoption(position_id=position_id, output_id=output_id, token=output_id))
+    db.commit()
+    return position_id, output_id
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_current_operator_owner_can_archive_valid_delivery(
+    client: TestClient, db: Session, shared: bool,
+) -> None:
+    company = "studio" if shared else "alpha"
+    if shared:
+        db.get_one(Tenant, "alpha").slug = company
+        db.commit()
+    creator = {"X-CSRF-Token": login(client, "denied", company)}
+    task, product = create_task(client, creator, f"COMPLETE-{company}")
+    position_id, output_id = adopt_approved_output(client, db, task, product, creator)
+    db.get_one(Task, task["id"]).owner_id = "dina"
+    if shared:
+        db.add(TaskReview(
+            tenant_id="alpha", task_id=task["id"], round=1, status="approved",
+            selections={position_id: output_id}, submitted_by="dina",
+        ))
+    db.commit()
+
+    assert client.get(f"{API}/tasks").json()["items"][0]["lifecycle_reason"] == "not_task_owner"
+    assert change(client, task, creator, "archive").status_code == 403
+    foreign = {"X-CSRF-Token": login(client, "bob", "beta")}
+    assert change(client, task, foreign, "archive").status_code == 404
+    owner = {"X-CSRF-Token": login(client, "dina", company)}
+    assert client.get(f"{API}/tasks").json()["items"][0]["lifecycle_action"] == "archive"
+    assert change(client, task, owner, "delete").status_code == 409
+    assert change(client, task, owner, "archive").status_code == 204
+    assert client.get(f"{API}/tasks").json()["items"] == []
+    archived = client.get(f"{API}/tasks?scope=archived").json()["items"][0]
+    assert archived["lifecycle_reason"] == "restore_requires_supervisor"
+    assert change(client, task, owner, "restore", archived["version"]).status_code == 403
+    assert db.get_one(Adoption, position_id).output_id == output_id
+    event = db.scalar(select(CompanyRecord).where(CompanyRecord.action == "归档任务"))
+    assert event is not None and event.detail.startswith(task["id"])
+
+
+@pytest.mark.parametrize(
+    ("issue", "action", "reason"), [
+        ("stale_file", None, "task_delivery_incomplete"),
+        ("stale_source", None, "task_delivery_incomplete"),
+        ("rework", None, "task_delivery_incomplete"),
+        ("pending_review", "blocked", "task_work_in_progress"),
+    ],
+)
+def test_owner_cannot_archive_a_filled_but_unfinished_delivery(
+    client: TestClient, db: Session, issue: str, action: str | None, reason: str,
+) -> None:
+    db.get_one(Tenant, "alpha").slug = "studio"
+    db.commit()
+    owner = {"X-CSRF-Token": login(client, "dina", "studio")}
+    task, product = create_task(client, owner, "FILLED")
+    position_id, output_id = adopt_approved_output(client, db, task, product, owner)
+    assert client.get(f"{API}/tasks").json()["items"][0]["lifecycle_action"] == "archive"
+    if issue == "stale_file":
+        db.get_one(PrivateFile, output_id).version += 1
+    elif issue == "stale_source":
+        db.get_one(Product, product["id"]).fact_version += 1
+    else:
+        db.add(TaskReview(
+            tenant_id="alpha", task_id=task["id"], round=1,
+            status="changes_requested" if issue == "rework" else "pending_review",
+            selections={position_id: output_id}, submitted_by="dina",
+        ))
+    db.commit()
+
+    item = client.get(f"{API}/tasks").json()["items"][0]
+    assert item["lifecycle_action"] == action
+    assert item["lifecycle_reason"] == (None if action == "blocked" else reason)
+    denied = change(client, task, owner, "archive")
+    assert (denied.status_code, denied.json()["detail"]) == (409, reason)
+    assert db.get_one(Task, task["id"]).status == "draft"
 
 
 def test_archiving_preserves_history_and_restore_reenables_task(

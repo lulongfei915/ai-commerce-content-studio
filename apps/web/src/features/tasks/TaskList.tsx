@@ -11,8 +11,8 @@ import './task-progress.css';
 const columns = ['制作内容', '制作中', '待审核', '已批准', '交付配齐'];
 const searchLabel = '搜索任务、商品或 SKU';
 const unavailableCopy: Record<NonNullable<TaskListItem['lifecycle_reason']>, string> = {
-  not_task_owner: '仅任务负责人或主管可删除',
-  task_has_history: '已有制作、审核或交付记录，请联系主管归档',
+  not_task_owner: '仅任务负责人或主管可归档或删除',
+  task_delivery_incomplete: '交付未完成。需要提前结束任务时，请联系主管归档',
   task_not_draft: '仅草稿可以删除',
   restore_requires_supervisor: '仅主管可恢复任务',
 };

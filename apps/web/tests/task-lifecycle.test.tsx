@@ -21,8 +21,8 @@ afterEach(() => {
 });
 
 test.each([
-  ['not_task_owner', '仅任务负责人或主管可删除'],
-  ['task_has_history', '已有制作、审核或交付记录，请联系主管归档'],
+  ['not_task_owner', '仅任务负责人或主管可归档或删除'],
+  ['task_delivery_incomplete', '交付未完成。需要提前结束任务时，请联系主管归档'],
   [null, '暂无可用操作'],
 ])('shows the restriction in task details without a row action (%s)', async (reason, label) => {
   const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({

@@ -13,7 +13,7 @@
 .task-progress-buttons {
   --task-action-size: 34px;
   display: grid;
-  grid-template-columns: max-content max-content;
+  grid-template-columns: max-content var(--task-action-size);
   justify-content: end;
   gap: 6px;
 }

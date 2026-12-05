@@ -110,9 +110,11 @@ def position(
     return row
 
 
-def deliverable(db: Database, pos: DeliveryPosition, identifier: str) -> PrivateFile:
-    out, draft = version_for(db, pos.tenant_id, identifier, True)
-    file = db.get(PrivateFile, out.file_id) if out.file_id else None
+def deliverable(
+    db: Database, pos: DeliveryPosition, identifier: str, *, lock: bool = True,
+) -> PrivateFile:
+    out, draft = version_for(db, pos.tenant_id, identifier, lock)
+    file = db.get(PrivateFile, out.file_id, populate_existing=lock) if out.file_id else None
     job = db.get(Execution, out.execution_id)
     if (
         not file

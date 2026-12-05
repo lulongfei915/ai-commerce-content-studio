@@ -8,7 +8,7 @@ from app.modules.products.schemas import ProductResponse, ResourceId, WriteSchem
 Purpose = Literal["main", "detail", "video"]
 TaskLifecycleAction = Literal["delete", "archive", "restore"]
 TaskLifecycleReason = Literal[
-    "not_task_owner", "task_has_history", "task_not_draft", "restore_requires_supervisor",
+    "not_task_owner", "task_delivery_incomplete", "task_not_draft", "restore_requires_supervisor",
 ]
 
 

@@ -3038,7 +3038,7 @@ export interface components {
             /** Lifecycle Action */
             lifecycle_action?: ("delete" | "archive" | "restore") | "blocked" | null;
             /** Lifecycle Reason */
-            lifecycle_reason?: ("not_task_owner" | "task_has_history" | "task_not_draft" | "restore_requires_supervisor") | null;
+            lifecycle_reason?: ("not_task_owner" | "task_delivery_incomplete" | "task_not_draft" | "restore_requires_supervisor") | null;
         };
         /** TaskListProduct */
         TaskListProduct: {

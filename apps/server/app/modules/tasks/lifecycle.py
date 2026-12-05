@@ -7,11 +7,13 @@ from sqlalchemy.orm import Session
 
 from app.modules.creation.models import Creation, CreationOutput
 from app.modules.delivery.models import Adoption
+from app.modules.delivery.routes import deliverable
 from app.modules.execution.models import Execution
 from app.modules.identity.domain import Permission
 from app.modules.identity.models import CompanyRecord
 from app.modules.identity.service import Identity
 from app.modules.identity.team import record
+from app.modules.reviews.submissions import current_review
 from app.shared.studio_errors import check_version
 
 from .models import DeliveryPosition, Task, TaskReview
@@ -64,11 +66,53 @@ def review_history(tenant: str, ids: Sequence[str]) -> Select[str]:
     )
 
 
-def can_delete(task: Task, identity: Identity) -> bool:
+def can_manage_task(task: Task, identity: Identity) -> bool:
     return Permission.MANAGE in identity.grants or (
         Permission.CREATE in identity.grants
         and (task.owner_id or task.created_by) == identity.user.id
     )
+
+
+def completed_deliveries(
+    db: Session, identity: Identity, ids: set[str], *, lock: bool = False,
+) -> set[str]:
+    if not ids:
+        return set()
+    tenant = identity.tenant.id
+    query = (
+        select(DeliveryPosition, Adoption.output_id)
+        .outerjoin(Adoption, Adoption.position_id == DeliveryPosition.id)
+        .where(DeliveryPosition.tenant_id == tenant, DeliveryPosition.task_id.in_(ids))
+        .order_by(DeliveryPosition.task_id, DeliveryPosition.id)
+    )
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    positions: dict[str, list[tuple[DeliveryPosition, str | None]]] = {}
+    for position, output_id in db.execute(query):
+        positions.setdefault(position.task_id, []).append((position, output_id))
+
+    completed = set()
+    for task_id, rows in positions.items():
+        if any(output_id is None for _, output_id in rows):
+            continue
+        review = (
+            current_review(db, tenant, task_id, lock=lock) if identity.shared_studio else None
+        )
+        if review and (
+            review.status != "approved"
+            or review.selections != {position.id: output_id for position, output_id in rows}
+        ):
+            continue
+        try:
+            for position, output_id in rows:
+                assert output_id is not None
+                deliverable(db, position, output_id, lock=lock)
+        except HTTPException as error:
+            if error.status_code not in (404, 409, 422):
+                raise
+        else:
+            completed.add(task_id)
+    return completed
 
 
 def lifecycle_availability(
@@ -82,7 +126,7 @@ def lifecycle_availability(
             availability[task.id] = ("restore", None) if admin else (
                 None, "restore_requires_supervisor",
             )
-        elif can_delete(task, identity):
+        elif can_manage_task(task, identity):
             active.append(task)
         else:
             availability[task.id] = (None, "not_task_owner")
@@ -102,16 +146,19 @@ def lifecycle_availability(
     )
     unfinished = set(db.scalars(union(
         unfinished_outputs, reviews.where(TaskReview.status == "pending_review"),
-    ))) if admin else set()
+    )))
+    completed = set() if admin else completed_deliveries(db, identity, submitted - unfinished)
     for task in active:
-        if task.id not in submitted:
+        if task.id in unfinished:
+            availability[task.id] = ("blocked", None)
+        elif task.id not in submitted:
             availability[task.id] = ("delete", None) if task.status == "draft" else (
                 None, "task_not_draft",
             )
-        elif admin:
-            availability[task.id] = ("blocked" if task.id in unfinished else "archive", None)
+        elif admin or task.id in completed:
+            availability[task.id] = ("archive", None)
         else:
-            availability[task.id] = (None, "task_has_history")
+            availability[task.id] = (None, "task_delivery_incomplete")
     return availability
 
 
@@ -119,9 +166,8 @@ def change_lifecycle(
     db: Session, identity: Identity, task_id: str, data: TaskLifecycleChange,
 ) -> None:
     task = get_task(db, identity.tenant.id, task_id, lock=True, allow_archived=True)
-    permitted = can_delete(task, identity) if data.action == "delete" else (
-        Permission.MANAGE in identity.grants
-    )
+    admin = Permission.MANAGE in identity.grants
+    permitted = admin if data.action == "restore" else can_manage_task(task, identity)
     if not permitted:
         raise HTTPException(403, "permission_denied")
     check_version(task.version, data.expected_version)
@@ -156,6 +202,10 @@ def change_lifecycle(
         else:
             if not submitted:
                 raise HTTPException(409, "task_has_no_history")
+            if not admin and task.id not in completed_deliveries(
+                db, identity, {task.id}, lock=True,
+            ):
+                raise HTTPException(409, "task_delivery_incomplete")
             task.status = "archived"
             label = "归档任务"
     task.version += 1
