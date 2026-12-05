@@ -1,0 +1,195 @@
+.canvas-node-list-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.canvas-node-list-message {
+  margin: 12px;
+}
+.canvas-node-list-rows {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+}
+.canvas-node-list-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+  border-radius: 8px;
+}
+.canvas-node-list-rows li:is(:hover, [data-active]) {
+  background: #313135;
+}
+.workspace .canvas-node-list-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: var(--reference-thumbnail-size) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 54px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  --reference-thumbnail-size: 40px;
+  font-weight: 600;
+}
+.workspace .canvas-node-list-row:is(:hover, [aria-pressed='true']) {
+  background: transparent;
+  border-color: transparent;
+}
+.workspace .canvas-node-list-row[aria-pressed='true'] {
+  grid-column: 1;
+  grid-template-columns: var(--reference-thumbnail-size) minmax(0, 1fr);
+}
+.canvas-node-list-row .reference-thumbnail {
+  border-radius: 8px;
+  background: #3b3d41;
+  color: var(--work-text);
+}
+.canvas-node-list-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.canvas-node-list-rows small,
+.canvas-node-list-summary small {
+  color: var(--canvas-muted);
+  font-size: 12px;
+}
+.canvas-node-list-preview {
+  position: absolute;
+  top: -1px;
+  left: calc(100% + 3px);
+  display: grid;
+  width: max-content;
+  min-width: 180px;
+  max-width: min(320px, calc(100vw - var(--canvas-node-list-width, 300px) - 32px));
+  border: 1px solid var(--canvas-border);
+  border-radius: 8px;
+  background: #242426;
+  box-shadow: 0 8px 24px #0a0b0c80;
+}
+/* Keep the gap between the two panels part of the hover target. */
+.canvas-node-list-preview::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  width: 5px;
+  content: '';
+}
+.canvas-node-list-media {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 64px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--canvas-ground);
+  color: var(--canvas-muted);
+}
+.canvas-node-list-media :is(img, video) {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(280px, 40dvh);
+  object-fit: contain;
+}
+.canvas-node-list-media video {
+  width: 320px;
+}
+.canvas-node-list-summary {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px 12px 12px;
+}
+.node-list-actions {
+  display: flex;
+  gap: 2px;
+  padding-right: 6px;
+}
+.workspace .node-list-actions button,
+.workspace .node-list-actions button.canvas-preview-more {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 15px;
+}
+.workspace .node-list-actions button:is(:hover, :focus-visible, [aria-expanded='true']):not(:disabled) {
+  background: #4b4b50;
+}
+.studio-canvas-menu.canvas-node-list-menu .ant-dropdown-menu {
+  min-width: 180px;
+  padding: 6px;
+  background: #2b2c2f;
+}
+.studio-canvas-menu.canvas-node-list-menu .ant-dropdown-menu-item {
+  padding-inline: 10px;
+}
+.studio-canvas-menu.canvas-preview-menu .ant-dropdown-menu .ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled) {
+  color: #ff928a;
+}
+.canvas-node-list-reference,
+.canvas-node-list-feedback,
+.node-list-rename {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.canvas-node-list-reference {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 10px 8px;
+}
+.canvas-node-list-feedback,
+.node-list-rename {
+  padding: 0 8px 8px;
+}
+.node-list-rename {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+}
+.node-list-rename input {
+  min-width: 0;
+}
+@media (max-width: 650px) {
+  .canvas-node-list-preview {
+    position: relative;
+    inset: auto;
+    width: auto;
+    max-width: none;
+    margin: 4px 6px 6px;
+    box-shadow: none;
+  }
+  .canvas-node-list-preview::before {
+    content: none;
+  }
+  .canvas-node-list-media :is(img, video) {
+    max-height: min(180px, 25dvh);
+  }
+}
+@media (max-height: 460px) {
+  .canvas-node-list-media :is(img, video) {
+    max-height: 90px;
+  }
+}

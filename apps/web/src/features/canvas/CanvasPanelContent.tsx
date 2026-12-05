@@ -3,18 +3,16 @@ import { useMemo, useState } from 'react';
 import type { XYPosition } from '@xyflow/react';
 
 import { uploadMedia } from '../../shared/api/upload';
-import { canPreviewVideo } from '../auth/session';
 import { CaseBrowser } from '../cases/CaseBrowser';
 import { actionError } from '../creation/api';
 import type { Draft } from '../creation/api';
 import { CreationEditor } from '../creation/CreationEditor';
 import type { ImageExecution } from '../creation/useImageExecution';
-import { TaskResultPicker } from '../creation/TaskResultPicker';
 import type { PanelState } from './useCanvasDraftPanel';
 import { CanvasPanel } from './CanvasPanel';
 import { CanvasAudioEditor, audioValues, type AudioValues } from './CanvasAudio';
 import { CanvasNodePreview } from './CanvasNodePreview';
-import { NodeListActions } from './NodeListActions';
+import { CanvasNodeList } from './CanvasNodeList';
 import { attachCanvasReference, referenceCandidates } from './referenceCandidates';
 import type { CanvasProps } from './CanvasPage';
 import { nodePreview } from './api';
@@ -132,6 +130,7 @@ export function CanvasPanelContent({
       editor={panel.kind === 'edit'}
       preview={panel.kind === 'preview'}
       dockId={panel.kind === 'results' ? nodeListId : undefined}
+      passive={panel.kind === 'results' && panel.hover}
       nonmodal={panel.kind === 'results'}
       suspended={pickingReference}
     >
@@ -171,18 +170,14 @@ export function CanvasPanelContent({
         </label>
       )}
       {panel.kind === 'results' && (
-        <TaskResultPicker
+        <CanvasNodeList
           task={task}
           sku={sku}
           busy={busy}
-          canPlayVideo={canPreviewVideo(session)}
-          showThumbnails
-          nodeList={{
-            actions: (result, update) => <NodeListActions key={result.version_id}
-              result={result} session={session} download={downloads?.get(result.version_id)}
-              busy={busy} onBusy={onBusy} onChange={update} />,
-            onLocate: (result) => onLocate(`result:${result.version_id}`),
-          }}
+          session={session}
+          downloads={downloads}
+          onBusy={onBusy}
+          onLocate={(result) => onLocate(`result:${result.version_id}`)}
           shownVersions={
             new Set(
               canvas.nodes.filter((item) => item.kind === 'result' && (

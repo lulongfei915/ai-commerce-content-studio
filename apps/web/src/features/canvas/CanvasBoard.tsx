@@ -78,6 +78,7 @@ function Board(props: BoardProps) {
   const stage = useRef<HTMLDivElement>(null);
   const background = useRef<HTMLDivElement>(null);
   const nodeListId = useId();
+  const overNodeList = useRef(false);
   const [sku, setSku] = useState(
     () =>
       props.drafts.find((draft) => draft.id === active)?.product_id ?? task.products[0]?.id ?? '',
@@ -517,7 +518,7 @@ function Board(props: BoardProps) {
     />
   );
   return (
-    <div className="canvas-shell" data-node-list-open={listOpen || undefined}>
+    <div className="canvas-shell">
       <CanvasVideoNotice key={task.id} jobs={execution.jobs} />
       <CanvasHeader
         products={task.products}
@@ -531,22 +532,39 @@ function Board(props: BoardProps) {
         skuLocked={pickingReference || busy}
       />
       {!pickingReference && (
-        <button
-          type="button"
-          className="canvas-node-list-toggle"
-          aria-expanded={listOpen}
-          aria-controls={listOpen ? nodeListId : undefined}
-          disabled={busy}
-          onClick={(event) => {
-            setMenu(undefined);
-            if (listOpen) clearPanel();
-            else void setPanel({ kind: 'results', origin: event.currentTarget });
+        <div className="canvas-node-list-flyout"
+          onPointerEnter={(event) => { overNodeList.current = event.pointerType !== 'touch'; }}
+          onPointerLeave={(event) => {
+            overNodeList.current = false;
+            if (listOpen && panel.hover && !busy && !event.currentTarget.contains(document.activeElement)) clearPanel();
+          }}
+          onBlur={(event) => {
+            if (listOpen && panel.hover && !busy && !overNodeList.current &&
+              !event.currentTarget.contains(event.relatedTarget)) clearPanel();
           }}
         >
-          <UnorderedListOutlined aria-hidden="true" /> 节点列表
-        </button>
+          <button
+            type="button"
+            className="canvas-node-list-toggle"
+            aria-expanded={listOpen}
+            aria-controls={listOpen ? nodeListId : undefined}
+            disabled={busy}
+            onPointerEnter={(event) => {
+              if (event.pointerType !== 'touch' && !panel && !menu && !linking && !busy && !mediaPreview) {
+                void setPanel({ kind: 'results', origin: event.currentTarget, hover: true });
+              }
+            }}
+            onClick={(event) => {
+              setMenu(undefined);
+              if (listOpen && !panel.hover) clearPanel();
+              else void setPanel({ kind: 'results', origin: event.currentTarget });
+            }}
+          >
+            <UnorderedListOutlined aria-hidden="true" /> 节点列表
+          </button>
+          {listOpen && panelContent}
+        </div>
       )}
-      {listOpen && panelContent}
       <div
         className="canvas-stage"
         data-editing-media={editing?.media}

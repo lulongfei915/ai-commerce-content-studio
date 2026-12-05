@@ -128,14 +128,20 @@ test('the independent node list toggles without changing the hand tool mode', as
   expect(tools.queryByRole('button', { name: '节点列表' })).not.toBeInTheDocument();
   const list = screen.getByRole('button', { name: '节点列表' });
   expect(list).toHaveAttribute('aria-expanded', 'false');
-  fireEvent.click(list);
+  fireEvent.pointerOver(list, { pointerType: 'mouse' });
   const dialog = await screen.findByRole('dialog', { name: '节点列表' });
   const panel = within(dialog);
-  fireEvent.click(await panel.findByRole('button', { name: /001.*详情素材.*V1/ }));
+  expect(panel.queryByLabelText('作品预览')).not.toBeInTheDocument();
+  const row = await panel.findByRole('button', { name: /001.*详情素材.*V1/ });
+  fireEvent.pointerOver(row, { pointerType: 'mouse' });
   expect(panel.getByRole('img', { name: '001 · 详情素材 · V1' })).toHaveAttribute('src', expect.stringContaining('detailed=true'));
-  for (const name of ['重命名', '复制预览链接', '下载采用版本', '从节点列表移除']) {
-    expect(panel.getByRole('button', { name })).toBeVisible();
-  }
+  const actions = within(row.closest('li')!).getByRole('group', { name: '作品操作' });
+  expect(within(actions).getByRole('button', { name: '定位到画布' })).toBeInTheDocument();
+  expect(within(panel.getByRole('group', { name: '作品预览' })).queryByRole('button', { name: '更多操作' })).not.toBeInTheDocument();
+  expect(panel.queryByRole('menu')).not.toBeInTheDocument();
+  fireEvent.click(within(actions).getByRole('button', { name: '更多操作' }));
+  expect(await panel.findByRole('menu')).toHaveTextContent(/重命名.*复制.*下载.*删除/);
+  expect(panel.queryByRole('group', { name: '作品预览' })).not.toBeInTheDocument();
   expect(list).toHaveAttribute('aria-expanded', 'true');
   expect(list).toHaveAttribute('aria-controls', dialog.id);
   expect(hand).toHaveAttribute('aria-pressed', 'true');

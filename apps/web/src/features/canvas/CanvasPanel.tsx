@@ -19,6 +19,7 @@ export function CanvasPanel({
   compact = false,
   preview = false,
   dockId,
+  passive = false,
   point,
   trigger,
 }: {
@@ -35,6 +36,7 @@ export function CanvasPanel({
   compact?: boolean;
   preview?: boolean;
   dockId?: string;
+  passive?: boolean;
   point?: XYPosition;
   trigger?: HTMLElement;
 }) {
@@ -100,6 +102,7 @@ export function CanvasPanel({
     };
   }, [anchor, compact, dockId, editor, nonmodal, point, preview, stage]);
   useLayoutEffect(() => {
+    if (passive) return;
     const origin = trigger ?? document.activeElement as HTMLElement | null;
     const element = panel.current;
     function findNode() {
@@ -115,7 +118,8 @@ export function CanvasPanel({
       const shouldRestore = !nonmodal || element?.contains(document.activeElement) || document.activeElement === document.body;
       if (!shouldRestore) return;
       function restoreFocus(remaining: number) {
-        if (!stage.isConnected || stage.querySelector('.canvas-panel')) return;
+        if (!stage.isConnected || stage.querySelector('.canvas-panel') ||
+          (dockId && document.getElementById(dockId))) return;
         const fallback = stage.querySelector<HTMLElement>('.canvas-tools button[aria-label="添加节点"]');
         const target = findNode() ?? (origin?.isConnected ? origin : fallback);
         if (target?.isConnected && !target.closest('[inert]')) {
@@ -126,7 +130,7 @@ export function CanvasPanel({
       }
       requestAnimationFrame(() => requestAnimationFrame(() => restoreFocus(8)));
     };
-  }, [compact, editor, nonmodal, returnFocusId, stage, trigger, title]);
+  }, [compact, dockId, editor, nonmodal, passive, returnFocusId, stage, trigger, title]);
   useEffect(() => {
     if (!nonmodal || dockId) return;
     function dismiss(event: PointerEvent) {
@@ -140,7 +144,7 @@ export function CanvasPanel({
     if (suspended) return;
     function onEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.isComposing || stage.querySelector('dialog[open]')) return;
-      if (dockId && (!(event.target instanceof Node) ||
+      if (dockId && !passive && (!(event.target instanceof Node) ||
         (!panel.current?.contains(event.target) && !trigger?.contains(event.target)))) return;
       if (
         event.target instanceof Element &&
@@ -152,7 +156,7 @@ export function CanvasPanel({
     }
     document.addEventListener('keydown', onEscape, true);
     return () => document.removeEventListener('keydown', onEscape, true);
-  }, [busy, dockId, onClose, stage, suspended, trigger]);
+  }, [busy, dockId, onClose, passive, stage, suspended, trigger]);
   const style = {
     '--panel-left': `${position.left}px`,
     '--panel-top': `${position.top}px`,

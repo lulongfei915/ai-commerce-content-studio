@@ -138,7 +138,7 @@ async function verifySharedResults(task, sku, canvasDraft, quickDraft) {
   const preview = async (scope, result, previewScope = scope) => {
     await expect(locator(scope, result)).toHaveAttribute('data-asset-id', result.asset_id);
     await locator(scope, result).getByRole('button').first().click();
-    const image = previewScope.locator('.task-result-picker[data-node-list] .task-result-preview img')
+    const image = previewScope.locator('.canvas-node-list-media img')
       .or(previewScope.getByRole('img', { name: result.label, exact: true }));
     await expect.poll(() => image.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0);
     return (await image.getAttribute('src')).replace('&detailed=true', '');

@@ -5,7 +5,7 @@ import type { CanvasProps } from './CanvasPage';
 import type { AddKind } from './CanvasTools';
 
 export type PanelState =
-  | { kind: AddKind; position?: XYPosition; point?: XYPosition; origin?: HTMLElement; productId?: string; choosePurpose?: boolean }
+  | { kind: AddKind; position?: XYPosition; point?: XYPosition; origin?: HTMLElement; productId?: string; choosePurpose?: boolean; hover?: boolean }
   | { kind: 'edit' | 'preview'; id: string };
 
 type PanelMutation = { run: () => Promise<void>; discardEdits?: boolean };
