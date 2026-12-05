@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowRightOutlined, DownloadOutlined, SafetyOutlined } from '@ant-design/icons';
 import { apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
@@ -17,13 +18,14 @@ import './task-review.css';
 export type ReviewSubmission = components['schemas']['ReviewSubmission'];
 
 export function TaskReviewDelivery({
-  task, items, adoption, submission, session, loading, downloadReady, onOpen, onCreate, onRefresh,
+  task, items, adoption, submission, session, toolbar, loading, downloadReady, onOpen, onCreate, onRefresh,
 }: {
   task: Task;
   items: TaskResult[];
   adoption: Record<string, Adoption | null>;
   submission: ReviewSubmission | null;
   session: Session;
+  toolbar: HTMLElement | null;
   loading: boolean;
   downloadReady: boolean;
   onOpen: (item: TaskResult, positionId: string) => void;
@@ -35,6 +37,7 @@ export function TaskReviewDelivery({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = submission?.status === 'pending_review';
+  const reviewState = submission?.status === 'approved' ? 'ready' : pending ? 'waiting' : 'issue';
   const editable = !pending && task.status !== 'archived' && session.permissions.includes('create');
   const byId = new Map(items.map((item) => [item.version_id, item]));
   const selected: Record<string, string> = {};
@@ -91,9 +94,11 @@ export function TaskReviewDelivery({
 
   return (
     <>
-      <div className="delivery-summary task-review-summary">
-        <div role="status">
-          <strong>{submission ? `第 ${submission.round} 轮 · ${reviewStatus[submission.status]}` : '交付选版'}</strong>
+      {toolbar && createPortal(<>
+        <div className="task-review-summary" role="status">
+          {submission
+            ? <strong className="delivery-badge" data-state={reviewState}>第 {submission.round} 轮 · {reviewStatus[submission.status]}</strong>
+            : <strong>交付选版</strong>}
           <span>{count}/{task.positions.length} 个位置已选</span>
         </div>
         {editable && (
@@ -102,7 +107,7 @@ export function TaskReviewDelivery({
             {busy ? '正在提交…' : submission?.status === 'changes_requested' ? '提交复审' : '提交审核'}
           </button>
         )}
-      </div>
+      </>, toolbar)}
       {error && <p role="alert" className="work-error">{error}</p>}
       {!task.positions.length && <p className="resource-empty">当前任务没有交付位置</p>}
       {task.products.map((product) => {

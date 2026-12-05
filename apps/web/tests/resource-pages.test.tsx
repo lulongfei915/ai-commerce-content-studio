@@ -72,7 +72,10 @@ test('studio operator selects one delivery version and submits the task', async 
   fireEvent.click(screen.getByRole('button', { name: '确认选版' }));
   expect(screen.getByText('已选待送审')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
-  await screen.findByText('第 1 轮 · 待审核');
+  const toolbar = screen.getByRole('group', { name: '交付工具栏' });
+  expect(await within(toolbar).findByText('第 1 轮 · 待审核')).toBeVisible();
+  expect(within(toolbar).getByRole('status')).toHaveTextContent('1/1 个位置已选');
+  expect(within(toolbar).getByRole('button', { name: '导出交付包' })).toBeDisabled();
   expect(screen.queryByRole('button', { name: '选择送审版本' })).toBeNull();
 });
 

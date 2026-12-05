@@ -85,6 +85,7 @@ function CompanyResultsContent({
   const [revision, setRevision] = useState(0);
   const [loadedDeliveryTask, setLoadedDeliveryTask] = useState<string | null>();
   const [submission, setSubmission] = useState<ReviewSubmission | null>(null);
+  const [reviewToolbar, setReviewToolbar] = useState<HTMLDivElement | null>(null);
   const taskReview = isSharedStudio(session) && delivery;
   const hasDeliveryData = delivery && loadedDeliveryTask === (current?.id ?? null);
   useEffect(() => {
@@ -183,7 +184,7 @@ function CompanyResultsContent({
   ));
   const canConfigure = !archived && !reviewPending && !!onTaskChange && session.permissions.includes('create');
   return (
-    <section className={`resource-section${review ? '' : ' delivery-page'}`}>
+    <section className={`resource-section${review ? '' : ' delivery-page'}${taskReview && current ? ' delivery-review-page' : ''}`}>
       <header className={`resource-heading${library ? ' library-heading' : ''}`}>
         <div>
           <h2>{review ? '审核中心' : '资产与交付'}</h2>
@@ -219,7 +220,7 @@ function CompanyResultsContent({
         )}
       </header>
       {!review && (
-        <div className="delivery-toolbar">
+        <div className="delivery-toolbar" role="group" aria-label="交付工具栏">
           {!archived && <div className="resource-segments" role="group" aria-label="资产与交付视图">
             {['本次交付', '公司素材'].map((label, i) => (
               <button
@@ -235,6 +236,7 @@ function CompanyResultsContent({
             ))}
           </div>}
           {library && !isSharedStudio(session) && <small className="library-team">跨任务浏览 · {session.tenant.name}</small>}
+          {taskReview && current && <div className="delivery-review-tools" ref={setReviewToolbar} />}
           {delivery && current && (
             <div className="delivery-toolbar-actions">
               <button onClick={() => setRequirements(true)}>
@@ -314,7 +316,7 @@ function CompanyResultsContent({
         (delivery ? (
           taskReview && current ? (
             <TaskReviewDelivery key={`${current.id}:${submission?.id ?? ''}`} task={current}
-              items={items} adoption={adoptions} submission={submission} session={session}
+              items={items} adoption={adoptions} submission={submission} session={session} toolbar={reviewToolbar}
               loading={loading} downloadReady={downloadReady} onCreate={onCreatePosition}
               onOpen={(asset, id) => { setPositionId(id); setSelected(asset); }}
               onRefresh={() => setRevision((n) => n + 1)} />
