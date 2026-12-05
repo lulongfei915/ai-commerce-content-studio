@@ -16,6 +16,7 @@ import { CanvasPromptField } from './CanvasPromptField';
 import { QuickMaterialMenu, QuickPhotoPicker, SelectedQuickMaterials } from './QuickMaterials';
 import { QuickParameterPopover } from './QuickParameterPopover';
 import { QuickParameters } from './QuickParameters';
+import { imageReferenceCount } from './imageOptions';
 import { TaskResultPicker } from './TaskResultPicker';
 
 const presets = {
@@ -193,6 +194,7 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
             onPhotos={() => openMaterials('photos')} onResults={() => openMaterials('results')}
             onUpload={() => upload.current?.click()} />
           <QuickParameters value={value} onChange={edit} disabled={busy} anchored
+            imageReferenceCount={imageReferenceCount(draft.references)}
             hasFirstFrame={draft.references.some((ref) => ref.usage === 'first_frame')} />
           <button type="button" className="batch-plain" disabled={busy || !value.prompt.trim()}
             onClick={() => void run(async () => {

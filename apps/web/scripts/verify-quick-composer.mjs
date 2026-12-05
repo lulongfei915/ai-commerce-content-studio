@@ -358,11 +358,14 @@ try {
       const options = editor.getByRole('group', { name: countLabel });
       await expect(options).toBeInViewport({ ratio: 1 });
       const buttons = options.getByRole('button');
-      await expect(buttons).toHaveCount(6);
+      const columns = media === 'image' ? 2 : 3;
+      await expect(buttons).toHaveText(media === 'image'
+        ? ['1 张', '2 张', '4 张', '6 张']
+        : ['1 条', '2 条', '3 条', '4 条', '5 条', '6 条']);
       const boxes = await Promise.all((await buttons.all()).map((option) => option.boundingBox()));
-      expect(boxes.slice(0, 3).map((box) => box.y)).toEqual(Array(3).fill(boxes[0].y));
-      expect(boxes.slice(3).map((box) => box.y)).toEqual(Array(3).fill(boxes[3].y));
-      expect(boxes[3].y).toBeGreaterThan(boxes[0].y);
+      expect(boxes.slice(0, columns).map((box) => box.y)).toEqual(Array(columns).fill(boxes[0].y));
+      expect(boxes.slice(columns).map((box) => box.y)).toEqual(Array(columns).fill(boxes[columns].y));
+      expect(boxes[columns].y).toBeGreaterThan(boxes[0].y);
       await page.screenshot({ path: resolve(artifacts, `${media}-${width}-count.png`) });
       const label = media === 'image' ? '2 张' : '2 条';
       await options.getByRole('button', { name: label, exact: true }).click();

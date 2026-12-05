@@ -14,6 +14,7 @@ import { ImageExecutionStatus } from './ImageExecutionStatus';
 import { PromptPresetLibrary, type PromptPreset } from './PromptPresetLibrary';
 import { QuickMaterialMenu } from './QuickMaterials';
 import { QuickParameters } from './QuickParameters';
+import { imageReferenceCount } from './imageOptions';
 import type { ImageExecution } from './useImageExecution';
 import { activeImageStatuses, archivedImageStatuses } from './useImageExecution';
 import './canvas-composer.css';
@@ -132,6 +133,7 @@ export function CanvasComposer(props: Props) {
       <footer className="composer-bar" role="group" aria-label="生成设置">
           <div className="canvas-composer-parameters">
             <QuickParameters value={values} onChange={props.onChangeParameters} disabled={busy}
+              imageReferenceCount={imageReferenceCount(draft.references)}
               hasFirstFrame={draft.references.some((ref) => ref.usage === 'first_frame')}
               canvas={{ onReset: props.onResetParameters }} />
           </div>

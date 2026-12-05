@@ -291,7 +291,6 @@
 .canvas-composer-parameters .quick-ratio-options button {
   min-height: 50px;
 }
-.canvas-composer-parameters [aria-label='生成张数'] .quick-value-options,
 .canvas-composer[data-media='video'] .quick-ratio-options,
 .canvas-composer-parameters [aria-label='生成条数'] .quick-value-options {
   grid-template-columns: repeat(6, minmax(0, 1fr));

@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { BorderOutlined, CheckOutlined } from '@ant-design/icons';
 import { QuickParameterPopover } from './QuickParameterPopover';
+import { ImageCountOptions } from './ImageCountOptions';
 import {
   imageModelLabel, loadCapabilities, type Capabilities, type DraftEdits,
 } from './api';
+import { selectableImageSizes } from './imageOptions';
 import { availableVideoModels, changeVideoModel, videoLabels, videoMaxDuration, videoRatios } from './videoOptions';
 import './quick-parameters.css';
 
@@ -66,7 +68,8 @@ function ChoiceOptions<T extends string | number>({
 }
 
 export function QuickParameters({
-  value, onChange, disabled, targetSpec, fixedDuration, canvas, hasFirstFrame, anchored = Boolean(canvas),
+  value, onChange, disabled, targetSpec, fixedDuration, canvas, hasFirstFrame, imageReferenceCount,
+  anchored = Boolean(canvas),
 }: {
   value: DraftEdits;
   onChange: (value: DraftEdits) => void;
@@ -74,6 +77,7 @@ export function QuickParameters({
   targetSpec?: TargetSpec;
   fixedDuration?: number;
   hasFirstFrame?: boolean;
+  imageReferenceCount?: number;
   anchored?: boolean;
   canvas?: {
     onReset: () => void;
@@ -100,11 +104,15 @@ export function QuickParameters({
   const model = models.find((item) => item.provider === provider && item.model === parameters.model);
   const sizes = model?.sizes ?? (provider === 'ark' && !models.length ? capabilities?.sizes ?? [] : []);
   const size = sizes.find((item) => item.ratio === parameters.ratio && item.resolution === parameters.resolution);
+  const selectableSizes = selectableImageSizes(sizes);
   const sizeMatches = (item: TargetSpec, target: TargetSpec) =>
     item.ratio === target.ratio && item.resolution === target.resolution;
   const count = spec.count ?? 1;
   const countLabel = (option: number) => `${option} ${video ? '条' : '张'}`;
-  const counts = Array.from({ length: video ? 6 : capabilities?.max_outputs ?? 6 }, (_, i) => i + 1);
+  const videoCounts = [1, 2, 3, 4, 5, 6];
+  const imageCountProps = {
+    value: count, maxOutputs: capabilities?.max_outputs, referenceCount: imageReferenceCount,
+  };
   const specText = `${ratioLabel(spec.ratio)} · ${resolutionLabel(spec.resolution)}`;
   const duration = video?.duration ?? 5;
   const maxDuration = videoMaxDuration(video?.model ?? 'seedance-2.0');
@@ -148,11 +156,12 @@ export function QuickParameters({
     }
     return models.map((item) => {
       const selected = item === model;
-      const nextSize = item.sizes.find((option) => sizeMatches(option, targetSpec ?? parameters))
-        ?? (!targetSpec ? item.sizes.find((option) => option.ratio === parameters.ratio) ?? item.sizes[0] : undefined);
+      const options = targetSpec ? item.sizes : selectableImageSizes(item.sizes);
+      const nextSize = options.find((option) => sizeMatches(option, targetSpec ?? parameters))
+        ?? (!targetSpec ? options.find((option) => option.ratio === parameters.ratio) ?? options[0] : undefined);
       return (
         <ModelChoice key={`${item.provider}:${item.model}`} label={composerModelLabel(item.label)}
-          selected={selected} disabled={!nextSize}
+          selected={selected} disabled={!selected && !nextSize}
           onClick={() => {
             if (!selected && nextSize) onChange({ ...value, parameters: {
               ...parameters,
@@ -182,19 +191,28 @@ export function QuickParameters({
       </>;
     }
     if (capabilityStatus) return capabilityStatus;
-    const ratios = [...new Set(sizes.map((item) => item.ratio))];
-    const resolutions = sizes.filter((item) => item.ratio === parameters.ratio).map((item) => item.resolution);
+    const ratios = [...new Set(selectableSizes.map((item) => item.ratio))];
+    if (size && !ratios.includes(size.ratio)) ratios.push(size.ratio);
+    const resolutions = selectableSizes.filter((item) => item.ratio === parameters.ratio).map((item) => item.resolution);
+    const currentIsSelectable = resolutions.includes(parameters.resolution);
     return <>
       {targetSpec ? (
         <span className="quick-parameter-label">交付规格 · {targetSpec.ratio} · {targetSpec.resolution}</span>
       ) : ratios.length ? (
         <>
           <RatioOptions options={ratios} value={parameters.ratio} onChange={(ratio) => {
-            const next = sizes.find((item) => item.ratio === ratio && item.resolution === parameters.resolution)
-              ?? sizes.find((item) => item.ratio === ratio);
+            if (ratio === parameters.ratio) return;
+            const next = selectableSizes.find((item) => item.ratio === ratio && item.resolution === parameters.resolution)
+              ?? selectableSizes.find((item) => item.ratio === ratio);
             if (next) onChange({ ...value, parameters: { ...parameters, ratio, resolution: next.resolution } });
           }} />
-          {resolutions.length > 0 && (
+          {size && resolutions.length < 2 && currentIsSelectable && (
+            <span className="quick-parameter-label">清晰度 · {parameters.resolution}</span>
+          )}
+          {size && !currentIsSelectable && (
+            <span className="quick-parameter-label">当前清晰度 · {parameters.resolution}</span>
+          )}
+          {(resolutions.length > 1 || (resolutions.length === 1 && !currentIsSelectable)) && (
             <ChoiceOptions options={resolutions} value={parameters.resolution} label="清晰度"
               onChange={(resolution) => onChange({ ...value, parameters: { ...parameters, resolution } })} />
           )}
@@ -234,10 +252,12 @@ export function QuickParameters({
                     </select>
                   </label>
                 )}
-                {(video || !capabilityStatus) && (
-                  <ChoiceOptions options={counts} value={count} label={video ? '生成条数' : '生成张数'} caption={countLabel}
-                    onChange={(next) => onChange(video ? { ...value, video: { ...video, count: next } }
-                      : { ...value, parameters: { ...parameters, count: next } })} />
+                {video ? (
+                  <ChoiceOptions options={videoCounts} value={count} label="生成条数" caption={countLabel}
+                    onChange={(next) => onChange({ ...value, video: { ...video, count: next } })} />
+                ) : !capabilityStatus && (
+                  <ImageCountOptions {...imageCountProps} label="生成张数"
+                    onChange={(next) => onChange({ ...value, parameters: { ...parameters, count: next } })} />
                 )}
                 <div className="canvas-spec-actions">
                   <button type="button" onClick={canvas.onReset}>恢复默认参数</button>
@@ -257,10 +277,12 @@ export function QuickParameters({
       )}
       {!canvas && <QuickParameterPopover label={video ? '生成条数' : '生成张数'} value={countLabel(count)}
         width="count" {...popover('count')}>
-        {(close) => <ChoiceOptions options={counts}
+        {(close) => video ? <ChoiceOptions options={videoCounts}
           value={count} caption={countLabel} onChange={(next) => {
-            onChange(video ? { ...value, video: { ...video, count: next } }
-              : { ...value, parameters: { ...parameters, count: next } });
+            onChange({ ...value, video: { ...video, count: next } });
+            close();
+          }} /> : <ImageCountOptions {...imageCountProps} onChange={(next) => {
+            onChange({ ...value, parameters: { ...parameters, count: next } });
             close();
           }} />}
       </QuickParameterPopover>}

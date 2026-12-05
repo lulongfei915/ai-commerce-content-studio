@@ -642,14 +642,15 @@ test('quick image parameters use anchored selectors and are saved before generat
     references: [], template_id: null, template_version: null, video_parameters: null,
   };
   const square = { ratio: '1:1', resolution: '1K', width: 1024, height: 1024 };
-  const portrait = { ratio: '3:4', resolution: '1.5K', width: 1152, height: 1536 };
+  const legacyPortrait = { ratio: '3:4', resolution: '1.5K', width: 1152, height: 1536 };
+  const portrait = { ratio: '3:4', resolution: '2K', width: 1536, height: 2048 };
   const capabilities: Capabilities = {
     model: defaults.model, max_outputs: 3, sizes: [square], video_models: ['seedance-2.0'],
     models: [
       { provider: 'ark', model: defaults.model, label: 'Seedream 5.5',
         sizes: [square], qualities: [], default_quality: null },
       { provider: 'gpt-image', model: 'gpt-image-2', label: 'gpt-image-2',
-        sizes: [square, portrait], qualities: ['low', 'high'], default_quality: 'low' },
+        sizes: [square, legacyPortrait, portrait], qualities: ['low', 'high'], default_quality: 'low' },
     ],
   };
   const writes: Array<{ method: string; body: Record<string, unknown> }> = [];
@@ -691,18 +692,20 @@ test('quick image parameters use anchored selectors and are saved before generat
   const specs = screen.getByRole('group', { name: '画面规格' });
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   fireEvent.click(within(specs).getByRole('button', { name: '3:4' }));
-  expect(within(specs).getByText('1152 × 1536')).toBeVisible();
+  expect(within(specs).getByText('1536 × 2048')).toBeVisible();
   expect(within(specs).queryByRole('button', { name: '1K' })).not.toBeInTheDocument();
+  expect(within(specs).queryByRole('button', { name: '1.5K' })).not.toBeInTheDocument();
+  expect(within(specs).queryByRole('button', { name: '2K' })).not.toBeInTheDocument();
   fireEvent.click(within(specs).getByRole('button', { name: '高' }));
   fireEvent.keyDown(within(specs).getByRole('button', { name: '高' }), { key: 'Escape' });
   expect(specs).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /画面规格.*3:4.*1.5K/ })).toHaveFocus();
+  expect(screen.getByRole('button', { name: /画面规格.*3:4.*2K/ })).toHaveFocus();
 
   fireEvent.click(screen.getByRole('button', { name: /生成张数/ }));
   const counts = screen.getByRole('group', { name: '生成张数' });
-  expect(within(counts).queryByRole('button', { name: '4 张' })).not.toBeInTheDocument();
-  fireEvent.click(within(counts).getByRole('button', { name: '3 张' }));
-  expect(screen.getByRole('button', { name: /生成张数.*3 张/ })).toHaveFocus();
+  expect(within(counts).getAllByRole('button').map((button) => button.textContent)).toEqual(['1 张', '2 张']);
+  fireEvent.click(within(counts).getByRole('button', { name: '2 张' }));
+  expect(screen.getByRole('button', { name: /生成张数.*2 张/ })).toHaveFocus();
   expect(onCreate).not.toHaveBeenCalled();
   expect(writes).toHaveLength(0);
 
@@ -713,8 +716,8 @@ test('quick image parameters use anchored selectors and are saved before generat
     body: {
       expected_version: 1, prompt: draft.prompt,
       parameters: {
-        provider: 'gpt-image', model: 'gpt-image-2', ratio: '3:4', resolution: '1.5K',
-        quality: 'high', count: 3,
+        provider: 'gpt-image', model: 'gpt-image-2', ratio: '3:4', resolution: '2K',
+        quality: 'high', count: 2,
       },
     },
   });

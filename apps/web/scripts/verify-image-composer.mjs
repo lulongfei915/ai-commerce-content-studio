@@ -8,6 +8,7 @@ const origin = process.env.STUDIO_CANVAS_URL ?? 'http://127.0.0.1:5178';
 const modelsOnly = process.argv.includes('--models-only');
 const visibilityOnly = process.argv.includes('--visibility-only');
 const imageOnly = process.argv.includes('--image-only');
+const imagePresetsOnly = process.argv.includes('--image-presets-only');
 const materialsOnly = process.argv.includes('--materials-only');
 const companyMaterialsOnly = process.argv.includes('--company-materials');
 const compactVideo = process.argv.includes('--compact-video');
@@ -144,7 +145,7 @@ try {
       .map((width) => [width, width === 320 ? 568 : 800]);
   for (const [width, height, compactZoom] of viewports) {
     const touch = previewOnly && width === 390;
-    let empty = !previewOnly && !companyMaterialsOnly && !videoDirectOnly;
+    let empty = !previewOnly && !companyMaterialsOnly && !videoDirectOnly && !imagePresetsOnly;
     let video = videoDirectOnly || companyMaterialsOnly;
     let quick = false;
     let videoReady = false;
@@ -563,6 +564,28 @@ try {
     };
     await page.goto(origin);
     await openTask();
+    if (imagePresetsOnly) {
+      await page.locator('.react-flow__node[data-id="creation:d"]').click();
+      const composer = page.getByRole('dialog', { name: '图片生成', exact: true });
+      const trigger = composer.getByRole('button', { name: /^画面规格/ });
+      await trigger.click();
+      const settings = composer.getByRole('group', { name: '画面规格', exact: true });
+      const resolutions = settings.getByRole('group', { name: '清晰度' });
+      await expect(resolutions.getByRole('button')).toHaveText(['1K', '2K']);
+      const countButtons = settings.getByRole('group', { name: '生成张数' }).getByRole('button');
+      await expect(countButtons).toHaveText(['1 张', '2 张', '4 张', '6 张']);
+      const countBoxes = await Promise.all((await countButtons.all()).map((button) => button.boundingBox()));
+      const [firstRow, , secondRow] = countBoxes.map(({ y }) => y);
+      expect(countBoxes.map(({ y }) => y)).toEqual([firstRow, firstRow, secondRow, secondRow]);
+      expect(secondRow).toBeGreaterThan(firstRow);
+      await expect(settings).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: resolve(artifacts, `image-presets-${width}.png`) });
+      await countButtons.filter({ hasText: '4 张' }).click();
+      await expect(trigger).toContainText('4 张');
+      await page.close();
+      console.log(`${width}px: canvas image presets passed`);
+      continue;
+    }
     if (audioOnly) {
       await page.getByRole('button', { name: '音频生成', exact: true }).click();
       const composer = page.getByRole('dialog', { name: '音频生成', exact: true });

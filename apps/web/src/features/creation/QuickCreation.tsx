@@ -20,6 +20,7 @@ import { CanvasPromptField } from './CanvasPromptField';
 import { QuickMaterialMenu, QuickPhotoPicker, SelectedQuickMaterials } from './QuickMaterials';
 import { QuickParameterPopover } from './QuickParameterPopover';
 import { QuickParameters } from './QuickParameters';
+import { imageReferenceCount } from './imageOptions';
 import { CreationAssetLibrary } from './CreationAssetLibrary';
 import {
   actionError,
@@ -324,6 +325,7 @@ export function QuickCreation({
             {isVideo ? '视频生成' : '图片生成'}
           </b>
           <QuickParameters key={editorId} value={value} targetSpec={targetVideoSpec ?? targetSpec}
+            imageReferenceCount={imageReferenceCount(references)}
             hasFirstFrame={references.some((ref) => ref.usage === 'first_frame')}
             fixedDuration={targetVideoSpec?.duration} disabled={disabled} onChange={change} />
           <div className="studio-prompt-actions">

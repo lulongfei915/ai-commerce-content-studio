@@ -79,6 +79,25 @@
   grid-template-columns: repeat(auto-fit, minmax(50px, 1fr));
   gap: 4px;
 }
+.quick-value-options.image-count-options,
+.quick-parameter-popover[data-width='count'] .image-count-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.image-count-options button {
+  min-height: 34px;
+  padding: 4px;
+  border: 1px solid var(--work-line);
+  border-radius: 6px;
+  background: var(--work-surface);
+  color: inherit;
+}
+.image-count-options button[aria-pressed='true'] {
+  border-color: var(--work-focus);
+  background: #e7f1e1;
+}
+.image-count-options button:disabled {
+  opacity: 0.55;
+}
 :is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-popover button {
   min-height: 34px;
   padding: 4px;
