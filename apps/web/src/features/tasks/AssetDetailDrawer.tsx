@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { ClockCircleOutlined, PictureOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, FullscreenOutlined, PictureOutlined } from '@ant-design/icons';
 
 import { Modal } from '../../shared/ui/Modal';
 import { canPreviewVideo, type Session } from '../auth/session';
@@ -10,6 +10,26 @@ import { purposeLabel, type Task } from './api';
 import { VersionActions } from './VersionActions';
 import './review-dialog.css';
 import './asset-detail-drawer.css';
+
+type DetailImage = { src: string; alt: string; label: string };
+
+function PreviewableImage({ image, onPreview }: {
+  image: DetailImage;
+  onPreview: (image: DetailImage) => void;
+}) {
+  return (
+    <>
+      <img src={image.src} alt={image.alt} />
+      <button type="button" className="asset-detail-expand" aria-label={`预览${image.label}`}
+        aria-haspopup="dialog" title={`预览${image.label}`} onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true });
+          onPreview(image);
+        }}>
+        <FullscreenOutlined aria-hidden="true" />
+      </button>
+    </>
+  );
+}
 
 export function AssetDetailDrawer({ item, task, session, refresh, onClose, showVersionTools, showOriginalName, positionId }: {
   item: TaskResult;
@@ -25,6 +45,7 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
   const [footer, setFooter] = useState<HTMLElement | null>(null);
   const [source, setSource] = useState<string>();
   const [comparison, setComparison] = useState(false);
+  const [enlarged, setEnlarged] = useState<DetailImage>();
   const groupId = useId();
   const product = task.products.find((entry) => entry.id === asset.product_id);
   const photo = product?.photos.find((entry) => entry.file_id === source) ?? product?.photos[0];
@@ -59,7 +80,10 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
           <div id={`${groupId}-result`} role="group" aria-label="生成成果" className="asset-detail-result">
             <h3>生成成果</h3>
             <div className="asset-detail-preview">
-              {preview && asset.media === 'image' ? <img src={`${preview}&detailed=true`} alt={asset.label} />
+              {preview && asset.media === 'image' ? (
+                <PreviewableImage image={{ src: `${preview}&detailed=true`, alt: asset.label, label: '生成成果' }}
+                  onPreview={setEnlarged} />
+              )
                 : preview && canPreviewVideo(session) ? <video controls preload="metadata" src={preview} />
                   : <span><PictureOutlined aria-hidden="true" /> 暂无预览</span>}
             </div>
@@ -67,8 +91,11 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
           <div id={`${groupId}-photo`} role="group" aria-label="商品实拍" className="asset-detail-source">
             <h3>商品实拍</h3>
             <div className="asset-detail-preview">
-              {product && photo ? <img src={photoPreviewUrl(product.id, photo.file_id)} alt={`${product.name} · 商品实拍`} />
-                : <span>暂无商品实拍</span>}
+              {product && photo ? (
+                <PreviewableImage image={{
+                  src: photoPreviewUrl(product.id, photo.file_id), alt: `${product.name} · 商品实拍`, label: '商品实拍',
+                }} onPreview={setEnlarged} />
+              ) : <span>暂无商品实拍</span>}
             </div>
             {product && product.photos.length > 1 && (
               <div className="asset-detail-photos">
@@ -93,6 +120,12 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
           showVersionTools={showVersionTools} positionId={positionId} />
       </div>
       {canReview && <footer className="review-dialog-footer" ref={setFooter} />}
+      {enlarged && (
+        <Modal title={`${enlarged.label}预览`} className="asset-image-lightbox"
+          viewport header={null} dismissOnBackdrop onClose={() => setEnlarged(undefined)}>
+          <img src={enlarged.src} alt={enlarged.alt} />
+        </Modal>
+      )}
     </Modal>
   );
 }
