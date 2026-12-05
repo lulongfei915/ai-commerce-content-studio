@@ -1,10 +1,10 @@
 .studio-dialog.preset-dialog {
-  --preset-surface: #1d1e20;
-  --preset-field: #28292c;
-  --preset-line: #45464a;
-  --preset-text: #f2f2f3;
-  --preset-muted: #b9b9bf;
-  --work-focus: #d1d2d5;
+  --preset-surface: var(--color-surface-overlay);
+  --preset-field: var(--color-surface);
+  --preset-line: var(--color-border);
+  --preset-text: var(--color-text-primary);
+  --preset-muted: var(--color-text-muted);
+  --work-focus: var(--color-focus);
   inset: 0;
   margin: auto;
   width: min(860px, calc(100% - 24px));
@@ -15,10 +15,10 @@
   border-radius: 8px;
   background: var(--preset-surface);
   color: var(--preset-text);
-  color-scheme: dark;
+  color-scheme: inherit;
   font-size: 13px;
 }
-.preset-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.preset-dialog::backdrop { background: var(--color-overlay); }
 .studio-dialog.preset-library[open] {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
@@ -109,12 +109,12 @@
   justify-content: center;
   min-height: 36px;
   gap: 6px;
-  background: #ececee;
-  border-color: #ececee;
-  color: #1b1b1d;
+  background: var(--color-action-primary);
+  border-color: var(--color-action-primary);
+  color: var(--color-text-inverse);
   font-weight: 600;
 }
-.preset-dialog button.preset-primary:enabled:hover { background: #fff; }
+.preset-dialog button.preset-primary:enabled:hover { background: var(--color-action-primary-hover); }
 .preset-results {
   min-height: 0;
   overflow: auto;
@@ -141,13 +141,13 @@
   gap: 10px;
   height: 164px;
   padding: 12px;
-  background: #26272a;
+  background: var(--color-surface-raised);
   text-align: start;
   border-radius: 8px;
 }
 .preset-dialog button.preset-card-open:enabled:hover {
-  background: #2e2f33;
-  border-color: #86878b;
+  background: var(--color-surface-hover);
+  border-color: var(--color-border-control);
 }
 .preset-card-copy {
   display: -webkit-box;
@@ -228,9 +228,9 @@
   margin: 0 18px 16px;
 }
 .preset-form .preset-actions { margin: 0; }
-.preset-error { margin: 0 18px 12px; color: #ffb8ad; }
+.preset-error { margin: 0 18px 12px; color: var(--color-danger); }
 .preset-form .preset-error { margin: 0; }
-.preset-dialog button.preset-danger { color: #ffb8ad; }
+.preset-dialog button.preset-danger { color: var(--color-danger); }
 .preset-history-feedback { display: flex; align-items: center; gap: 8px; }
 @media (max-width: 500px) {
   .studio-dialog.preset-dialog > header,

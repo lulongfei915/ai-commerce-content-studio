@@ -38,8 +38,8 @@ function QuickEditorFixture(
 
 test('quick results default to my persisted submissions and can show the task team', async () => {
   const mine = {
-    version_id: 'mine', task_id: 'task', execution_id: 'my-run', product_id: 'sku',
-    media: 'image', status: 'pending_review', label: 'my-image.png', file_version: 1,
+    asset_id: 'my-asset', version_id: 'mine', task_id: 'task', execution_id: 'my-run', product_id: 'sku',
+    media: 'image', status: 'pending_review', label: 'my-image.png', version: 1, file_version: 1,
     previewable: true, submitter_name: 'operator-a',
   };
   const queued = {
@@ -81,7 +81,11 @@ test('quick results default to my persisted submissions and can show the task te
   const teammate = (await screen.findByText('operator-b')).closest('article')!;
   expect(within(teammate).getByRole('status')).toHaveTextContent('排队中');
   expect(within(teammate).queryByRole('button', { name: '取消排队' })).not.toBeInTheDocument();
-  expect(view.getAllByText('operator-a')).toHaveLength(2);
+  expect(view.getAllByText('operator-a')).toHaveLength(1);
+  fireEvent.click(view.getByRole('button', { name: '查看 my-image.png' }));
+  const preview = within(screen.getByRole('dialog'));
+  expect(preview.getByText(/operator-a/)).toBeVisible();
+  fireEvent.click(preview.getByRole('button', { name: '关闭' }));
 
   page.unmount();
   render(<TaskStudio {...props} />);
@@ -205,7 +209,8 @@ test('quick generation reserves result slots before submission and replaces them
   expect(prompt).toHaveAttribute('contenteditable', 'false');
   history.resolve(Response.json([]));
   await waitFor(() => expect(prompt).toHaveAttribute('contenteditable', 'true'));
-  fireEvent.click(generate);
+  expect(generate).toBeEnabled();
+  fireEvent.keyDown(prompt, { key: 'Enter', keyCode: 13 });
   expect(prompt).toHaveAttribute('contenteditable', 'false');
   expect(cards()).toHaveLength(3);
   expect(cards()[0]).toHaveTextContent('提交中');
@@ -239,11 +244,29 @@ test('quick generation reserves result slots before submission and replaces them
   expect(within(cards()[2]).getByTitle('older.png')).toHaveTextContent('帆布鞋 · 主图');
   fireEvent.click(within(cards()[0]).getByRole('button', { name: '查看 new.png' }));
   const detail = screen.getByRole('dialog', { name: '素材详情' });
+  expect(within(detail).getByRole('heading', { name: '帆布鞋', level: 2 })).toBeVisible();
+  expect(within(detail).queryByRole('heading', { name: '素材详情' })).not.toBeInTheDocument();
+  expect(within(detail).getByText('TEST · 主图 · V1')).toBeVisible();
   expect(within(detail).getByRole('group', { name: '生成成果' })).toBeVisible();
   expect(within(detail).getByRole('group', { name: '商品实拍' })).toBeVisible();
   const filename = within(detail).getByText('原文件名：new.png');
+  const copy = within(detail).getByRole('button', { name: '复制文件名' });
   expect(filename).not.toBeVisible();
-  fireEvent.click(within(detail).getByText('文件信息', { selector: 'summary' }));
+  expect(copy).not.toBeVisible();
+
+  const writeText = vi.fn()
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error('Clipboard unavailable'));
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+  const fileSummary = within(detail).getByText('文件信息', { selector: 'summary' });
+  fireEvent.click(fileSummary);
+  expect(filename).toBeVisible();
+  expect(copy).toBeVisible();
+  fireEvent.click(copy);
+  expect(writeText).toHaveBeenCalledWith('new.png');
+  expect(await within(detail).findByText('已复制文件名')).toBeVisible();
+  fireEvent.click(copy);
+  expect(await within(detail).findByText('无法自动复制，请选中文件名复制。')).toBeVisible();
 }, 6000);
 
 test('selecting a prompt card previews it without starting a model call', async () => {
@@ -282,7 +305,7 @@ test('selecting a prompt card previews it without starting a model call', async 
   expect(fetch).toHaveBeenCalledTimes(3);
 });
 
-test('quick creation opens company templates in the toolbar and Escape returns focus', async () => {
+test('quick creation shows the applied company template in creation settings and Escape returns focus', async () => {
   const product: Product = {
     id: 'sku-1', sku: 'SHOE', name: '帆布鞋', category: 'apparel',
     version: 1, fact_version: 1, facts: {}, photos: [], readiness: {},
@@ -291,16 +314,23 @@ test('quick creation opens company templates in the toolbar and Escape returns f
     ? { items: [{ id: 'template', published_version: 1, content: {
       name: '商品摄影', purpose: 'main', prompt: '柔和侧光', parameters: defaults,
     } }] }
-    : []));
+    : path.endsWith('/templates/template/versions/1') ? { name: '商品摄影' } : []));
+  const selected = {
+    id: 'quick', task_id: 'task-one', product_id: product.id, version: 1,
+    purpose: 'main', prompt: '已有正文', parameters: defaults, references: [],
+    template_id: 'template', template_version: 1, video_parameters: null,
+  } as Draft;
   render(<QuickEditorFixture product={product} purpose="main" editorId="quick" categories={[]}
-    token="test" busy={false} loading={false} onCreate={vi.fn()} onEdit={vi.fn()}
+    token="test" selected={selected} busy={false} loading={false} onCreate={vi.fn()} onEdit={vi.fn()}
     onBusy={vi.fn()} onSaved={vi.fn()} />);
-  const trigger = screen.getByRole('button', { name: '应用模板' });
+  const trigger = screen.getByRole('button', { name: '创作设置' });
   fireEvent.click(trigger);
-  const picker = screen.getByRole('group', { name: '应用公司模板' });
+  const picker = screen.getByRole('group', { name: '创作设置' });
   expect(picker.closest('.studio-toolbar')).not.toBeNull();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   const template = await within(picker).findByRole('radio', { name: '商品摄影 · V1' });
+  expect(await within(picker).findByText('当前模板：商品摄影 · V1')).toBeVisible();
+  expect(within(picker).getByRole('button', { name: '取消应用模板' })).toBeEnabled();
   fireEvent.click(template);
   expect(within(picker).getByRole('button', { name: '确认应用' })).toBeEnabled();
   fireEvent.keyDown(template, { key: 'Escape' });
@@ -435,7 +465,7 @@ test('quick generation saves edits before submitting and retries with the same r
   page.rerender(<QuickEditorFixture {...props} selected={updated} />);
   expect(screen.getByRole('alert').closest('.studio-composer')).not.toBeNull();
   expect(screen.getByRole('button', { name: '优化提示词' }).closest('.studio-toolbar')).not.toBeNull();
-  expect(screen.getByRole('button', { name: '应用模板' }).closest('.studio-toolbar')).not.toBeNull();
+  expect(screen.getByRole('button', { name: '创作设置' }).closest('.studio-toolbar')).not.toBeNull();
   expect(screen.queryByLabelText('解析参考图')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '生成图片' }));
   expect(await screen.findByRole('button', { name: '取消排队' })).toBeVisible();
@@ -676,7 +706,7 @@ test('quick image parameters use anchored selectors and are saved before generat
       onSaved={vi.fn()} onBusy={vi.fn()} />;
   }
   render(<Editor />);
-  expect(screen.queryByRole('button', { name: '创作设置' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '创作设置' })).toBeVisible();
   const modelTrigger = screen.getByRole('button', { name: /生成模型/ });
   fireEvent.click(modelTrigger);
   const models = screen.getByRole('group', { name: '生成模型' });
@@ -688,7 +718,7 @@ test('quick image parameters use anchored selectors and are saved before generat
   expect(models).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: /生成模型.*GPT Image 2/ })).toHaveFocus();
 
-  fireEvent.click(screen.getByRole('button', { name: /画面规格/ }));
+  fireEvent.click(screen.getByRole('button', { name: '画面规格，1:1 · 1K · 1 张' }));
   const specs = screen.getByRole('group', { name: '画面规格' });
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   fireEvent.click(within(specs).getByRole('button', { name: '3:4' }));
@@ -697,15 +727,15 @@ test('quick image parameters use anchored selectors and are saved before generat
   expect(within(specs).queryByRole('button', { name: '1.5K' })).not.toBeInTheDocument();
   expect(within(specs).queryByRole('button', { name: '2K' })).not.toBeInTheDocument();
   fireEvent.click(within(specs).getByRole('button', { name: '高' }));
-  fireEvent.keyDown(within(specs).getByRole('button', { name: '高' }), { key: 'Escape' });
-  expect(specs).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /画面规格.*3:4.*2K/ })).toHaveFocus();
-
-  fireEvent.click(screen.getByRole('button', { name: /生成张数/ }));
-  const counts = screen.getByRole('group', { name: '生成张数' });
+  expect(screen.queryByRole('button', { name: /^生成张数/ })).not.toBeInTheDocument();
+  const counts = within(specs).getByRole('group', { name: '生成张数' });
   expect(within(counts).getAllByRole('button').map((button) => button.textContent)).toEqual(['1 张', '2 张']);
-  fireEvent.click(within(counts).getByRole('button', { name: '2 张' }));
-  expect(screen.getByRole('button', { name: /生成张数.*2 张/ })).toHaveFocus();
+  const two = within(counts).getByRole('button', { name: '2 张' });
+  fireEvent.click(two);
+  expect(two).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.keyDown(two, { key: 'Escape' });
+  expect(specs).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '画面规格，3:4 · 2K · 2 张' })).toHaveFocus();
   expect(onCreate).not.toHaveBeenCalled();
   expect(writes).toHaveLength(0);
 

@@ -9,11 +9,11 @@
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
-  color: #4a6842;
+  color: var(--color-text-secondary);
 }
 :is(.workspace .studio-toolbar, .workspace .batch-parameter-bar, .studio-dialog .batch-parameter-bar)
   .studio-reference:is([aria-expanded='true'], :hover:enabled) {
-  background: #e5eee1;
+  background: var(--color-surface-hover);
 }
 .studio-reference .anticon {
   font-size: 16px;
@@ -65,7 +65,7 @@
   height: min(200px, 36dvh);
   object-fit: contain;
   border-radius: 4px;
-  background: #f0f4ef;
+  background: var(--color-surface);
 }
 .studio-materials li {
   display: grid;
@@ -82,7 +82,7 @@
   min-height: 0;
   object-fit: contain;
   border-radius: 4px;
-  background: #eaf0e8;
+  background: var(--color-surface);
 }
 .studio-material-icon {
   display: grid;
@@ -97,8 +97,8 @@
   padding: 0;
   border: 0;
   border-radius: 5px;
-  background: #20271ed9;
-  color: white;
+  background: var(--color-media-overlay);
+  color: var(--color-media-text);
   font-size: 10px;
 }
 .studio-material-remove {

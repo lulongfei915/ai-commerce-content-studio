@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { DownOutlined, FileTextOutlined, RightOutlined, ThunderboltOutlined, UndoOutlined } from '@ant-design/icons';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { DownOutlined, RightOutlined, SettingOutlined, ThunderboltOutlined, UndoOutlined } from '@ant-design/icons';
 
 import { apiFetch, apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
@@ -20,8 +20,9 @@ import { imageReferenceCount } from './imageOptions';
 import { TaskResultPicker } from './TaskResultPicker';
 
 const presets = {
-  image: [
-    ['简洁棚拍', '使用干净的棚拍背景与柔和光线，保持商品外观与实拍一致。'],
+  mainStudio: ['白底棚拍', '纯白背景，柔和侧光，保留实拍商品外观。'],
+  detailStudio: ['简洁棚拍', '使用干净的棚拍背景与柔和光线，保持商品外观与实拍一致。'],
+  imageShared: [
     ['日常场景', '将商品置于自然的日常场景中，背景保持克制。'],
     ['细节特写', '聚焦实拍中可确认的结构细节，避免添加未知材质或功能。'],
   ],
@@ -33,9 +34,8 @@ const presets = {
 };
 
 type Suggestion = components['schemas']['AssistanceView'];
-type PromptCard = components['schemas']['Card'];
 
-export function BatchEditor({ draft, product, categories, token, purpose, busy, edits, onEdit,
+export function BatchEditor({ draft, product, categories, token, purpose, busy, edits, onEdit, generateButton,
   onSaved, onBusy, onScope, restoreParameters, readiness, promptError, task, canPlayVideo }: {
   draft: Draft;
   product: Product;
@@ -48,6 +48,7 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
   onSaved: (draft: Draft) => void;
   onBusy: (busy: boolean) => void;
   onScope: () => void;
+  generateButton?: RefObject<HTMLButtonElement>;
   restoreParameters?: (version: number) => Promise<Draft>;
   readiness?: ReactNode;
   promptError?: string;
@@ -55,6 +56,8 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
   canPlayVideo: boolean;
 }) {
   const isVideo = draft.purpose === 'video';
+  const shortcuts = isVideo ? presets.video
+    : [draft.purpose === 'main' ? presets.mainStudio : presets.detailStudio, ...presets.imageShared];
   const original = {
     prompt: draft.prompt, parameters: draft.parameters ?? defaults,
     video: isVideo ? draft.video_parameters ?? defaultVideo : undefined,
@@ -70,9 +73,6 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
   const [issue, setIssue] = useState('');
   const [undo, setUndo] = useState<string>();
   const [suggestion, setSuggestion] = useState<Suggestion>();
-  const [inspirationOpen, setInspirationOpen] = useState(false);
-  const [cards, setCards] = useState<PromptCard[]>();
-  const [cardsFailed, setCardsFailed] = useState(false);
   const upload = useRef<HTMLInputElement>(null);
   const promptErrorId = useId();
   const path = `/creations/${draft.id}/assistances`;
@@ -121,22 +121,6 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
     return saved;
   }
 
-  function loadCards() {
-    setCardsFailed(false);
-    void apiFetch<PromptCard[]>('/prompt-cards').then(setCards).catch(() => setCardsFailed(true));
-  }
-
-  function cardOptions(close: () => void) {
-    if (cardsFailed) return <button type="button" className="batch-plain" disabled={busy}
-      onClick={loadCards}>加载失败，重试</button>;
-    if (!cards) return <span role="status">正在加载快捷词…</span>;
-    const matching = cards.filter((card) => (card.media ?? 'image') === (isVideo ? 'video' : 'image'));
-    return matching.length ? matching.map((card) => (
-      <button key={card.id} type="button" className="batch-plain"
-        disabled={busy} onClick={() => { append(card.prompt); close(); }}>{card.title}</button>
-    )) : <small>暂无快捷词</small>;
-  }
-
   function openMaterials(picker: typeof materialPicker) {
     setIssue('');
     setMaterialPicker(picker);
@@ -147,13 +131,14 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
       .findIndex((item) => item.id === ref.id);
     return `${ref.media === 'video' ? '视频' : '图片'} ${index + 1}`;
   }
-  const templateLabel = draft.template_version ? `切换模板 · V${draft.template_version}` : '应用模板';
   const templateOptions = {
     category: product.category,
     purpose: draft.purpose,
     hasPrompt: Boolean(value.prompt.trim()),
     busy,
     error: issue,
+    currentTemplate: draft.template_id && draft.template_version
+      ? { id: draft.template_id, version: draft.template_version } : undefined,
     onApply: (selected: Template, action: 'keep' | 'replace') => void run(async () => {
       const saved = await prepare();
       onSaved(await draftWrite(saved, token, '/template', {
@@ -185,6 +170,7 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
             onSaved(await draftWrite(await prepare(), token, `/references/${ref.id}`, { usage }, 'PATCH'));
           })} />
         <CanvasPromptField variant="batch" prompt={value.prompt} video={isVideo} busy={busy}
+          generateButton={generateButton}
           errorId={promptError ? promptErrorId : undefined}
           references={draft.references} preview={(ref) => referencePreview(draft, ref)}
           onChange={(prompt) => edit({ ...value, prompt })} />
@@ -203,13 +189,13 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
                 kind: 'optimize', expected_version: saved.version,
               }));
             })}><ThunderboltOutlined aria-hidden="true" /> 优化提示词</button>
-          <QuickParameterPopover label={templateLabel} panelLabel="应用公司模板" width="wide" anchored
+          <QuickParameterPopover label="创作设置" width="wide" anchored
             open={template} disabled={busy} onOpen={(open) => {
               if (busy) return;
               setIssue('');
               setTemplate(open);
             }} triggerContent={<>
-              <FileTextOutlined aria-hidden="true" /> {templateLabel} <DownOutlined aria-hidden="true" />
+              <SettingOutlined aria-hidden="true" /> 创作设置 <DownOutlined aria-hidden="true" />
             </>}>
             {() => <TemplateOptions {...templateOptions} onClear={clearTemplate} />}
           </QuickParameterPopover>
@@ -225,26 +211,10 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
         {readiness}
       </div>
       <div className="batch-shortcuts batch-image-tools">
-        {presets[isVideo ? 'video' : 'image'].map(([label, text]) => (
+        {shortcuts.map(([label, text]) => (
           <button key={label} type="button" className="batch-plain batch-preset" disabled={busy}
             onClick={() => append(text)}>{label}</button>
         ))}
-        <QuickParameterPopover label="更多灵感" width="compact" anchored
-          open={inspirationOpen && !busy} disabled={busy} onOpen={(open) => {
-            setInspirationOpen(open);
-            if (open && !cards && !cardsFailed) loadCards();
-          }} triggerContent={<>更多灵感 <DownOutlined aria-hidden="true" /></>}>
-          {(close) => <>
-            <button type="button" className="batch-plain" onClick={() => {
-              close();
-              openMaterials('cases');
-            }}>浏览案例灵感 <RightOutlined aria-hidden="true" /></button>
-            <div className="batch-inspiration-cards" role="group" aria-label="快捷词">
-              <strong>快捷词</strong>
-              {cardOptions(close)}
-            </div>
-          </>}
-        </QuickParameterPopover>
         {undo !== undefined && <button type="button" className="batch-plain batch-icon" title="撤销追加提示词"
           aria-label="撤销追加提示词" disabled={busy} onClick={() => {
             edit({ ...value, prompt: undo });

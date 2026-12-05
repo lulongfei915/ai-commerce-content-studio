@@ -156,6 +156,10 @@ export function useCanvasPromptEditor(
       editable: () => !latest.current.readOnly,
       handleKeyDown: (instance, event) => latest.current.onKeyDown(instance, event),
       handleDOMEvents: {
+        keydown(_instance, event) {
+          // Leave IME confirmation to the browser, including key events reported as 229.
+          return event.key === 'Enter' && (event.isComposing || event.keyCode === 229);
+        },
         pointerdown() { hasEditedSelection.current = true; },
         compositionstart(instance) { latest.current.onComposition(true, instance); },
         compositionend(instance) { latest.current.onComposition(false, instance); },

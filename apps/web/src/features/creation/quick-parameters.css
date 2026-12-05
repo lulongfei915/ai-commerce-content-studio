@@ -17,12 +17,12 @@
 }
 :is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-trigger:hover:not(:disabled),
 :is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-popover button:hover:not(:disabled) {
-  background: #f0f4ef;
+  background: var(--color-surface-hover);
 }
 :is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-trigger[aria-expanded='true'],
 :is(.workspace .studio-toolbar, .batch-image-tools) .quick-parameter-popover button[aria-pressed='true'] {
-  background: #e7f1e1;
-  color: #355c2a;
+  background: var(--color-accent-selected);
+  color: var(--color-focus);
 }
 .quick-parameter-popover {
   position: absolute;
@@ -38,7 +38,7 @@
   border: 1px solid var(--work-line);
   border-radius: 8px;
   background: var(--work-surface);
-  box-shadow: 0 8px 24px #242c251f;
+  box-shadow: 0 8px 24px var(--color-shadow);
 }
 .quick-parameter-popover[data-width='wide'] {
   width: min(306px, calc(100vw - 24px));
@@ -79,8 +79,7 @@
   grid-template-columns: repeat(auto-fit, minmax(50px, 1fr));
   gap: 4px;
 }
-.quick-value-options.image-count-options,
-.quick-parameter-popover[data-width='count'] .image-count-options {
+.quick-value-options.image-count-options {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .image-count-options button {
@@ -93,7 +92,8 @@
 }
 .image-count-options button[aria-pressed='true'] {
   border-color: var(--work-focus);
-  background: #e7f1e1;
+  background: var(--color-accent-selected);
+  color: var(--color-focus);
 }
 .image-count-options button:disabled {
   opacity: 0.55;

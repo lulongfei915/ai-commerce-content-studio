@@ -11,10 +11,11 @@ import { ReferenceThumbnail } from './ReferenceThumbnail';
 
 type RecordView = components['schemas']['BatchExecutionRecord'];
 
-export function BatchExecutionRecord({ path, product, onClose }: {
+export function BatchExecutionRecord({ path, product, onClose, returnFocusTo }: {
   path: string;
   product?: Task['products'][number];
   onClose: () => void;
+  returnFocusTo?: HTMLElement;
 }) {
   const [record, setRecord] = useState<RecordView>();
   const [error, setError] = useState(false);
@@ -31,7 +32,7 @@ export function BatchExecutionRecord({ path, product, onClose }: {
     return () => request.abort();
   }, [path, retry]);
   return (
-    <Modal title="生成信息" onClose={onClose} className="batch-record">
+    <Modal title="生成信息" onClose={onClose} className="batch-record" returnFocusTo={returnFocusTo}>
       {error ? (
         <p role="alert" className="work-error">
           生成信息未加载。{' '}

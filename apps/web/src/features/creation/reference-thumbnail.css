@@ -6,8 +6,8 @@
   height: var(--reference-thumbnail-size, 42px);
   overflow: hidden;
   border-radius: 4px;
-  background: #edf0ed;
-  color: #56645a;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
 }
 .reference-thumbnail > img {
   width: 100%;

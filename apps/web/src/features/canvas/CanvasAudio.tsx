@@ -60,6 +60,7 @@ export function CanvasAudioEditor({ node, task, token, busy, values, onChange, o
   const [pending, setPending] = useState<AudioRun>();
   const limitErrorId = useId();
   const request = useRef<{ fingerprint: string; key: string }>();
+  const generateButton = useRef<HTMLButtonElement>(null);
   const current = [pending, ...node.runs].find((run) => run && active.has(run.status));
   const { parameters } = values;
   const prompt = values.prompt.trim();
@@ -111,7 +112,8 @@ export function CanvasAudioEditor({ node, task, token, busy, values, onChange, o
     }}>
       <div className="composer-writing-surface">
         <CanvasPromptField prompt={values.prompt} busy={disabled} onChange={(prompt) => onChange({ ...values, prompt })}
-          audio video={false} references={noReferences} errorId={tooLong ? limitErrorId : undefined} />
+          audio video={false} references={noReferences} errorId={tooLong ? limitErrorId : undefined}
+          generateButton={generateButton} />
         {tooLong && <p id={limitErrorId} className="work-error" role="alert">Seed Audio 1.0 的提示词最多为 3,000 字符。</p>}
         {error && <p className="work-error" role="alert">{error}</p>}
         {error && pending && <button type="button" onClick={() => {
@@ -134,7 +136,7 @@ export function CanvasAudioEditor({ node, task, token, busy, values, onChange, o
           </select>
         </div>
         <div className="composer-submit-actions">
-          <button type="submit" className="image-generate" disabled={disabled || !!current || !prompt || tooLong}>
+          <button type="submit" ref={generateButton} className="image-generate" disabled={disabled || !!current || !prompt || tooLong}>
             <ThunderboltFilled aria-hidden="true" /> {status}
           </button>
         </div>

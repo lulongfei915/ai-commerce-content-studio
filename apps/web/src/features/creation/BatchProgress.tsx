@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowRightOutlined, ThunderboltOutlined } from '@ant-design/icons';
 
 import { checkDraft, issueText, type Draft, type Issue } from './api';
@@ -23,13 +23,14 @@ export function BatchReadiness({ draft, hidden }: { draft: Draft; hidden: boolea
     ))}
   </div>;
 }
-export function BatchSubmit({ pending, total, image, disabled, issue, onSubmit }: {
+export function BatchSubmit({ pending, total, image, disabled, issue, onSubmit, generateButton }: {
   pending: Draft[];
   total: number;
   image: boolean;
   disabled: boolean;
   issue?: ReactNode;
   onSubmit: () => void;
+  generateButton: RefObject<HTMLButtonElement>;
 }) {
   const unit = image ? '张' : '条';
   return (
@@ -39,7 +40,7 @@ export function BatchSubmit({ pending, total, image, disabled, issue, onSubmit }
         <strong aria-live="polite">
           {new Set(pending.map((item) => item.product_id)).size} 个 SKU · 待提交 {pending.length} 项 · 共 {total} {unit}
         </strong>
-        <button type="button" className="work-primary" disabled={disabled || !pending.length} onClick={onSubmit}>
+        <button type="button" ref={generateButton} className="work-primary" disabled={disabled || !pending.length} onClick={onSubmit}>
           <ThunderboltOutlined aria-hidden="true" /> 生成 {total} {unit}{image ? '图片' : '视频'} <ArrowRightOutlined aria-hidden="true" />
         </button>
       </footer>

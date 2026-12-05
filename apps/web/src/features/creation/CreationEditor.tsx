@@ -75,6 +75,7 @@ export function CreationEditor({
   const { prompt, parameters } = values;
   const video = values.video ?? savedVideo;
   const canvasPrompt = useRef<CanvasPromptHandle>(null);
+  const generateButton = useRef<HTMLButtonElement>(null);
   const text = useRef<HTMLTextAreaElement>(null);
   const localFile = useRef<HTMLInputElement>(null);
   const [picker, setPicker] = useState<'case' | 'template' | 'photos' | 'library'>();
@@ -139,6 +140,7 @@ export function CreationEditor({
   const promptField = inCanvas ? (
     <CanvasPromptField
       control={canvasPrompt}
+      generateButton={imageExecution ? generateButton : undefined}
       prompt={prompt}
       video={isVideo}
       busy={busy}
@@ -404,6 +406,7 @@ export function CreationEditor({
           busy={busy}
           dangling={dangling}
           promptField={promptField}
+          generateButton={generateButton}
           references={strip}
           canvasReference={canvasReference}
           feedback={feedback}
@@ -411,14 +414,14 @@ export function CreationEditor({
           onInsertPreset={(value) => canvasPrompt.current?.insertText(value) ?? false}
           onRememberCaret={() => canvasPrompt.current?.rememberCaret()}
           onChangeParameters={edit}
-          onTemplate={() => setPicker('template')}
+          onTemplate={() => {
+            setError('');
+            setPicker('template');
+          }}
           onCase={() => {
             setError('');
             setPicker('case');
           }}
-          onClearTemplate={() =>
-            run(() => draftWrite(draft, token, '/template/clear', {}), 'references')
-          }
           onUpload={openCanvasUpload}
           onLibrary={() => {
             setError('');
@@ -489,7 +492,8 @@ export function CreationEditor({
           onAdd={(operation) => run(() => operation(draft, token), 'references')} />
       )}
       {picker === 'case' && (
-        <Modal title="添加案例参考" onClose={() => setPicker(undefined)} busy={busy}>
+        <Modal title="添加案例参考" className="case-reference-dialog"
+          onClose={() => setPicker(undefined)} busy={busy}>
           <CaseBrowser
             categories={categories}
             category={product.category}
@@ -513,11 +517,16 @@ export function CreationEditor({
       )}
       {picker === 'template' && (
         <TemplatePicker
+          title={inCanvas ? '创作设置' : undefined}
           category={product.category}
           purpose={draft.purpose}
           hasPrompt={Boolean(prompt.trim())}
           busy={busy}
           error={error}
+          currentTemplate={inCanvas && draft.template_id && draft.template_version
+            ? { id: draft.template_id, version: draft.template_version } : undefined}
+          onClear={inCanvas && draft.template_id
+            ? () => run(() => draftWrite(draft, token, '/template/clear', {}), 'references') : undefined}
           onClose={() => setPicker(undefined)}
           onApply={(template, action) => {
             run(

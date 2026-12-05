@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEventHandler } from 'react';
+import { useId, useRef, useState, type MouseEventHandler } from 'react';
 import {
   CopyOutlined, DeleteOutlined, EllipsisOutlined, ImportOutlined, InfoCircleOutlined, PictureOutlined, PlusOutlined, RightOutlined,
   SettingOutlined,
@@ -14,37 +14,37 @@ import type { BatchMedia } from './BatchTabs';
 import { activeImageStatuses, archivedImageStatuses, canRetryExecution } from './useImageExecution';
 import { batchPrompt } from './batch-labels';
 
-export function BatchListHeader({ media, count, config, canCreate, busy, canAdd, onSettings, onAdd }: {
+export function BatchListHeader({ media, count, config, canCreate, busy, canAdd, settingsOpen, onSettings, onAdd }: {
   media: BatchMedia;
   count: number;
   config?: BatchConfig;
   canCreate: boolean;
   busy: boolean;
   canAdd: boolean;
+  settingsOpen: boolean;
   onSettings: (trigger: HTMLButtonElement) => void;
   onAdd: (trigger: HTMLButtonElement) => void;
 }) {
   const image = media === 'image';
+  const summaryId = useId();
+  const summary = <small id={summaryId}>{image
+    ? `${config?.ratio ?? defaults.ratio} · ${config?.resolution ?? defaults.resolution} · `
+    : ''}{config?.count ?? 1} {image ? '张' : '条'}/项</small>;
   return (
-    <>
-      <div className="batch-common">
-        <strong>公共设置</strong>
-        <small>默认 · {image
-          ? `${config?.ratio ?? defaults.ratio} · ${config?.resolution ?? defaults.resolution} · `
-          : ''}{config?.count ?? 1} {image ? '张' : '条'}/项</small>
-        {canCreate && <button className="batch-plain" type="button" aria-label="调整公共设置"
-          disabled={busy} onClick={(event) => onSettings(event.currentTarget)}>
-          调整 <SettingOutlined />
-        </button>}
-      </div>
-      <div className="batch-list-heading">
-        <h2>生成项清单 <small>{count}</small></h2>
-        {canCreate && <button type="button" disabled={busy || !canAdd}
-          onClick={(event) => onAdd(event.currentTarget)}>
-          <PlusOutlined /> 新增{image ? '图片' : '视频'}项
-        </button>}
-      </div>
-    </>
+    <div className="batch-list-heading">
+      <h2>生成项清单 <small>{count}</small></h2>
+      {canCreate ? (
+        <button className="batch-common" type="button" disabled={busy} aria-label="公共设置"
+          aria-describedby={summaryId} aria-expanded={settingsOpen}
+          onClick={(event) => onSettings(event.currentTarget)}>
+          <SettingOutlined aria-hidden="true" /> 公共设置 {summary}
+        </button>
+      ) : <span className="batch-common">公共设置 {summary}</span>}
+      {canCreate && <button className="batch-add" type="button" disabled={busy || !canAdd}
+        onClick={(event) => onAdd(event.currentTarget)}>
+        <PlusOutlined aria-hidden="true" /> 新增{image ? '图片' : '视频'}项
+      </button>}
+    </div>
   );
 }
 
@@ -87,7 +87,7 @@ function BatchRowMenu({ number, product, submitted, disabled, canCreate, onRecor
   submitted: boolean;
   disabled: boolean;
   canCreate: boolean;
-  onRecord: () => void;
+  onRecord: (trigger: HTMLButtonElement) => void;
   onCopy: (trigger: HTMLButtonElement) => void;
   onImport: (trigger: HTMLButtonElement) => void;
   onRemove: () => void;
@@ -112,7 +112,7 @@ function BatchRowMenu({ number, product, submitted, disabled, canCreate, onRecor
           const button = trigger.current;
           if (!button) return;
           button.focus({ preventScroll: true });
-          if (key === 'record') onRecord();
+          if (key === 'record') onRecord(button);
           else if (key === 'copy') onCopy(button);
           else if (key === 'import') onImport(button);
           else if (window.confirm(`删除第 ${number} 项「${product}」？`)) onRemove();
@@ -158,7 +158,7 @@ export function BatchList({ task, items, rows, results, selection, invalid, busy
   busy: boolean;
   canCreate: boolean;
   onOpen: (item: Draft, trigger: HTMLButtonElement, row?: BatchExecution) => void;
-  onRecord: (row: BatchExecution, product?: Task['products'][number]) => void;
+  onRecord: (row: BatchExecution, trigger: HTMLButtonElement, product?: Task['products'][number]) => void;
   onCopy: (item: Draft, trigger: HTMLButtonElement) => void;
   onImport: (item: Draft, trigger: HTMLButtonElement) => void;
   onRemove: (item: Draft) => void;
@@ -215,7 +215,7 @@ export function BatchList({ task, items, rows, results, selection, invalid, busy
               </button>}
               {(canCreate || row) && <BatchRowMenu number={number} product={product?.name ?? item.product_id}
                 submitted={Boolean(row)} disabled={busy || !rows} canCreate={canCreate}
-                onRecord={() => { if (row) onRecord(row, product); }}
+                onRecord={(trigger) => { if (row) onRecord(row, trigger, product); }}
                 onCopy={(trigger) => onCopy(item, trigger)}
                 onImport={(trigger) => onImport(item, trigger)} onRemove={() => onRemove(item)} />}
             </div>

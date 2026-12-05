@@ -115,6 +115,8 @@ export function QuickParameters({
   };
   const specText = `${ratioLabel(spec.ratio)} · ${resolutionLabel(spec.resolution)}`;
   const duration = video?.duration ?? 5;
+  const specSummary = !video ? `${specText} · ${countLabel(count)}`
+    : canvas ? `${specText} · ${duration}s · ${countLabel(count)}` : specText;
   const maxDuration = videoMaxDuration(video?.model ?? 'seedance-2.0');
   const durations = Array.from({ length: maxDuration - 3 }, (_, i) => i + 4);
   const videoResolutions = capabilities?.video_resolutions?.[video?.model ?? 'seedance-2.0'] ?? [];
@@ -234,35 +236,34 @@ export function QuickParameters({
         {modelOptions}
       </QuickParameterPopover>
       <QuickParameterPopover label="画面规格"
-        value={canvas ? `${specText}${video ? ` · ${duration}s` : ''} · ${countLabel(count)}` : specText}
+        value={specSummary}
         width="wide" icon={canvas && <BorderOutlined aria-hidden="true" />} {...popover('specs')}>
         {() => (
           <>
             {specOptions()}
-            {canvas && (
+            {canvas && video && (
               <>
-                {video && (
-                  <label className="canvas-video-duration">
-                    <span className="quick-parameter-label">时长</span>
-                    <select value={duration <= maxDuration ? duration : ''} onChange={(event) =>
-                      onChange({ ...value, video: { ...video, duration: Number(event.target.value) } })
-                    }>
-                      {duration > maxDuration && <option value="" hidden>请选择时长</option>}
-                      {durations.map((seconds) => <option key={seconds} value={seconds}>{seconds} 秒</option>)}
-                    </select>
-                  </label>
-                )}
-                {video ? (
-                  <ChoiceOptions options={videoCounts} value={count} label="生成条数" caption={countLabel}
-                    onChange={(next) => onChange({ ...value, video: { ...video, count: next } })} />
-                ) : !capabilityStatus && (
-                  <ImageCountOptions {...imageCountProps} label="生成张数"
-                    onChange={(next) => onChange({ ...value, parameters: { ...parameters, count: next } })} />
-                )}
-                <div className="canvas-spec-actions">
-                  <button type="button" onClick={canvas.onReset}>恢复默认参数</button>
-                </div>
+                <label className="canvas-video-duration">
+                  <span className="quick-parameter-label">时长</span>
+                  <select value={duration <= maxDuration ? duration : ''} onChange={(event) =>
+                    onChange({ ...value, video: { ...video, duration: Number(event.target.value) } })
+                  }>
+                    {duration > maxDuration && <option value="" hidden>请选择时长</option>}
+                    {durations.map((seconds) => <option key={seconds} value={seconds}>{seconds} 秒</option>)}
+                  </select>
+                </label>
+                <ChoiceOptions options={videoCounts} value={count} label="生成条数" caption={countLabel}
+                  onChange={(next) => onChange({ ...value, video: { ...video, count: next } })} />
               </>
+            )}
+            {!video && (!canvas || !capabilityStatus) && (
+              <ImageCountOptions {...imageCountProps} label="生成张数"
+                onChange={(next) => onChange({ ...value, parameters: { ...parameters, count: next } })} />
+            )}
+            {canvas && (
+              <div className="canvas-spec-actions">
+                <button type="button" onClick={canvas.onReset}>恢复默认参数</button>
+              </div>
             )}
           </>
         )}
@@ -275,14 +276,11 @@ export function QuickParameters({
             onChange={(duration) => { onChange({ ...value, video: { ...video, duration } }); close(); }} />}
         </QuickParameterPopover>
       )}
-      {!canvas && <QuickParameterPopover label={video ? '生成条数' : '生成张数'} value={countLabel(count)}
+      {video && !canvas && <QuickParameterPopover label="生成条数" value={countLabel(count)}
         width="count" {...popover('count')}>
-        {(close) => video ? <ChoiceOptions options={videoCounts}
+        {(close) => <ChoiceOptions options={videoCounts}
           value={count} caption={countLabel} onChange={(next) => {
             onChange({ ...value, video: { ...video, count: next } });
-            close();
-          }} /> : <ImageCountOptions {...imageCountProps} onChange={(next) => {
-            onChange({ ...value, parameters: { ...parameters, count: next } });
             close();
           }} />}
       </QuickParameterPopover>}

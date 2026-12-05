@@ -57,11 +57,11 @@ test('batch public settings offer the same presets and retain the saved legacy v
   const onChange = vi.fn();
   render(<BatchPublicSettings config={config} image busy={false} dirty={false} pending={[]}
     onChange={onChange} onSubmit={vi.fn()} />);
-  const size = screen.getByRole('combobox', { name: '公共比例 / 清晰度' });
+  const size = screen.getByRole('combobox', { name: '比例 / 清晰度' });
   expect(await within(size).findByRole('option', { name: '1:1 · 2K' })).toBeEnabled();
   expect(size).toHaveValue('1:1/1.5K');
   expect(within(size).getByRole('option', { name: /1.5K/ })).toBeDisabled();
-  const group = screen.getByRole('group', { name: '每项生成张数' });
+  const group = screen.getByRole('group', { name: '每项张数' });
   expect(within(group).getAllByRole('button').map((button) => button.textContent))
     .toEqual(['1 张', '2 张', '4 张', '6 张']);
   expect(within(group).getByText(/当前 3 张/)).toBeVisible();

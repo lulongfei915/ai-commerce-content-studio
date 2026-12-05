@@ -1,7 +1,7 @@
 .studio-dialog.creation-asset-library {
-  --asset-line: #353535;
-  --asset-muted: #b0b0b0;
-  --asset-hover: #2b2b2b;
+  --asset-line: var(--color-border);
+  --asset-muted: var(--color-text-muted);
+  --asset-hover: var(--color-surface-hover);
   position: fixed;
   inset: 0;
   grid-template-rows: auto minmax(0, 1fr);
@@ -12,12 +12,12 @@
   overflow: hidden;
   border: 1px solid var(--asset-line);
   border-radius: 12px;
-  background: #181818;
-  color: #f1f1f1;
-  color-scheme: dark;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  color-scheme: inherit;
 }
 .studio-dialog.creation-asset-library[open] { display: grid; }
-.creation-asset-library::backdrop { background: #080808a6; }
+.creation-asset-library::backdrop { background: var(--color-overlay); }
 .creation-asset-library > header {
   justify-content: space-between;
   min-height: 58px;
@@ -33,7 +33,7 @@
   color: inherit;
 }
 .creation-asset-library button:not(:disabled):hover { background: var(--asset-hover); }
-.creation-asset-library button:focus-visible { outline: 2px solid #d5e4de; outline-offset: -2px; }
+.creation-asset-library button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .creation-asset-library > header button { width: 36px; height: 36px; font-size: 22px; }
 .creation-asset-body {
   display: grid;
@@ -57,7 +57,7 @@
   text-align: left;
 }
 .creation-asset-sources button[aria-pressed='true'],
-.creation-asset-filters button[aria-pressed='true'] { color: #f1f1f1; background: var(--asset-hover); }
+.creation-asset-filters button[aria-pressed='true'] { color: var(--color-focus); background: var(--color-accent-selected); }
 .creation-asset-browser {
   display: flex;
   flex-direction: column;
@@ -85,7 +85,7 @@
 }
 .creation-asset-empty .anticon { font-size: 36px; color: var(--asset-muted); }
 .creation-asset-empty button { border-color: var(--asset-line); }
-.creation-asset-error { margin: 0 20px 10px; color: #ffb8ad; }
+.creation-asset-error { margin: 0 20px 10px; color: var(--color-danger); }
 .creation-asset-content {
   display: grid;
   flex: 1;
@@ -113,7 +113,7 @@
   border-color: var(--asset-line);
   text-align: left;
 }
-.creation-asset-grid button[aria-pressed='true'] { border-color: #b9d3c6; background: var(--asset-hover); }
+.creation-asset-grid button[aria-pressed='true'] { border-color: var(--color-focus); background: var(--asset-hover); }
 .creation-asset-grid button > span:last-child {
   padding: 0 4px;
   overflow: hidden;
@@ -124,7 +124,7 @@
   width: 100%;
   height: auto;
   aspect-ratio: 4 / 3;
-  background: #222;
+  background: var(--color-surface);
 }
 .creation-asset-preview {
   display: grid;
@@ -142,16 +142,16 @@
   aspect-ratio: 4 / 3;
   overflow: hidden;
   border-radius: 8px;
-  background: #222;
+  background: var(--color-surface);
 }
 .creation-asset-media :is(img, video) { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 .creation-asset-preview .creation-asset-add {
   min-height: 38px;
-  background: #d5e4de;
-  color: #1b211e;
+  background: var(--color-action-primary);
+  color: var(--color-text-inverse);
 }
-.creation-asset-preview .creation-asset-add:not(:disabled):hover { background: #ecf3f0; }
-.creation-asset-preview .creation-asset-add:disabled { background: #363636; color: #dedede; }
+.creation-asset-preview .creation-asset-add:not(:disabled):hover { background: var(--color-action-primary-hover); }
+.creation-asset-preview .creation-asset-add:disabled { background: var(--color-bg-disabled); color: var(--color-text-disabled); }
 @media (max-width: 680px) {
   .studio-dialog.creation-asset-library { width: calc(100% - 16px); height: calc(100dvh - 16px); }
   .creation-asset-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }

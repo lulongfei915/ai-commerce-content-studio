@@ -301,9 +301,12 @@ try {
         const search = new URL(req.url()).searchParams;
         assert.equal(search.get('category'), product.category);
         assert.equal(search.get('media'), video ? null : 'image');
+        if (search.get('q')) return ok({ items: [], next_cursor: null });
         return ok({ items: [inspiration, {
           ...inspiration, id: 'restricted', name: '待授权案例', usage_scope: null,
-        }], next_cursor: null });
+        }, ...Array.from({ length: 12 }, (_, index) => ({
+          ...inspiration, id: `extra-case-${index}`, name: `案例 ${index + 1}`, usage_scope: null,
+        }))], next_cursor: null });
       }
       if (method === 'GET' && path === '/prompt-cards') return ok(cards);
       if (method === 'GET' && path === '/prompt-presets') return ok(personal);
@@ -882,7 +885,7 @@ try {
       await page.waitForLoadState('networkidle');
       await page.locator('.react-flow__node[data-id="creation:d"]').click();
       const composer = page.getByRole('dialog', { name: '视频生成', exact: true });
-      const sourceMenu = composer.getByRole('button', { name: '更多素材' });
+      const sourceMenu = composer.getByRole('button', { name: '添加参考', exact: true });
       await sourceMenu.click();
       await page.getByRole('menuitem', { name: '公司素材', exact: true }).click();
       const dialog = page.getByRole('dialog', { name: '引用公司素材' });
@@ -1052,7 +1055,7 @@ try {
     const start = page.getByRole('group', { name: '开始创作' });
     const hint = start.getByText('双击画布，添加节点');
     const entries = start.getByRole('button');
-    if (!materialsOnly) await expect(entries).toHaveCount(3, { timeout: 15000 }).catch(async (error) => {
+    if (!materialsOnly) await expect(entries).toHaveCount(4, { timeout: 15000 }).catch(async (error) => {
       console.error(await page.locator('body').innerText());
       throw error;
     });
@@ -1062,13 +1065,13 @@ try {
       const target = page.locator('.react-flow__node[data-id="creation:d"]');
       await target.click();
       const editor = page.getByRole('dialog', { name: '图片生成', exact: true });
-      const upload = editor.getByRole('button', { name: '上传参考图' });
+      const upload = editor.getByRole('button', { name: '添加参考', exact: true });
       const menu = page.getByRole('menu', { name: '添加素材' });
       const prompt = editor.getByRole('textbox', { name: '提示词' });
       await prompt.fill('保留手写提示词。');
       await upload.click();
-      await expect(menu.getByRole('menuitem')).toHaveText(['选择商品实拍', '从案例灵感选取', '本地上传', '资产库']);
-      await expect(menu).toHaveCSS('background-color', 'rgb(40, 41, 44)');
+      await expect(menu.getByRole('menuitem')).toHaveText(['选择商品实拍', '从案例灵感选取', '本地上传', '资产库', '公司素材']);
+      await expect(menu).toHaveCSS('background-color', 'rgb(36, 36, 36)');
       await expect(menu).toBeInViewport({ ratio: 1 });
       await page.screenshot({ path: resolve(artifacts, `materials-${width}.png`), animations: 'disabled' });
       await page.keyboard.press('Escape');
@@ -1099,7 +1102,19 @@ try {
       await upload.click();
       await menu.getByRole('menuitem', { name: '从案例灵感选取' }).click();
       const cases = page.getByRole('dialog', { name: '添加案例参考' });
-      await expect(cases.getByRole('button', { name: '暂不可引用' })).toBeDisabled();
+      await expect(cases.getByRole('button', { name: '暂不可引用' }).first()).toBeDisabled();
+      const caseBounds = await cases.boundingBox();
+      const caseSearch = cases.getByRole('searchbox', { name: '搜索案例名称或来源' });
+      const searchBounds = await caseSearch.boundingBox();
+      await cases.getByRole('heading', { name: '案例 12', exact: true }).scrollIntoViewIfNeeded();
+      assert.deepEqual(await caseSearch.boundingBox(), searchBounds, 'case search stays fixed while scrolling results');
+      await caseSearch.fill('无匹配的案例');
+      await caseSearch.press('Enter');
+      await expect(cases.getByText('暂无符合条件的案例。')).toBeVisible();
+      assert.deepEqual(await cases.boundingBox(), caseBounds, 'case dialog dimensions stay fixed with no results');
+      await expect(cases).toBeInViewport({ ratio: 1 });
+      await caseSearch.clear();
+      await caseSearch.press('Enter');
       await cases.getByRole('button', { name: '添加为参考' }).click();
       await expect(cases).toBeHidden();
       assert.equal(writes.at(-1).source_id, inspiration.id);
@@ -1120,15 +1135,15 @@ try {
       await reloadTask();
       await target.click();
       const videoEditor = page.getByRole('dialog', { name: '视频生成', exact: true });
-      await videoEditor.getByRole('button', { name: '上传参考素材' }).click();
-      await expect(menu.getByRole('menuitem')).toHaveCount(4);
+      await videoEditor.getByRole('button', { name: '添加参考', exact: true }).click();
+      await expect(menu.getByRole('menuitem')).toHaveCount(5);
       const videoFile = page.waitForEvent('filechooser');
       await menu.getByRole('menuitem', { name: '本地上传' }).click();
       const videoChooser = await videoFile;
       assert.match(await videoChooser.element().getAttribute('accept'), /video\/mp4/);
       await videoChooser.setFiles({ name: 'clip.mp4', mimeType: 'video/mp4', buffer: Buffer.from('fixture') });
       await expect(videoEditor.getByRole('button', { name: '插入参考 1 标签' })).toBeVisible();
-      await videoEditor.getByRole('button', { name: '上传参考素材' }).click();
+      await videoEditor.getByRole('button', { name: '添加参考', exact: true }).click();
       await menu.getByRole('menuitem', { name: '资产库' }).click();
       const library = page.getByRole('dialog', { name: '资产库' });
       await expect(library).toBeInViewport({ ratio: 1 });
@@ -1209,11 +1224,11 @@ try {
       const bounds = await entry.boundingBox();
       assert(bounds.y > hintBox.y + hintBox.height, 'The hint must sit above the entry buttons');
       await expect(entry).toBeInViewport({ ratio: 1 });
-      await expect(entry.locator('.anticon')).toHaveCSS('color', 'rgb(228, 228, 228)');
+      await expect(entry.locator('.anticon')).toHaveCSS('color', 'rgb(196, 196, 196)');
       await expect(entry.locator('.anticon')).toHaveCSS('background-color', 'rgb(45, 45, 45)');
     }
     await expect(page.getByRole('button', { name: '选择工具', exact: true }))
-      .toHaveCSS('background-color', 'rgb(232, 232, 232)');
+      .toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await page.screenshot({ path: resolve(artifacts, `empty-${width}.png`) });
     const addNode = page.getByRole('button', { name: '添加节点', exact: true });
     await addNode.hover();
@@ -1257,10 +1272,10 @@ try {
     await expect(generateOne).toBeInViewport({ ratio: 1 });
     await expect(generateOne).toBeEnabled();
     await generateOne.hover();
-    await expect(generateOne).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-    await expect(generateOne).toHaveCSS('color', 'rgb(32, 32, 32)');
+    await expect(generateOne).toHaveCSS('background-color', 'rgb(229, 229, 229)');
+    await expect(generateOne).toHaveCSS('color', 'rgb(18, 18, 18)');
     const toolbar = composer.getByRole('group', { name: '编辑工具' });
-    const sources = toolbar.getByRole('button', { name: '更多素材' });
+    const sources = toolbar.getByRole('button', { name: '添加参考', exact: true });
     const presets = toolbar.getByRole('button', { name: '预设提示词' });
     await expect(sources).toBeVisible();
     await expect(presets).toBeVisible();
@@ -1269,6 +1284,9 @@ try {
     const modelTrigger = footer.getByRole('button', { name: /生成模型/ });
     const specTrigger = footer.getByRole('button', { name: /画面规格/ });
     await expect(modelTrigger).toContainText('Seedream 5.5');
+    await expect.poll(() => modelTrigger.evaluate((button) =>
+      [button, ...button.querySelectorAll('*')].map((element) => window.getComputedStyle(element).color),
+    )).not.toContain('rgb(169, 155, 255)');
     await modelTrigger.click();
     const models = composer.getByRole('group', { name: '生成模型' });
     const selectedModel = models.getByRole('button', { name: 'Seedream 5.5', exact: true, pressed: true });
@@ -1334,16 +1352,16 @@ try {
       preview.y + preview.height < panel.y,
       'Editor should leave the selected preview visible',
     );
-    for (const [name, title] of [
-      ['应用模板', '应用公司模板'],
-      ['公司素材', '引用公司素材'],
-    ]) {
-      await sources.click();
-      await page.getByRole('menuitem', { name, exact: true }).click();
-      await expect(page.getByRole('dialog', { name: title, exact: true })).toBeVisible();
-      await page.keyboard.press('Escape');
-      if (name === '公司素材') await expect(sources).toBeFocused();
-    }
+    const creationSettings = footer.getByRole('button', { name: '创作设置' });
+    await creationSettings.click();
+    await expect(page.getByRole('dialog', { name: '创作设置', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(creationSettings).toBeFocused();
+    await sources.click();
+    await page.getByRole('menuitem', { name: '公司素材', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: '引用公司素材', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sources).toBeFocused();
     const prompt = composer.getByRole('textbox', { name: '提示词' });
     const mentionList = page.getByRole('listbox', { name: '画布素材' });
     await prompt.fill('保留前文 @找不到');
@@ -1610,7 +1628,7 @@ try {
     const videoComposer = page.getByRole('dialog', { name: '视频生成', exact: true });
     await expect(zoom).not.toHaveText('45%');
     const videoToolbar = videoComposer.getByRole('group', { name: '编辑工具' });
-    await expect(videoToolbar.getByRole('button', { name: '更多素材' })).toBeVisible();
+    await expect(videoToolbar.getByRole('button', { name: '添加参考', exact: true })).toBeVisible();
     await videoToolbar.getByRole('button', { name: '预设提示词' }).click();
     await tabs.nth(1).click();
     await expect(library.getByRole('button', { name: '稳定运镜', exact: true })).toBeVisible();
@@ -1680,9 +1698,8 @@ try {
     await target.click();
     await expect(videoPrompt).toHaveText('镜头缓慢推进，展示鞋面纹理。');
     await videoPrompt.fill('补充商品细节特写。');
-    await videoToolbar.getByRole('button', { name: '更多素材' }).click();
-    await page.getByRole('menuitem', { name: '应用模板', exact: true }).click();
-    const templatePicker = page.getByRole('dialog', { name: '应用公司模板' });
+    await videoFooter.getByRole('button', { name: '创作设置' }).click();
+    const templatePicker = page.getByRole('dialog', { name: '创作设置' });
     await templatePicker.getByRole('radio', { name: '商品运镜 · V1' }).check();
     await templatePicker.getByRole('button', { name: '确认应用' }).click();
     await expect(videoPrompt).toHaveText('补充商品细节特写。');

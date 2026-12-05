@@ -48,7 +48,7 @@ export function BatchCreation({
   const [edits, setEdits] = useState<DraftEdits>();
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<'edit' | 'scope' | 'reuse' | 'outputs' | 'public'>();
-  const [record, setRecord] = useState<{ path: string; product?: Task['products'][number] }>();
+  const [record, setRecord] = useState<{ path: string; trigger: HTMLButtonElement; product?: Task['products'][number] }>();
   const [config, setConfig] = useState<BatchConfig>();
   const [publicEdits, setPublicEdits] = useState<BatchConfig>();
   const [invalid, setInvalid] = useState<string>();
@@ -56,6 +56,8 @@ export function BatchCreation({
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const generateButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const autoOpened = useRef(false);
   const draft = items?.find((item) => item.id === selection);
   const product = task.products.find((item) => item.id === draft?.product_id);
@@ -117,6 +119,13 @@ export function BatchCreation({
   const firstId = current[0]?.id;
   const firstSubmitted = progress.rows?.some((row) => row.item_id === firstId);
   const loaded = Boolean(items && progress.rows);
+  useLayoutEffect(() => {
+    if (panel || busy || !loaded || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    const trigger = returnFocus.current ?? document.getElementById(`batch-open-${selection}`);
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    else document.querySelector<HTMLButtonElement>('.batch-add')?.focus();
+  }, [busy, loaded, panel, selection]);
   useEffect(() => {
     if (!loaded || autoOpened.current) return;
     autoOpened.current = true;
@@ -213,13 +222,9 @@ export function BatchCreation({
     navigate(dismiss);
   }
   function dismiss() {
-    const trigger = returnFocus.current ?? document.getElementById(`batch-open-${selection}`);
+    restoreFocus.current = true;
     setPanel(undefined);
     setPublicEdits(undefined);
-    requestAnimationFrame(() => {
-      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
-      else document.querySelector<HTMLButtonElement>('.batch-list-heading button')?.focus();
-    });
   }
 
   async function submit() {
@@ -381,7 +386,7 @@ export function BatchCreation({
       <div className="batch-layout" role="tabpanel" id="batch-workspace" aria-labelledby={`batch-tab-${media}`}>
       <div className="batch-main">
         <BatchListHeader media={media} count={current.length} config={config} canCreate={canCreate}
-          busy={busy || !loaded} canAdd={Boolean(fallback)}
+          busy={busy || !loaded} canAdd={Boolean(fallback)} settingsOpen={panel === 'public'}
           onSettings={(trigger) => void publicConfig(trigger)} onAdd={(trigger) => void add(trigger)} />
         {!panel && alert}
         {progress.failed && <p role="alert" className="work-error batch-error">
@@ -392,8 +397,9 @@ export function BatchCreation({
             selection={panel && panel !== 'public' ? selection : undefined}
             invalid={invalid} busy={busy} canCreate={canCreate}
             onOpen={(item, trigger, row) => navigate(() => openItem(item, row ? 'outputs' : 'edit', trigger))}
-            onRecord={({ execution }, product) => setRecord({
+            onRecord={({ execution }, trigger, product) => setRecord({
               path: `${batchPath}/executions/${execution.id}/record`,
+              trigger,
               product,
             })}
             onImport={(item, trigger) => navigate(() => openItem(item, 'reuse', trigger))}
@@ -403,7 +409,7 @@ export function BatchCreation({
       {panel && panelTitle && (
         <BatchPanel title={panelTitle} subtitle={subview} busy={busy} onClose={close}
           onBack={canGoBack ? () => setPanel('edit') : undefined}>
-          {alert}
+          {panel !== 'public' && alert}
       {(panel === 'edit' || panel === 'scope') && draft && product && progress.rows && !outputRow && canCreate && (
         <div className="batch-editor" key={draft.id}>
           {panel === 'scope' && <BatchItemScope
@@ -411,6 +417,7 @@ export function BatchCreation({
             busy={busy || Boolean(edits)} onBusy={setBusy} onSaved={save}
           />}
           {panel !== 'scope' && <BatchEditor
+            generateButton={canCreate ? generateButton : undefined}
             draft={draft}
             product={product}
             categories={categories}
@@ -441,9 +448,9 @@ export function BatchCreation({
         </div>
       )}
       {panel === 'public' && config && (
-        <BatchPublicSettings config={publicEdits ?? config} image={media === 'image'} busy={busy}
+        <BatchPublicSettings alert={alert} config={publicEdits ?? config} image={media === 'image'} busy={busy}
           dirty={Boolean(publicEdits)} onChange={setPublicEdits} onSubmit={() => void savePublic()}
-          pending={pending.map((item) => ({ item, index: current.indexOf(item) }))} />
+          pending={pending} />
       )}
       {panel === 'reuse' && draft && (
           <ReuseConfiguration
@@ -473,13 +480,13 @@ export function BatchCreation({
         </BatchPanel>
       )}
       </div>
-      {canCreate && <BatchSubmit pending={pending} total={total} image={media === 'image'}
+      {canCreate && <BatchSubmit pending={pending} total={total} image={media === 'image'} generateButton={generateButton}
         issue={submitError && !editorSubmitError && <p role="alert" className="work-error batch-error">
           {invalidIndex >= 0 && `${batchItemTitle(current[invalidIndex], invalidIndex)}：`}
           {submitMessage}
         </p>}
         disabled={busy || panel === 'public'} onSubmit={() => void submit()} />}
-      {record && <BatchExecutionRecord path={record.path} product={record.product}
+      {record && <BatchExecutionRecord path={record.path} product={record.product} returnFocusTo={record.trigger}
         onClose={() => setRecord(undefined)} />}
     </section>
   );

@@ -48,7 +48,7 @@ export function ReferenceStrip({
               <b>{i + 1}</b>
             </button>
             {locate && (
-              <Tooltip title="定位来源" trigger={['hover', 'focus']} color="#303030">
+              <Tooltip title="定位来源" trigger={['hover', 'focus']}>
                 <button
                   type="button"
                   className="canvas-ref-action canvas-ref-locate"
@@ -61,7 +61,7 @@ export function ReferenceStrip({
               </Tooltip>
             )}
             {ref.origin === 'independent' && (
-              <Tooltip title="移除参考" trigger={['hover', 'focus']} color="#303030">
+              <Tooltip title="移除参考" trigger={['hover', 'focus']}>
                 <button
                   type="button"
                   className="canvas-ref-action canvas-ref-remove"

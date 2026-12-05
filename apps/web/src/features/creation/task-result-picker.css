@@ -25,7 +25,7 @@
   --reference-thumbnail-size: 38px;
 }
 .task-result-picker li button[aria-pressed='true'] {
-  outline: 1px solid var(--work-accent, #526a38);
+  outline: 1px solid var(--work-accent, var(--color-focus));
 }
 .task-result-preview img,
 .task-result-preview video,

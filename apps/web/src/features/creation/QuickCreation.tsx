@@ -3,8 +3,8 @@ import {
   ArrowRightOutlined,
   DownOutlined,
   ExclamationCircleOutlined,
-  FileTextOutlined,
   PictureOutlined,
+  SettingOutlined,
   ThunderboltOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons';
@@ -90,6 +90,7 @@ export function QuickCreation({
   const isVideo = purpose === 'video';
   const working = useRef(false);
   const localFile = useRef<HTMLInputElement>(null);
+  const generateButton = useRef<HTMLButtonElement>(null);
   const preferred = selected?.parameters ?? defaults;
   const base: DraftEdits = edits ?? {
     prompt: selected?.prompt ?? '',
@@ -128,7 +129,6 @@ export function QuickCreation({
   );
   const disabled = busy || loading || execution.inProgress;
   const editorFeedback = feedback?.id === editorId ? feedback : undefined;
-  const templateLabel = selected?.template_version ? `切换模板 · V${selected.template_version}` : '应用模板';
 
   function change(next: DraftEdits) {
     if (disabled || working.current) return;
@@ -300,6 +300,7 @@ export function QuickCreation({
           <CanvasPromptField
             key={editorId}
             variant="quick"
+            generateButton={generateButton}
             prompt={value.prompt}
             video={isVideo}
             busy={disabled}
@@ -334,8 +335,7 @@ export function QuickCreation({
               <ThunderboltOutlined aria-hidden="true" /> {optimizing ? '优化中…' : '优化提示词'}
             </button>
             <QuickParameterPopover
-              label={templateLabel}
-              panelLabel="应用公司模板"
+              label="创作设置"
               width="wide"
               open={panel === 'template'}
               disabled={disabled}
@@ -349,7 +349,7 @@ export function QuickCreation({
                 }
               }}
               triggerContent={<>
-                <FileTextOutlined aria-hidden="true" /> {templateLabel} <DownOutlined aria-hidden="true" />
+                <SettingOutlined aria-hidden="true" /> 创作设置 <DownOutlined aria-hidden="true" />
               </>}
             >
               {() => (
@@ -360,6 +360,8 @@ export function QuickCreation({
                   hasPrompt={Boolean(value.prompt.trim())}
                   busy={disabled}
                   error={editorFeedback?.message ?? ''}
+                  currentTemplate={selected?.template_id && selected.template_version
+                    ? { id: selected.template_id, version: selected.template_version } : undefined}
                   onApply={applyTemplate}
                   onClear={selected?.template_id ? () => void withDraft(async (draft) => {
                     onSaved(await draftWrite(draft, token, '/template/clear', {}));
@@ -371,6 +373,7 @@ export function QuickCreation({
           </div>
           <button
             type="button"
+            ref={generateButton}
             className="work-primary studio-save"
             disabled={disabled || !value.prompt.trim()}
             onClick={() =>

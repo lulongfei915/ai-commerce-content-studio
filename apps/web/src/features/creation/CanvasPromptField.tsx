@@ -61,7 +61,7 @@ export function DraftPromptField({ text, prompt, busy, onChange }: PromptFieldPr
 
 export function CanvasPromptField({
   control, prompt, video, busy, references, materials = [], preview, onChange, onAttach,
-  variant = 'canvas', referenceLabel, audio = false, errorId,
+  variant = 'canvas', referenceLabel, audio = false, errorId, generateButton,
 }: PromptFieldProps & {
   control?: RefObject<CanvasPromptHandle>;
   video: boolean;
@@ -73,6 +73,7 @@ export function CanvasPromptField({
   referenceLabel?: (ref: Reference) => string;
   audio?: boolean;
   errorId?: string;
+  generateButton?: RefObject<HTMLButtonElement>;
 }) {
   const id = useId();
   const popup = useRef<HTMLDivElement>(null);
@@ -127,12 +128,19 @@ export function CanvasPromptField({
       if (!audio && !pending && !composing.current && (changed || open)) sync(view);
     },
     onKeyDown: (_view, event) => {
-      if (!open || composing.current || event.isComposing) return false;
+      if (composing.current || event.isComposing) return false;
+      const plainEnter = event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+      if (plainEnter && (open || generateButton)) {
+        if (busy || pending || event.repeat) return true;
+        if (active >= 0) void choose(choices[active]);
+        else if (open) setMention(undefined);
+        else generateButton?.current?.click();
+        return true;
+      }
+      if (!open) return false;
       if (event.key === 'Escape') {
         event.stopPropagation();
         if (!pending) setMention(undefined);
-      } else if (event.key === 'Enter' && active >= 0 && !event.shiftKey) {
-        void choose(choices[active]);
       } else if (choices.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         const step = event.key === 'ArrowDown' ? 1 : -1;
         setIndex((active + step + choices.length) % choices.length);

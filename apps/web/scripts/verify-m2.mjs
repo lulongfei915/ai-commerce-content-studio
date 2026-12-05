@@ -98,11 +98,11 @@ try {
   await expect(publicPanel.getByRole('textbox', { name: '提示词', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(edit).toBeFocused();
-  await page.getByRole('button', { name: '调整公共设置' }).click();
-  await publicPanel.getByLabel('公共提示词').fill('公共商品图正文');
-  await publicPanel.getByLabel('公共比例 / 清晰度').selectOption('3:4/2K');
+  await page.getByRole('button', { name: /^公共设置/ }).click();
+  await publicPanel.getByLabel('提示词', { exact: true }).fill('公共商品图正文');
+  await publicPanel.getByLabel('比例 / 清晰度').selectOption('3:4/2K');
   await layout('batch-public-1280x600');
-  await publicPanel.getByRole('button', { name: '应用到继承项' }).click();
+  await publicPanel.getByRole('button', { name: '应用设置' }).click();
   await expect(rows.last()).toContainText('公共商品图正文');
   const drafts = await api(`/tasks/${task.id}/creations?entry=batch&primary=false`, undefined, 'GET');
   expect(drafts.filter((draft) => draft.purpose !== 'video').map((draft) => draft.parameters))
@@ -148,9 +148,13 @@ try {
   await expect(selected).toHaveText('公共商品图正文');
   await expect(rows.last()).toHaveClass(/batch-selected/);
   await selected.fill('单项提示词');
-  const count = publicPanel.getByRole('button', { name: /^生成张数/ });
-  await count.click();
-  await publicPanel.getByRole('group', { name: '生成张数' }).getByRole('button', { name: '2 张' }).click();
+  const specs = publicPanel.getByRole('button', { name: /^画面规格/ });
+  await specs.click();
+  const settings = publicPanel.getByRole('group', { name: '画面规格', exact: true });
+  await settings.getByRole('group', { name: '生成张数' }).getByRole('button', { name: '2 张' }).click();
+  await expect(settings).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(specs).toBeFocused();
   await expect(submit).toHaveAccessibleName(/生成 7 张图片/);
   await expect(publicPanel.getByLabel('上传参考素材'))
     .toHaveAttribute('accept', 'image/jpeg,image/png,image/webp');
@@ -168,11 +172,11 @@ try {
   await expect(rows).toHaveCount(7);
   await expect(rows.last()).toHaveClass(/batch-selected/);
   await expect(selected).toHaveText('单项提示词');
-  await expect(count).toHaveAccessibleName('生成张数，2 张');
+  await expect(specs).toHaveAccessibleName('画面规格，3:4 · 2K · 2 张');
   const rowOrder = await rows.evaluateAll((entries) => entries.map((entry) => entry.id));
-  await page.getByRole('button', { name: '调整公共设置' }).click();
-  await publicPanel.getByLabel('公共提示词').fill('更新公共提示词');
-  await publicPanel.getByRole('button', { name: '应用到继承项' }).click();
+  await page.getByRole('button', { name: /^公共设置/ }).click();
+  await publicPanel.getByLabel('提示词', { exact: true }).fill('更新公共提示词');
+  await publicPanel.getByRole('button', { name: '应用设置' }).click();
   await expect(rows.filter({ hasText: '更新公共提示词' })).toHaveCount(5);
   expect(await rows.evaluateAll((entries) => entries.map((entry) => entry.id))).toEqual(rowOrder);
   await expect(rows.filter({ hasText: '单项提示词' })).toHaveCount(2);

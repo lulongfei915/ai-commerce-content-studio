@@ -1,9 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { Modal } from '../../shared/ui/Modal';
 import { useSearchPage } from '../../shared/ui/useSearchPage';
 import { casePreview } from '../cases/api';
-import { listTemplates } from './api';
+import { listTemplates, loadTemplateVersion } from './api';
 import type { Template } from './api';
 
 type TemplateOptionsProps = {
@@ -14,14 +14,16 @@ type TemplateOptionsProps = {
   error: string;
   onApply: (template: Template, action: 'keep' | 'replace') => void;
   onClear?: () => void;
+  currentTemplate?: { id: string; version: number };
 };
 
 export function TemplatePicker({
   onClose,
+  title = '应用公司模板',
   ...props
-}: TemplateOptionsProps & { onClose: () => void }) {
+}: TemplateOptionsProps & { onClose: () => void; title?: string }) {
   return (
-    <Modal title="应用公司模板" onClose={onClose} busy={props.busy}>
+    <Modal title={title} onClose={onClose} busy={props.busy}>
       <TemplateOptions {...props} onClose={onClose} />
     </Modal>
   );
@@ -36,6 +38,7 @@ export function TemplateOptions({
   onClose,
   onApply,
   onClear,
+  currentTemplate,
 }: TemplateOptionsProps & { onClose?: () => void }) {
   const load = useCallback(
     (_query: string, cursor: string | null, signal: AbortSignal) =>
@@ -46,8 +49,24 @@ export function TemplateOptions({
   const [selected, setSelected] = useState<Template>();
   const [action, setAction] = useState<'keep' | 'replace'>(hasPrompt ? 'keep' : 'replace');
   const empty = !page.loading && !page.error && !page.items.length && !page.hasPrevious;
+  const { id: currentId, version: currentVersion } = currentTemplate ?? {};
+  const [currentName, setCurrentName] = useState<{ id: string; version: number; name: string }>();
+  useEffect(() => {
+    if (!currentId || !currentVersion) return;
+    const request = new AbortController();
+    void loadTemplateVersion(currentId, currentVersion, request.signal).then(({ name }) => {
+      if (!request.signal.aborted) setCurrentName({ id: currentId, version: currentVersion, name });
+    }).catch(() => {});
+    return () => request.abort();
+  }, [currentId, currentVersion]);
+  const appliedName = currentName && currentName.id === currentId && currentName.version === currentVersion
+    ? currentName.name : undefined;
   return (
     <div className="work-form template-options">
+      <strong>公司模板</strong>
+      {currentVersion && <p className="work-muted">
+        当前模板：{appliedName ? `${appliedName} · ` : ''}V{currentVersion}
+      </p>}
       {page.loading && <p role="status">正在加载模板…</p>}
       {page.error && (
         <p role="alert" className="work-error">

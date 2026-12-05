@@ -1,3 +1,4 @@
+import { webcrypto } from 'node:crypto';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { components } from '../src/shared/api/generated';
@@ -37,6 +38,8 @@ function setup(
   record?: () => Response,
   viewer = session,
 ) {
+  const media = item.purpose === 'video' ? 'video' : 'image';
+  const submit = vi.fn<(body: unknown) => Response>(() => Response.json(rows));
   const restore = vi.fn(() => Response.json({
     ...item, version: 2, parameters: defaults, batch_overrides: ['prompt'],
   }));
@@ -48,8 +51,11 @@ function setup(
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.includes('/creations?entry=batch')) return Response.json([item]);
     if (url.includes('/creations?entry=')) return Response.json([]);
-    if (url.endsWith('/batches/image')) return Response.json({ ...defaults, prompt: '公共提示词', version: 1 });
-    if (url.endsWith('/batches/image/executions')) return Response.json(rows);
+    if (url.includes('/templates?') || url.includes('/cases?')) return Response.json({ items: [] });
+    if (url.endsWith(`/batches/${media}`)) return Response.json({ ...defaults, prompt: '公共提示词', version: 1 });
+    if (url.endsWith(`/batches/${media}/executions`)) {
+      return init?.method === 'POST' ? submit(JSON.parse(String(init.body))) : Response.json(rows);
+    }
     if (url.endsWith('/batches/image/executions/job/record') && record) return record();
     if (url.endsWith('/readiness')) return readiness();
     if (url.endsWith('/restore')) {
@@ -58,10 +64,42 @@ function setup(
     }
     return Response.json([]);
   });
-  render(<BatchCreation task={task} session={viewer} categories={[]} onDirty={() => {}}
+  const currentTask = { ...task, positions: task.positions.map((position) => ({ ...position, purpose: item.purpose })) };
+  render(<BatchCreation task={currentTask} session={viewer} categories={[]} onDirty={() => {}}
     resultsError={false} refreshResults={() => {}} />);
-  return { readiness, restore };
+  return { readiness, restore, submit };
 }
+
+test('batch offers main-image white background inline and opens cases from the reference menu', async () => {
+  setup();
+  const prompt = await screen.findByRole('textbox', { name: '提示词' });
+  expect(screen.queryByRole('button', { name: '更多灵感' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '白底棚拍' }));
+  expect(prompt).toHaveTextContent('纯白背景');
+  fireEvent.click(screen.getByRole('button', { name: '参考素材' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '从案例灵感选取' }));
+  expect(await screen.findByRole('dialog', { name: '案例灵感' })).toBeVisible();
+});
+
+test('batch exposes company templates under the item creation settings', async () => {
+  setup();
+  await screen.findByRole('textbox', { name: '提示词' });
+  fireEvent.click(screen.getByRole('button', { name: '创作设置' }));
+  const settings = screen.getByRole('group', { name: '创作设置' });
+  expect(await within(settings).findByText('没有匹配当前品类和用途的已发布模板。')).toBeVisible();
+});
+
+test.each(['main', 'video'] as const)('Enter submits the current %s batch from its prompt', async (purpose) => {
+  vi.stubGlobal('crypto', webcrypto);
+  const { submit } = setup([], { ...draft, purpose });
+  const prompt = await screen.findByRole('textbox', { name: '提示词' });
+  await waitFor(() => expect(screen.getByRole('button', { name: /生成 \d+ [张条]/ })).toBeEnabled());
+  fireEvent.keyDown(prompt, { key: 'Enter', keyCode: 13 });
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+  expect(submit).toHaveBeenCalledWith({
+    idempotency_key: expect.any(String), items: [{ id: draft.id, expected_version: draft.version }],
+  });
+});
 
 test('shows a short reference label in both the batch row and its result heading', async () => {
   const item = { ...draft, prompt: '主图，[[ref:10122f22-2eaa-4b00-82b3-3a051381598c]]，使用自然光' };

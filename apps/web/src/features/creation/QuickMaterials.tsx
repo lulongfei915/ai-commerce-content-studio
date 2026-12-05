@@ -12,19 +12,20 @@ import './quick-materials.css';
 
 const materialPopup = (node: HTMLElement) => node.closest('dialog') ?? document.body;
 
-export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onResults, onLibrary, canvas }: {
+export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onResults, onLibrary, onCompanyAssets, canvas }: {
   disabled: boolean;
   onPhotos: () => void;
   onCases?: () => void;
   onUpload: () => void;
   onResults?: () => void;
   onLibrary?: () => void;
+  onCompanyAssets?: () => void;
   canvas?: 'image' | 'video';
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const expanded = open && !disabled;
-  const label = canvas === 'video' ? '上传参考素材' : canvas === 'image' ? '上传参考图' : '参考素材';
+  const label = canvas ? '添加参考' : '参考素材';
   return (
     <Dropdown
       trigger={['click']}
@@ -48,6 +49,9 @@ export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onRes
           ...(onLibrary ? [{
             key: 'library', icon: <FolderOpenOutlined aria-hidden="true" />, label: '资产库',
           }] : []),
+          ...(onCompanyAssets ? [{
+            key: 'company-assets', icon: <FolderOpenOutlined aria-hidden="true" />, label: '公司素材',
+          }] : []),
         ],
         onClick: ({ key }) => {
           setOpen(false);
@@ -57,6 +61,7 @@ export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onRes
           if (key === 'upload') onUpload();
           if (key === 'results') onResults?.();
           if (key === 'library') onLibrary?.();
+          if (key === 'company-assets') onCompanyAssets?.();
         },
       }}
     >
@@ -65,14 +70,14 @@ export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onRes
         type="button"
         className={canvas ? undefined : 'studio-reference'}
         aria-label={label}
-        title="添加素材"
+        title="添加参考"
         aria-haspopup="menu"
         aria-expanded={expanded}
         data-material-open={canvas && expanded ? true : undefined}
         disabled={disabled}
       >
         <PlusOutlined aria-hidden="true" />
-        {canvas && '上传'}
+        {canvas && '添加参考'}
       </button>
     </Dropdown>
   );

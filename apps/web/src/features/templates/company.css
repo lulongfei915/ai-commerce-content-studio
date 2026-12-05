@@ -36,7 +36,7 @@
   gap: 8px;
 }
 .company-template header small {
-  background: #f2f5ed;
+  background: var(--color-surface);
   padding: 3px 6px;
   border-radius: 4px;
 }
@@ -52,7 +52,7 @@
   padding: 3px 5px;
   border: 0;
   background: transparent;
-  color: #49653f;
+  color: var(--color-text-secondary);
 }
 @media (max-width: 1050px) {
   .company-management .company-template-grid {
@@ -115,7 +115,7 @@
 .company-editor-fields label {
   font-size: 12px;
   gap: 7px;
-  color: #55634f;
+  color: var(--color-text-muted);
 }
 .company-editor-fields :is(select, input:not([type='checkbox']), textarea) {
   width: 100%;
@@ -134,7 +134,7 @@
   justify-content: flex-end;
   padding: 16px 25px;
   border-top: 1px solid var(--work-line);
-  background: white;
+  background: var(--color-surface);
 }
 @media (max-width: 700px) {
   .company-editor-fields .work-grid {
@@ -152,7 +152,7 @@
   inline-size: 100%;
   block-size: 140px;
   object-fit: contain;
-  background: #f3f4f5;
+  background: var(--color-surface);
 }
 .company-template-sample {
   margin: 0;

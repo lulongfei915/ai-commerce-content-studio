@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -37,7 +37,7 @@ test.each([
   expect(textbox).toHaveAttribute('data-placeholder', expect.stringContaining(hint));
 });
 
-test('a batch item can insert an uploaded reference from the prompt', async () => {
+test('Enter selects an uploaded reference in the batch prompt without generating', async () => {
   vi.stubGlobal('fetch', async () => Response.json([]));
   const createRange = document.createRange.bind(document);
   vi.spyOn(document, 'createRange').mockImplementation(() => Object.assign(createRange(), {
@@ -55,17 +55,21 @@ test('a batch item can insert an uploaded reference from the prompt', async () =
     }],
   };
   const onEdit = vi.fn();
+  const generate = vi.fn();
   const product: Product = {
     id: 'product', sku: 'CUP', name: '马克杯', category: 'home', version: 1,
     fact_version: 1, facts: {}, photos: [], readiness: {},
   };
   function Fixture() {
     const [edits, setEdits] = useState<DraftEdits>();
-    return <BatchEditor draft={draft} product={product}
+    const generateButton = useRef<HTMLButtonElement>(null);
+    return <><BatchEditor draft={draft} product={product} generateButton={generateButton}
       task={{ id: 'task', name: '商品制作', version: 1, status: 'draft', products: [product], positions: [] }}
       canPlayVideo={false} categories={[]} token="csrf" purpose="主图" busy={false} edits={edits}
       onEdit={(next) => { setEdits(next); onEdit(next); }} onSaved={() => {}} onBusy={() => {}}
-      onScope={() => {}} />;
+      onScope={() => {}} />
+      <button type="button" ref={generateButton} onClick={generate}>生成</button>
+    </>;
   }
   render(<Fixture />);
   const prompt = screen.getByRole('textbox', { name: '提示词' });
@@ -73,9 +77,10 @@ test('a batch item can insert an uploaded reference from the prompt', async () =
   const text = prompt.querySelector('div')!.firstChild as Text;
   text.appendData('@马克');
   window.getSelection()!.collapse(text, text.length);
-  const option = await screen.findByRole('option', { name: '马克杯.png' });
-  fireEvent.click(option);
+  await screen.findByRole('option', { name: '马克杯.png' });
+  fireEvent.keyDown(prompt, { key: 'Enter', keyCode: 13 });
 
   expect(onEdit).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: '拍摄[[ref:cup-ref]]' }));
   expect(prompt.querySelector('[data-prompt-reference="cup-ref"]')).toBeInTheDocument();
+  expect(generate).not.toHaveBeenCalled();
 });

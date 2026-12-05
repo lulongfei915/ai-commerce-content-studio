@@ -50,7 +50,7 @@ const skuPhotos = [reference, secondReference].map((item, index) => ({
   usage: 'product',
 }));
 
-async function checkSelectStyle(select, screenshot, focusColor = 'rgb(82, 126, 61)') {
+async function checkSelectStyle(select, screenshot, focusColor = 'rgb(255, 255, 255)') {
   const page = select.page();
   await expect(select).toHaveCSS('appearance', 'base-select');
   await select.focus();
@@ -123,6 +123,15 @@ try {
       }], version: 1, status: 'draft',
       positions: [{ id: 'slot', product_id: product.id, purpose, status: 'unfilled' }],
     };
+    const galleryResults = artwork.map((name, index) => ({
+      asset_id: `asset-${index}`, version_id: name, label: `帆布鞋 · 方案 ${index + 1}`,
+      task_id: task.id, product_id: product.id, file_id: `result-file-${index}`,
+      sku: product.sku, purpose: 'main',
+      media: 'image', status: 'pending_review', version: 1, file_version: 1, previewable: true,
+      ...(downloadsOnly && index === 0 ? {
+        status: 'candidate', downloadable: true, removal: 'allowed',
+      } : {}),
+    }));
     let draft = {
       id: 'd', task_id: 't', product_id: product.id, entry: 'quick', purpose, slot: 'primary',
       version: 1, prompt: '', parameters, references: [], template_id: null, template_version: null,
@@ -136,7 +145,10 @@ try {
     const optimizedPrompt = '在柔和自然光下近距离拍摄帆布鞋，清晰呈现鞋面的纹理与轮廓。';
     const templatePrompt = '使用模板提示词展示鞋面。';
     const templateParameters = { ...parameters, ratio: '9:16', resolution: '2K', count: 2 };
-    const page = await browser.newPage({ viewport: { width, height: width === 320 ? 568 : 800 } });
+    const page = await browser.newPage({
+      viewport: { width, height: width === 320 ? 568 : 800 },
+      hasTouch: downloadsOnly && width === 320,
+    });
     page.on('pageerror', (error) => errors.push(error.message));
     const longTask = '这是一个很长的商品制作任务名称，用来核对窄屏下拉选项的省略显示';
     await page.addInitScript((recentName) => {
@@ -177,16 +189,16 @@ try {
       });
       if (path === '/tasks/t/results') {
         const historyProduct = new URL(request.url()).searchParams.get('history_product');
-        const results = artwork.map((name, index) => ({
-          asset_id: `asset-${index}`, version_id: name, label: `帆布鞋 · 方案 ${index + 1}`,
-          task_id: task.id, product_id: product.id, file_id: `result-file-${index}`,
-          media: 'image', status: 'pending_review', version: 1, file_version: 1, previewable: true,
-          ...(downloadsOnly && index === 0 ? {
-            status: 'candidate', downloadable: true, removal: 'allowed',
-          } : {}),
-        }));
         if (historyProduct) expect(historyProduct).toBe(product.id);
-        return reply(historyProduct ? results.slice(0, 1) : results);
+        return reply(historyProduct ? galleryResults.slice(0, 1) : galleryResults);
+      }
+      if (downloadsOnly && path === '/assets/sneaker-white') return reply(galleryResults[0]);
+      if (downloadsOnly && (
+        (method === 'DELETE' && path === '/tasks/t/results/sneaker-white') ||
+        (method === 'POST' && path === '/tasks/t/results/sneaker-white/restore')
+      )) {
+        writes.push(`${method} ${path}`);
+        return route.fulfill({ status: 204 });
       }
       const artworkName = path.split('/').at(-2);
       if (downloadsOnly && path === '/tasks/t/results/sneaker-white/download') return route.continue();
@@ -327,39 +339,109 @@ try {
     if (downloadsOnly) {
       const results = page.getByRole('region', { name: '创作结果' });
       const card = results.getByRole('article').filter({ hasText: '待选版' });
-      const downloadLink = card.getByRole('link', { name: '下载原图' });
-      await expect(downloadLink).toBeVisible();
-      const removeButton = card.getByRole('button', { name: '删除结果' });
-      const downloadBox = await downloadLink.boundingBox();
-      const removeBox = await removeButton.boundingBox();
-      expect(downloadBox.y).toBe(removeBox.y);
-      expect(downloadBox.x + downloadBox.width).toBeLessThan(removeBox.x);
+      const image = card.getByRole('button', { name: '查看 帆布鞋 · 方案 1' });
+      const preview = card.getByRole('button', { name: '预览', exact: true });
+      const more = card.getByRole('button', { name: '更多操作' });
+      const actions = card.locator('.studio-result-actions');
+      await card.scrollIntoViewIfNeeded();
+      await expect(card.getByRole('img')).toBeVisible();
+      for (const button of [preview, more]) {
+        await expect(button).toHaveCSS('width', width === 320 ? '40px' : '26px');
+        await expect(button.locator('svg')).toHaveCSS('width', '14px');
+      }
+      const box = await card.boundingBox();
+      expect(box.width).toBeCloseTo(box.height, 0);
+      await expect(card.getByText('V1')).toHaveCount(0);
+      await expect(card.getByRole('link', { name: '下载原图' })).toHaveCount(0);
+      if (width === 1600) {
+        await page.mouse.move(0, 0);
+        await expect(actions).toHaveCSS('opacity', '0');
+        await card.screenshot({ path: resolve(artifacts, 'result-card-idle.png') });
+        await card.hover();
+        await expect(actions).toHaveCSS('opacity', '1');
+        await page.mouse.move(0, 0);
+        await expect(actions).toHaveCSS('opacity', '0');
+        await results.getByRole('button', { name: '对比', exact: true }).focus();
+        await page.keyboard.press('Tab');
+        await expect(image).toBeFocused();
+        await expect(actions).toHaveCSS('opacity', '1');
+        await page.keyboard.press('Tab');
+        await expect(preview).toBeFocused();
+      } else {
+        await expect(actions).toHaveCSS('opacity', '1');
+      }
+
+      for (const trigger of [image, preview]) {
+        if (width === 1600) await card.hover();
+        if (width === 320) await trigger.tap();
+        else await trigger.click();
+        const dialog = page.getByRole('dialog', { name: '素材详情' });
+        await expect(dialog.getByRole('img', { name: '帆布鞋 · 方案 1' })).toHaveCSS('object-fit', 'contain');
+        await expect(dialog.getByRole('link', { name: '下载原图' })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await expect(trigger).toBeFocused();
+      }
+
+      if (width === 1600) await card.hover();
+      if (width === 320) await more.tap();
+      else await more.click();
+      const menu = page.getByRole('menu');
+      await expect(menu.getByRole('menuitem')).toHaveText(['下载原图', '删除结果']);
+      const downloadLink = menu.getByRole('link', { name: '下载原图' });
       const [download] = await Promise.all([page.waitForEvent('download'), downloadLink.click()]);
       expect(download.suggestedFilename()).toBe('sneaker-original.jpg');
       expect(await readFile(await download.path())).toEqual(await readFile(fixturePhoto));
+      await expect(menu).toBeHidden();
+      if (width === 1600) {
+        await expect(more).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(menu.getByRole('menuitem', { name: '下载原图' })).toBeFocused();
+        const [keyboardDownload] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
+        expect(keyboardDownload.suggestedFilename()).toBe('sneaker-original.jpg');
+        await expect(more).toBeFocused();
+        await expect(menu).toBeHidden();
+      }
+
       await results.getByRole('button', { name: '对比', exact: true }).click();
+      if (width === 1600) await card.hover();
       const checkBox = await card.getByRole('button', { name: /^选择 / }).boundingBox();
-      const badge = await card.locator('.studio-type').boundingBox();
-      const compareDownload = await downloadLink.boundingBox();
-      const compareRemove = await removeButton.boundingBox();
-      expect(compareRemove.x + compareRemove.width <= checkBox.x ||
-        compareRemove.y >= checkBox.y + checkBox.height).toBe(true);
-      expect(badge.x + badge.width <= compareDownload.x ||
-        badge.y + badge.height <= compareDownload.y).toBe(true);
+      const actionsBox = await actions.boundingBox();
+      expect(checkBox.x + checkBox.width).toBeLessThan(actionsBox.x);
+      await card.screenshot({ path: resolve(artifacts, `result-card-actions-${width}.png`), animations: 'disabled' });
+      await more.click();
+      await menu.getByRole('menuitem', { name: '删除结果' }).click();
+      await expect(card).toHaveCount(0);
+      await results.getByRole('button', { name: '撤销', exact: true }).click();
+      await expect(card).toBeVisible();
+      expect(writes).toEqual(['DELETE /tasks/t/results/sneaker-white', 'POST /tasks/t/results/sneaker-white/restore']);
       await page.close();
-      console.log(`${width}px: candidate original download passed`);
+      console.log(`${width}px: result preview, menu, download and removal passed`);
       continue;
     }
     const editor = page.getByRole('region', { name: '快捷创作' });
+    if (width === 1280) {
+      const avatar = page.locator('.work-profile .work-avatar');
+      await expect(avatar).toBeVisible();
+      await expect(avatar).toHaveCSS('background-color', 'rgb(169, 155, 255)');
+      await expect(avatar).toHaveCSS('color', 'rgb(18, 18, 18)');
+    }
     async function verifyCountGrid() {
-      const countLabel = media === 'image' ? '生成张数' : '生成条数';
-      const count = editor.getByRole('button', { name: new RegExp(countLabel) });
-      await count.click();
+      const image = media === 'image';
+      const countLabel = image ? '生成张数' : '生成条数';
+      const trigger = editor.getByRole('button', { name: image ? /^画面规格/ : /^生成条数/ });
+      await trigger.click();
       const options = editor.getByRole('group', { name: countLabel });
+      if (image) {
+        const settings = editor.getByRole('group', { name: '画面规格', exact: true });
+        await expect(settings.getByRole('group', { name: '画面比例' })).toBeVisible();
+        await expect(settings.getByRole('group', { name: countLabel })).toBeVisible();
+        await expect(editor.getByRole('button', { name: /^生成张数/ })).toHaveCount(0);
+      }
       await expect(options).toBeInViewport({ ratio: 1 });
       const buttons = options.getByRole('button');
-      const columns = media === 'image' ? 2 : 3;
-      await expect(buttons).toHaveText(media === 'image'
+      const columns = image ? 2 : 3;
+      await expect(buttons).toHaveText(image
         ? ['1 张', '2 张', '4 张', '6 张']
         : ['1 条', '2 条', '3 条', '4 条', '5 条', '6 条']);
       const boxes = await Promise.all((await buttons.all()).map((option) => option.boundingBox()));
@@ -367,9 +449,15 @@ try {
       expect(boxes.slice(columns).map((box) => box.y)).toEqual(Array(columns).fill(boxes[columns].y));
       expect(boxes[columns].y).toBeGreaterThan(boxes[0].y);
       await page.screenshot({ path: resolve(artifacts, `${media}-${width}-count.png`) });
-      const label = media === 'image' ? '2 张' : '2 条';
+      const label = image ? '2 张' : '2 条';
       await options.getByRole('button', { name: label, exact: true }).click();
-      await expect(count).toHaveText(label);
+      if (image) {
+        await expect(options.getByRole('button', { name: label, pressed: true })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(trigger).toBeFocused();
+      }
+      if (image) await expect(trigger).toHaveAccessibleName(/ · 2 张$/);
+      else await expect(trigger).toHaveText(label);
     }
     if (countsOnly) {
       await verifyCountGrid();
@@ -399,8 +487,15 @@ try {
     }
     const model = editor.getByRole('button', { name: /生成模型/ });
     async function verifyModelMenu() {
+      await page.mouse.move(0, 0);
+      await expect.poll(() => model.evaluate((button) =>
+        [button, ...button.querySelectorAll('*')].map((element) => getComputedStyle(element).color),
+      )).not.toContain('rgb(169, 155, 255)');
       await model.click();
       const menu = editor.getByRole('group', { name: '生成模型' });
+      await expect(model).toHaveCSS('color', 'rgb(255, 255, 255)');
+      await expect(menu.getByRole('button', { pressed: true })).toHaveCSS('color', 'rgb(255, 255, 255)');
+      await expect(menu.getByRole('button', { pressed: true })).toHaveCSS('background-color', 'rgb(36, 36, 36)');
       await expect(menu).toBeInViewport({ ratio: 1 });
       await expect(menu).toHaveCSS('width', '160px');
       await expect(menu).toHaveAttribute('data-above', 'false');
@@ -476,7 +571,7 @@ try {
     await expect(purposeSelect).toHaveCSS('appearance', 'base-select');
     await purposeSelect.click();
     await expect.poll(() => purposeSelect.evaluate((field) => field.matches(':open'))).toBe(true);
-    await expect(purposeSelect).toHaveCSS('border-top-color', 'rgb(216, 222, 217)');
+    await expect(purposeSelect).toHaveCSS('border-top-color', 'rgb(49, 49, 49)');
     await expect(purposeSelect).toHaveCSS('outline-style', 'none');
     await page.screenshot({ path: resolve(artifacts, `purpose-open-${width}-${media}.png`) });
     await page.keyboard.press('Escape');
@@ -524,13 +619,12 @@ try {
     await expect(toolbar).toHaveCSS('column-gap', '4px');
     await expect(editor.getByRole('button', { name: '更多创作操作' })).toHaveCount(0);
     const optimize = toolbar.getByRole('button', { name: '优化提示词', exact: true });
-    const applyTemplate = toolbar.getByRole('button', { name: '应用模板', exact: true });
+    const creationSettings = toolbar.getByRole('button', { name: '创作设置', exact: true });
     await expect(optimize).toBeVisible();
     await expect(optimize).toBeDisabled();
-    await expect(applyTemplate).toBeVisible();
+    await expect(creationSettings).toBeVisible();
     await page.screenshot({ path: resolve(artifacts, `${media}-${width}-composer.png`) });
     const specs = editor.getByRole('button', { name: /画面规格/ });
-    await expect(editor.getByRole('button', { name: '创作设置', exact: true })).toHaveCount(0);
     await verifyModelMenu();
     if (media === 'video') {
       await editor.getByRole('button', { name: /视频时长/ }).click();
@@ -540,7 +634,7 @@ try {
     const dimensions = editor.getByRole('group', { name: '画面规格', exact: true });
     await dimensions.getByRole('button', { name: '9:16', exact: true }).click();
     if (media === 'image') {
-      await expect(specs).toHaveText('9:16 · 2K');
+      await expect(specs).toHaveText('9:16 · 2K · 1 张');
       await expect(dimensions.getByText('1440 × 2560')).toBeVisible();
     } else {
       await dimensions.getByRole('button', { name: '1080p', exact: true }).click();
@@ -558,7 +652,7 @@ try {
     await prompt.click();
     await expect(dimensions).toHaveCount(0);
     await expect(prompt).toHaveCSS('outline-style', 'none');
-    await expect(composer).toHaveCSS('border-top-color', 'rgb(82, 126, 61)');
+    await expect(composer).toHaveCSS('border-top-color', 'rgb(255, 255, 255)');
     await prompt.fill('@');
     await expect(editor.getByText('没有匹配的图片')).toBeVisible();
     await prompt.press('Escape');
@@ -726,24 +820,24 @@ try {
       await expect(prompt).toHaveText('以图片 1');
       const editedPrompt = '保留这段尚未保存的正文。';
       await prompt.fill(editedPrompt);
-      const templatePicker = toolbar.getByRole('group', { name: '应用公司模板' });
-      await applyTemplate.click();
-      await expect(page.getByRole('dialog', { name: '应用公司模板' })).toHaveCount(0);
+      const templatePicker = toolbar.getByRole('group', { name: '创作设置' });
+      await creationSettings.click();
+      await expect(page.getByRole('dialog', { name: '创作设置' })).toHaveCount(0);
       await expect(templatePicker).toBeInViewport({ ratio: 1 });
       await templatePicker.getByRole('radio', { name: '商品摄影 · V1' }).check();
       await expect(templatePicker.getByLabel('正文处理')).toHaveValue('keep');
       await templatePicker.getByRole('button', { name: '确认应用' }).click();
       await expect(templatePicker).toHaveCount(0);
       await expect(prompt).toHaveText(editedPrompt);
-      await toolbar.getByRole('button', { name: /切换模板/ }).click();
+      await creationSettings.click();
       await templatePicker.getByRole('radio', { name: '商品摄影 · V1' }).check();
       await templatePicker.getByLabel('正文处理').selectOption('replace');
       await templatePicker.getByRole('button', { name: '确认应用' }).click();
       await expect(prompt).toHaveText(templatePrompt);
-      await toolbar.getByRole('button', { name: /切换模板/ }).click();
+      await creationSettings.click();
       await templatePicker.getByRole('button', { name: '取消应用模板' }).click();
       await expect(prompt).toHaveText(templatePrompt);
-      await expect(applyTemplate).toBeVisible();
+      await expect(creationSettings).toBeVisible();
       await prompt.fill(`${templatePrompt}@`);
       await mentions.getByRole('option', { name: '图片 1' }).click();
       await expect(inline).toHaveAttribute('data-prompt-reference', secondReference.id);
@@ -818,12 +912,11 @@ try {
         `select-template-${width}.png`);
       await nav('资产与交付');
       await page.getByRole('button', { name: '公司素材', exact: true }).click();
-      await page.getByRole('button', { name: '更多筛选' }).click();
-      await checkSelectStyle(page.getByRole('combobox', { name: '素材审核状态' }),
+      await checkSelectStyle(page.getByRole('combobox', { name: '素材类型' }),
         `select-library-${width}.png`);
       await nav('批量制作');
-      await page.getByRole('button', { name: '调整公共设置' }).click();
-      const batchSize = page.getByRole('combobox', { name: '公共比例 / 清晰度' });
+      await page.getByRole('button', { name: /^公共设置/ }).click();
+      const batchSize = page.getByRole('combobox', { name: '比例 / 清晰度' });
       await checkSelectStyle(batchSize, `select-batch-${width}.png`);
       await page.keyboard.press('Escape');
       await expect(batchSize).toHaveCount(0);

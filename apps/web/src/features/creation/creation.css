@@ -100,8 +100,8 @@
 .image-output-status {
   padding: 4px 7px;
   border-radius: 4px;
-  background: #edf2e9;
-  color: #465e3f;
+  background: var(--color-surface-selected);
+  color: var(--color-text-secondary);
 }
 .image-output-status:is(
   [data-status='generation_failed'],
@@ -110,8 +110,8 @@
   [data-status='save_failed'],
   [data-status='unknown']
 ) {
-  background: #f9eeeb;
-  color: #963f35;
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
 }
 .workspace .image-execution button,
 .studio-dialog .image-execution button {

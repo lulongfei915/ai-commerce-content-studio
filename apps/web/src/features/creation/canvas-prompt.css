@@ -4,7 +4,7 @@
 .canvas-prompt-editor[data-placeholder]:not([data-placeholder=''])::before {
   content: attr(data-placeholder);
   position: absolute;
-  color: #a0a0a0;
+  color: var(--color-text-placeholder);
   pointer-events: none;
 }
 .canvas-prompt-reference {
@@ -15,10 +15,10 @@
   margin-inline: 2px;
   padding: 0 5px 0 3px;
   vertical-align: middle;
-  border: 1px solid #47474b;
+  border: 1px solid var(--color-border);
   border-radius: 6px;
-  background: #303033;
-  color: #eee;
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
   font-size: 13px;
   line-height: 1;
   white-space: nowrap;
@@ -30,12 +30,12 @@
   object-fit: cover;
 }
 .canvas-prompt-reference[data-missing] {
-  background: #3a2c2b;
-  border-color: #75524e;
-  color: #ffc2bd;
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger);
+  color: var(--color-danger);
 }
 .canvas-prompt-reference.ProseMirror-selectednode {
-  outline: 1px solid #d0d0d2;
+  outline: 1px solid var(--color-focus);
 }
 .canvas-mention-popup {
   position: fixed;
@@ -44,20 +44,20 @@
   overflow: auto;
   overscroll-behavior: contain;
   padding: 5px;
-  border: 1px solid #454547;
+  border: 1px solid var(--color-border);
   border-radius: 8px;
-  background: #252526;
-  color: #f0f0f0;
-  box-shadow: 0 8px 24px #0006;
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  box-shadow: 0 8px 24px var(--color-shadow);
 }
 .canvas-mention-popup :is(.canvas-mention-caption, p) {
   padding: 5px 7px;
   margin: 0;
   font-size: 12px;
-  color: #b8b8ba;
+  color: var(--color-text-secondary);
 }
 .canvas-mention-popup p[role='alert'] {
-  color: #ffc2bd;
+  color: var(--color-danger);
 }
 :is(.workspace, .studio-dialog) .canvas-mention-popup button[role='option'] {
   display: flex;
@@ -74,7 +74,7 @@
   font-size: 13px;
 }
 :is(.workspace, .studio-dialog) .canvas-mention-popup button[role='option']:is(:hover, [aria-selected='true']) {
-  background: #3a3a3c;
+  background: var(--color-accent-selected);
 }
 .canvas-mention-preview {
   display: grid;
@@ -83,8 +83,8 @@
   height: 26px;
   overflow: hidden;
   border-radius: 4px;
-  background: #333335;
-  color: #d4d4d7;
+  background: var(--color-surface-raised);
+  color: var(--color-text-secondary);
 }
 .canvas-mention-preview img {
   width: 100%;
@@ -100,28 +100,28 @@
   color: var(--work-muted);
 }
 :is([data-prompt-variant='quick'], [data-prompt-variant='batch']) .canvas-prompt-reference {
-  border-color: #9db193;
-  background: #edf4e9;
-  color: #32462c;
+  border-color: var(--color-focus);
+  background: var(--color-accent-subtle);
+  color: var(--color-focus);
 }
 :is([data-prompt-variant='quick'], [data-prompt-variant='batch']) .canvas-prompt-reference.ProseMirror-selectednode {
   outline-color: var(--work-focus);
 }
 :is([data-prompt-variant='quick'], [data-prompt-variant='batch']) .canvas-prompt-reference[data-missing] {
-  border-color: #d3aaa4;
-  background: #f9eae7;
-  color: #843e35;
+  border-color: var(--color-danger);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
 }
 .canvas-mention-popup:not([data-variant='canvas']) {
-  background: #f8faf8;
+  background: var(--color-surface);
   border-color: var(--work-line);
-  color: #293a25;
-  box-shadow: 0 8px 24px #25342026;
+  color: var(--color-text-secondary);
+  box-shadow: 0 8px 24px var(--color-shadow);
 }
 :is(.workspace, .studio-dialog) .canvas-mention-popup:not([data-variant='canvas']) button[role='option']:is(:hover, [aria-selected='true']),
 .canvas-mention-popup:not([data-variant='canvas']) .canvas-mention-preview {
-  background: #e5eee1;
+  background: var(--color-accent-selected);
 }
-.canvas-mention-popup:not([data-variant='canvas']) .canvas-mention-preview { color: #435c3d; }
+.canvas-mention-popup:not([data-variant='canvas']) .canvas-mention-preview { color: var(--color-text-secondary); }
 .canvas-mention-popup:not([data-variant='canvas']) p { color: var(--work-muted); }
-.canvas-mention-popup:not([data-variant='canvas']) p[role='alert'] { color: #843e35; }
+.canvas-mention-popup:not([data-variant='canvas']) p[role='alert'] { color: var(--color-danger); }

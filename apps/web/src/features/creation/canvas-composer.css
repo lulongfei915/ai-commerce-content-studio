@@ -2,8 +2,8 @@
   position: relative;
   display: block;
   outline: 0;
-  background: #212123;
-  border: 1px solid #78787b;
+  background: var(--color-surface);
+  border: 1px solid var(--color-focus);
   border-radius: 5px;
   box-shadow: none;
 }
@@ -12,7 +12,7 @@
   bottom: calc(100% + 3px);
   padding: 0;
   font-size: 10px;
-  color: #bcbcc1;
+  color: var(--color-text-secondary);
 }
 .canvas-stage[data-editing-media='video'] .canvas-focused .canvas-node-heading b {
   font-weight: 500;
@@ -21,33 +21,33 @@
   height: auto;
   aspect-ratio: 4/3;
   border-radius: 4px;
-  background: #212123;
+  background: var(--color-surface);
 }
 .canvas-stage[data-editing-media='video'] .canvas-focused .canvas-media-symbol {
-  color: #606064;
+  color: var(--color-icon-subtle);
   font-size: 21px;
 }
 .canvas-stage[data-editing-media='video'] .canvas-focused .canvas-node:not(.canvas-node-inline-media) .canvas-node-meta {
   position: absolute;
   inset: auto 0 0;
   padding: 3px 6px;
-  color: #a1a1a8;
+  color: var(--color-text-muted);
   background: transparent;
   font-size: 7px;
 }
 .canvas-stage[data-editing-media='video'] .canvas-focused .react-flow__handle {
   width: 7px;
   height: 7px;
-  border: 1px solid #66666a;
-  background: #313134;
+  border: 1px solid var(--color-focus);
+  background: var(--color-surface-raised);
 }
 .canvas-stage[data-editing-media='video'] .canvas-focused .react-flow__handle:not(.connectable) {
   opacity: 0.55;
 }
 .workspace .canvas-composer-panel {
-  --editor-paper: #242424;
-  --editor-line: #373737;
-  --editor-ink: #eaeaec;
+  --editor-paper: var(--color-bg-input);
+  --editor-line: var(--color-border);
+  --editor-ink: var(--color-text-primary);
   --composer-inline: 16px;
   --composer-top: 10px;
   --composer-close-size: 26px;
@@ -56,7 +56,7 @@
   border-radius: 8px;
   background: var(--editor-paper);
   color: var(--editor-ink);
-  box-shadow: 0 8px 26px #0003;
+  box-shadow: 0 8px 26px var(--color-shadow);
   display: flex;
   flex-direction: column;
 }
@@ -80,14 +80,14 @@
   flex-basis: var(--composer-close-size);
   width: var(--composer-close-size);
   min-height: var(--composer-close-size);
-  color: #a9a9a9;
+  color: var(--color-text-muted);
   background: transparent;
   border-radius: 6px;
   font-size: 13px;
 }
 .workspace .canvas-composer-panel .canvas-panel-header button:enabled:hover {
-  color: #eee;
-  background: #343434;
+  color: var(--color-text-primary);
+  background: var(--color-surface-hover);
 }
 .canvas-composer-panel .canvas-panel-content,
 .canvas-composer-panel .creative-in-canvas {
@@ -163,27 +163,21 @@
   gap: 5px;
   min-height: 28px;
   padding: 3px 7px;
-  background: #2e2e2e;
-  color: #c2c2c2;
+  background: var(--color-surface-hover);
+  color: var(--color-text-secondary);
   border: 1px solid transparent;
   border-radius: 6px;
   font-size: 12px;
 }
-.workspace .composer-prompt-actions button.composer-material-trigger {
-  width: 28px;
-  margin-inline-start: auto;
-  background: transparent;
-  font-size: 14px;
-}
 .composer-material-menu .ant-dropdown-menu {
-  background: #28292c;
-  border: 1px solid #45464a;
-  color-scheme: dark;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  color-scheme: inherit;
 }
-.composer-material-menu .ant-dropdown-menu .ant-dropdown-menu-item { color: #f2f2f3; }
+.composer-material-menu .ant-dropdown-menu .ant-dropdown-menu-item { color: var(--color-text-primary); }
 .composer-material-menu .ant-dropdown-menu .ant-dropdown-menu-item:hover,
 .composer-material-menu .ant-dropdown-menu .ant-dropdown-menu-item-active {
-  background: #3c3d41;
+  background: var(--color-surface-hover);
 }
 .composer-upload-menu .ant-dropdown-menu {
   min-width: 168px;
@@ -192,12 +186,12 @@
   min-height: 36px;
 }
 .workspace .composer-prompt-actions button[data-material-open] {
-  background: #39393d;
-  color: #fff;
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
 }
 .workspace .composer-writing-surface button:not(:disabled):hover {
-  background: #39393d;
-  color: white;
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
 }
 .workspace .canvas-panel.canvas-composer-panel .canvas-prompt-editor {
   display: block;
@@ -230,7 +224,7 @@
   gap: 6px;
   min-height: 33px;
   padding: 4px 7px;
-  color: #dedede;
+  color: var(--color-text-secondary);
   background: transparent;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -242,14 +236,14 @@
   font-size: 13px;
 }
 .workspace .canvas-composer-parameters .quick-parameter-trigger[aria-expanded='true'] {
-  background: #363636;
+  background: var(--color-surface-hover);
 }
 .canvas-composer-parameters .quick-parameter-popover {
   position: fixed;
-  border: 1px solid #414141;
-  background: #242424;
-  box-shadow: 0 10px 28px #0006;
-  color: #e9e9e9;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+  box-shadow: 0 10px 28px var(--color-shadow);
+  color: var(--color-text-primary);
 }
 .canvas-composer-parameters .quick-parameter-popover:not([data-width='compact']) {
   width: min(326px, calc(100vw - 24px));
@@ -257,30 +251,31 @@
   padding: 11px;
 }
 .canvas-composer-parameters .quick-parameter-label {
-  color: #c4c4c4;
+  color: var(--color-text-secondary);
 }
 .canvas-composer-parameters :is(.quick-parameter-section, .canvas-video-duration) > .quick-parameter-label {
-  color: #e9e9e9;
+  color: var(--color-text-primary);
   font-weight: 600;
 }
 .workspace .canvas-composer-parameters .quick-parameter-popover button {
   min-width: 0;
   min-height: 32px;
   padding: 4px 5px;
-  border: 1px solid #414141;
+  border: 1px solid var(--color-border);
   border-radius: 6px;
-  color: #e9e9e9;
+  color: var(--color-text-primary);
   font-size: 12px;
 }
 .workspace .canvas-composer-parameters .quick-parameter-popover button:not(.quick-model-option) {
-  background: #262626;
+  background: var(--color-surface-raised);
 }
 .workspace .canvas-composer-parameters .quick-parameter-popover button[aria-pressed='true'] {
-  border-color: #c6c6c6;
-  background: #383838;
+  border-color: var(--color-focus);
+  background: var(--color-accent-selected);
+  color: var(--color-focus);
 }
 .workspace .canvas-composer-parameters .quick-parameter-popover button:enabled:hover {
-  background: #3b3b3b;
+  background: var(--color-surface-hover);
 }
 .canvas-composer-parameters .quick-ratio-options {
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -317,7 +312,7 @@
   justify-content: flex-end;
   gap: 6px;
   padding-top: 7px;
-  border-top: 1px solid #3b3b3b;
+  border-top: 1px solid var(--color-border-strong);
 }
 .composer-submit-actions {
   margin-inline-start: auto;
@@ -333,19 +328,19 @@
   padding: 5px 10px;
   border: 0;
   border-radius: 7px;
-  background: #f2f2f2;
+  background: var(--color-action-primary);
   color: var(--canvas-on-accent);
   font-size: 13px;
   font-weight: 650;
 }
 .workspace .composer-bar .image-generate:enabled:hover {
-  background: #fff;
+  background: var(--color-action-primary-hover);
   color: var(--canvas-on-accent);
 }
 .workspace .composer-bar .image-generate:disabled {
   opacity: 1;
-  background: #3c3c3c;
-  color: #bdbdbd;
+  background: var(--color-bg-disabled);
+  color: var(--color-text-disabled);
 }
 .composer-feedback:empty {
   display: none;
@@ -393,8 +388,5 @@
   .workspace .composer-prompt-actions button {
     padding-inline: 5px;
     font-size: 11px;
-  }
-  .workspace .composer-prompt-actions button.composer-material-trigger {
-    width: 24px;
   }
 }
