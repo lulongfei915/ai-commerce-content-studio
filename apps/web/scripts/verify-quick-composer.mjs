@@ -1,5 +1,6 @@
 /* global console, document, FormData, getComputedStyle, localStorage, process, URL */
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { createServer, request as httpRequest } from 'node:http';
 import { resolve } from 'node:path';
 import { chromium, expect } from '@playwright/test';
 
@@ -7,6 +8,7 @@ const origin = process.env.STUDIO_QUICK_URL ?? 'http://127.0.0.1:5179';
 const modelsOnly = process.argv.includes('--models-only');
 const countsOnly = process.argv.includes('--counts-only');
 const materialsOnly = process.argv.includes('--materials-only');
+const downloadsOnly = process.argv.includes('--result-download-only');
 const artifacts = resolve(import.meta.dirname, '../../../output/playwright/quick-composer');
 const fixtureAssets = resolve(import.meta.dirname, '../../../prototype/assets');
 const fixturePhoto = resolve(fixtureAssets, 'sneaker-white.jpg');
@@ -80,9 +82,39 @@ async function checkSelectStyle(select, screenshot, focusColor = 'rgb(82, 126, 6
 
 await mkdir(artifacts, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
+let downloadServer;
 try {
+  let pageOrigin = origin;
+  if (downloadsOnly) {
+    const original = await readFile(fixturePhoto);
+    downloadServer = createServer((request, response) => {
+      const url = new URL(request.url, origin);
+      if (url.pathname === '/api/v1/tasks/t/results/sneaker-white/download') {
+        if (url.search !== '?file_version=1&source_version=1') {
+          response.writeHead(404).end();
+          return;
+        }
+        response.writeHead(200, {
+          'Content-Type': 'image/jpeg',
+          'Content-Disposition': 'attachment; filename="sneaker-original.jpg"',
+        }).end(original);
+        return;
+      }
+      const upstream = httpRequest(url, { method: request.method }, (result) => {
+        response.writeHead(result.statusCode, result.headers);
+        result.pipe(response);
+      });
+      upstream.on('error', () => response.writeHead(502).end());
+      request.pipe(upstream);
+    });
+    await new Promise((ready, reject) => {
+      downloadServer.once('error', reject).listen(0, '127.0.0.1', ready);
+    });
+    pageOrigin = `http://127.0.0.1:${downloadServer.address().port}`;
+  }
   for (const [width, media] of [[1600, 'image'], [1280, 'image'], [390, 'image'], [320, 'image'], [390, 'video']]) {
     if (materialsOnly && media === 'video') continue;
+    if (downloadsOnly && ![1600, 320].includes(width)) continue;
     const purpose = media === 'image' ? 'main' : 'video';
     const photos = media === 'image' && (width === 1280 || width === 390) ? skuPhotos : [];
     const task = {
@@ -123,7 +155,8 @@ try {
       const reply = (json) => route.fulfill({ json });
       if (path === '/me') return reply({
         tenant: { id: 'studio', slug: 'studio', name: '造物' }, user_id: 'user',
-        email: 'test@example.test', csrf_token: 'test', role: 'admin', permissions: ['view', 'create', 'manage'],
+        email: 'test@example.test', csrf_token: 'test', role: downloadsOnly ? 'designer' : 'admin',
+        permissions: ['view', 'create', downloadsOnly ? 'download' : 'manage'],
       });
       if (path === '/tasks') {
         const ids = new URL(request.url()).searchParams.getAll('ids');
@@ -148,11 +181,15 @@ try {
           asset_id: `asset-${index}`, version_id: name, label: `帆布鞋 · 方案 ${index + 1}`,
           task_id: task.id, product_id: product.id, file_id: `result-file-${index}`,
           media: 'image', status: 'pending_review', version: 1, file_version: 1, previewable: true,
+          ...(downloadsOnly && index === 0 ? {
+            status: 'candidate', downloadable: true, removal: 'allowed',
+          } : {}),
         }));
         if (historyProduct) expect(historyProduct).toBe(product.id);
         return reply(historyProduct ? results.slice(0, 1) : results);
       }
       const artworkName = path.split('/').at(-2);
+      if (downloadsOnly && path === '/tasks/t/results/sneaker-white/download') return route.continue();
       if (path.startsWith('/tasks/t/results/') && artwork.includes(artworkName)) {
         return route.fulfill({ path: resolve(fixtureAssets, `${artworkName}.jpg`), contentType: 'image/jpeg' });
       }
@@ -271,8 +308,34 @@ try {
     });
 
     const openTask = () => page.getByRole('button', { name: `用快捷生成继续：${task.name}` }).click();
-    await page.goto(origin);
+    await page.goto(pageOrigin, downloadsOnly ? { waitUntil: 'domcontentloaded', timeout: 120_000 } : {});
     await openTask();
+    if (downloadsOnly) {
+      const results = page.getByRole('region', { name: '创作结果' });
+      const card = results.getByRole('article').filter({ hasText: '待选版' });
+      const downloadLink = card.getByRole('link', { name: '下载原图' });
+      await expect(downloadLink).toBeVisible();
+      const removeButton = card.getByRole('button', { name: '删除结果' });
+      const downloadBox = await downloadLink.boundingBox();
+      const removeBox = await removeButton.boundingBox();
+      expect(downloadBox.y).toBe(removeBox.y);
+      expect(downloadBox.x + downloadBox.width).toBeLessThan(removeBox.x);
+      const [download] = await Promise.all([page.waitForEvent('download'), downloadLink.click()]);
+      expect(download.suggestedFilename()).toBe('sneaker-original.jpg');
+      expect(await readFile(await download.path())).toEqual(await readFile(fixturePhoto));
+      await results.getByRole('button', { name: '对比', exact: true }).click();
+      const checkBox = await card.getByRole('button', { name: /^选择 / }).boundingBox();
+      const badge = await card.locator('.studio-type').boundingBox();
+      const compareDownload = await downloadLink.boundingBox();
+      const compareRemove = await removeButton.boundingBox();
+      expect(compareRemove.x + compareRemove.width <= checkBox.x ||
+        compareRemove.y >= checkBox.y + checkBox.height).toBe(true);
+      expect(badge.x + badge.width <= compareDownload.x ||
+        badge.y + badge.height <= compareDownload.y).toBe(true);
+      await page.close();
+      console.log(`${width}px: candidate original download passed`);
+      continue;
+    }
     const editor = page.getByRole('region', { name: '快捷创作' });
     async function verifyCountGrid() {
       const countLabel = media === 'image' ? '生成张数' : '生成条数';
@@ -745,4 +808,5 @@ try {
   }
 } finally {
   await browser.close();
+  downloadServer?.close();
 }

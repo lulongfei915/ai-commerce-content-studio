@@ -5,7 +5,7 @@ from uuid import UUID, uuid5
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, StringConstraints
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.assets.models import PrivateFile
@@ -79,6 +79,7 @@ class TaskResult(BaseModel):
     display_name: str | None = None
     node_list_editable: bool | None = None
     removal: ResultRemoval | None = None
+    downloadable: bool | None = None
 
 
 def file_ready(file: PrivateFile | None, version: int | None) -> bool:
@@ -88,6 +89,26 @@ def file_ready(file: PrivateFile | None, version: int | None) -> bool:
         and file.object_key
         and file.version == version
         and file.content_type in IMAGE_TYPES | {"video/mp4"}
+    )
+
+
+def _image_downloadable(output: CreationOutput, owner: Creation, file: PrivateFile | None) -> bool:
+    return (
+        owner.purpose != "video"
+        and output.status in ("candidate", "pending_review", "approved", "rejected")
+        and file is not None
+        and file.content_type in IMAGE_TYPES
+        and file.width is not None
+        and file.height is not None
+        and file_ready(file, output.file_version)
+    )
+
+
+def _result_execution(tenant: str) -> ColumnElement[bool]:
+    return (
+        (Execution.id == CreationOutput.execution_id)
+        & (Execution.tenant_id == tenant)
+        & (Execution.creation_id == Creation.id)
     )
 
 
@@ -233,12 +254,7 @@ def _scoped_results(
     query = (
         _result_query(tenant)
         .add_columns(User.email, submitter, ImageStep, Adoption.output_id)
-        .outerjoin(
-            Execution,
-            (Execution.id == CreationOutput.execution_id)
-            & (Execution.tenant_id == tenant)
-            & (Execution.creation_id == Creation.id),
-        )
+        .outerjoin(Execution, _result_execution(tenant))
         .outerjoin(User, User.id == submitter)
         .outerjoin(
             ImageStep, (ImageStep.output_id == CreationOutput.id)
@@ -272,6 +288,11 @@ def _scoped_results(
     for output, owner, file, name, user_id, step, adoption in db.execute(typed_query):
         result = result_view(output, owner, file)
         result.submitter_name = name
+        result.downloadable = (
+            Permission.DOWNLOAD in identity.grants
+            and user_id == identity.user.id
+            and _image_downloadable(output, owner, file)
+        )
         if can_remove and user_id == identity.user.id:
             result.removal = _removal(output, adoption is not None, under_review)
         if file is None and step is not None and user_id is not None:
@@ -344,12 +365,7 @@ def _owned_result(
     query = cast(Select[CreationOutput, Creation, PrivateFile | None, str | None], (
         _result_query(tenant)
         .add_columns(Execution.user_id)
-        .outerjoin(
-            Execution,
-            (Execution.id == CreationOutput.execution_id)
-            & (Execution.tenant_id == tenant)
-            & (Execution.creation_id == Creation.id),
-        )
+        .outerjoin(Execution, _result_execution(tenant))
         .where(Creation.task_id == task_id, CreationOutput.id == version_id)
         .with_for_update(of=CreationOutput)
         .execution_options(populate_existing=True)
@@ -476,3 +492,44 @@ def preview_task_result(
     key = file.object_key
     db.rollback()
     return image_preview(storage, key, max_bytes=20 * 1024 * 1024, edge=2048 if detailed else 384)
+
+
+@router.get("/{version_id}/download", response_class=Response)
+def download_task_result(
+    task_id: str,
+    version_id: str,
+    file_version: int,
+    source_version: int,
+    request: Request,
+    identity: ActiveIdentity,
+    db: Database,
+    storage: Storage,
+) -> Response:
+    require_permission(identity, Permission.DOWNLOAD)
+    tenant = identity.tenant.id
+    get_task(db, tenant, task_id)
+    submitter = func.coalesce(Execution.user_id, PrivateFile.created_by)
+    query = cast(Select[CreationOutput, Creation, PrivateFile | None, str | None], (
+        _result_query(tenant)
+        .add_columns(submitter)
+        .outerjoin(Execution, _result_execution(tenant))
+        .where(
+            Creation.task_id == task_id,
+            CreationOutput.id == version_id,
+            CreationOutput.deleted_at.is_(None),
+        )
+    ))
+    row = db.execute(query).first()
+    if row is None:
+        raise HTTPException(404, "result_download_unavailable")
+    output, owner, file, user_id = row
+    if user_id != identity.user.id:
+        raise HTTPException(403, "permission_denied")
+    if (
+        file is None
+        or output.file_version != file_version
+        or output.version != source_version
+        or not _image_downloadable(output, owner, file)
+    ):
+        raise HTTPException(404, "result_download_unavailable")
+    return stream_private_file(file, request, identity, db, storage)

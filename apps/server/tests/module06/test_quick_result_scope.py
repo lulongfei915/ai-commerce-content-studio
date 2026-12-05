@@ -1,14 +1,20 @@
 from datetime import datetime
+from io import BytesIO
 
 import pytest
+from PIL import Image
 
+from app.main import app
 from app.modules.assets.models import PrivateFile
+from app.modules.assets.routes import get_storage
 from app.modules.creation.models import Creation, CreationOutput
 from app.modules.delivery.models import Adoption
+from app.modules.identity.models import Membership, Tenant
 from app.modules.tasks.models import TaskReview
 from app.shared.config import get_settings
 
 from ..module02.conftest import login
+from ..module02.test_files import MemoryStorage
 from ..module03.test_production_setup import photo
 from ..module05.test_canvas import API, create_draft, setup_task
 
@@ -58,6 +64,80 @@ def test_quick_results_restore_each_submitters_progress_and_completed_results(
     assert [row["version_id"] for row in client.get(path).json()] == [old]
     login(client, "bob", "beta")
     assert client.get(path, params={"scope": "team"}).status_code == 404
+
+
+def test_shared_studio_operator_can_download_own_archived_image(client, db, monkeypatch):
+    _, product, _, task = setup_task(client, db)
+    db.get(Tenant, "alpha").slug = "studio"
+    db.get(Membership, ("alpha", "dina")).download_allowed = False
+    db.commit()
+    monkeypatch.setattr(get_settings(), "image_budget_unlimited", True)
+    monkeypatch.setattr(get_settings(), "image_ceiling_cents", 1)
+    owner = {"X-CSRF-Token": login(client, "dina", "studio")}
+    version = submit_quick(client, owner, task, product, "image-download")["outputs"][0]["id"]
+    results = f"{API}/tasks/{task['id']}/results"
+    target = f"{results}/{version}"
+    query = {"file_version": 2, "source_version": 1}
+    image = BytesIO()
+    Image.new("RGB", (1024, 768), "yellow").save(image, format="PNG")
+    original = image.getvalue()
+    storage = MemoryStorage({})
+    app.dependency_overrides[get_storage] = lambda: storage
+
+    output = db.get(CreationOutput, version)
+    output.status = "saving"
+    db.commit()
+    assert client.get(f"{results}?scope=mine").json()[0]["downloadable"] is False
+    assert client.get(f"{target}/download", params=query).status_code == 404
+
+    # A file may be saved by a different account than the execution submitter.
+    photo(db, "generated-image", "alpha", "alice")
+    file = db.get(PrivateFile, "generated-image")
+    file.filename = "创作原图.png"
+    file.size_bytes = len(original)
+    file.width, file.height = 1024, 768
+    storage.objects[file.object_key] = original
+    output.file_id, output.file_version, output.status = file.id, file.version, "candidate"
+    db.commit()
+
+    assert client.get(f"{results}?scope=mine").json()[0]["downloadable"] is True
+    response = client.get(f"{target}/download", params=query)
+    assert response.status_code == 200, response.text
+    assert response.content == original
+    assert response.headers["Content-Type"] == "image/png"
+    assert response.headers["Content-Disposition"] == (
+        "attachment; filename*=UTF-8''%E5%88%9B%E4%BD%9C%E5%8E%9F%E5%9B%BE.png"
+    )
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert output.status == "candidate"
+    assert client.get(f"{target}/download", params={**query, "file_version": 1}).status_code == 404
+    stale = client.get(f"{target}/download", params={**query, "source_version": 2})
+    assert stale.status_code == 404
+
+    login(client, "denied", "studio")
+    assert client.get(f"{results}?scope=team").json()[0]["downloadable"] is False
+    assert client.get(f"{target}/download", params=query).status_code == 403
+    login(client, "alice", "studio")
+    assert client.get(f"{target}/download", params=query).status_code == 403
+    login(client, "bob", "beta")
+    assert client.get(f"{target}/download", params=query).status_code == 404
+
+    owner = {"X-CSRF-Token": login(client, "dina", "studio")}
+    file.content_type = "video/mp4"
+    db.commit()
+    assert client.get(f"{results}?scope=mine").json()[0]["downloadable"] is False
+    assert client.get(f"{target}/download", params=query).status_code == 404
+    file.content_type = "image/png"
+    db.commit()
+    assert client.delete(target, headers=owner).status_code == 204
+    assert client.get(f"{target}/download", params=query).status_code == 404
+    assert client.post(f"{target}/restore", headers=owner).status_code == 204
+
+    db.get(Tenant, "alpha").slug = "alpha"
+    db.commit()
+    login(client, "dina")
+    assert client.get(f"{results}?scope=mine").json()[0]["downloadable"] is False
+    assert client.get(f"{target}/download", params=query).status_code == 403
 
 
 def test_operator_cannot_cancel_or_retry_a_colleagues_generation(client, db, monkeypatch):

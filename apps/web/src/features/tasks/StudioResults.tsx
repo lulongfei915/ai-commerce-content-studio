@@ -1,15 +1,21 @@
 import { useEffect, useState } from 'react';
 import {
+  CheckCircleFilled,
   CheckOutlined,
   DeleteOutlined,
   DiffOutlined,
+  DownloadOutlined,
   PictureOutlined,
   SafetyOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons';
+import { ApiError } from '../../shared/api/client';
+import { Tooltip } from 'antd';
 import { Modal } from '../../shared/ui/Modal';
 import { actionError } from '../creation/api';
-import { changeResultVisibility, resultPreview, type ResultScope, type TaskResult } from '../creation/results';
+import {
+  changeResultVisibility, resultDownload, resultPreview, type ResultScope, type TaskResult,
+} from '../creation/results';
 import { statusLabel } from '../canvas/status';
 import type { ImageExecution } from '../creation/useImageExecution';
 import { AssetDetailDrawer } from './AssetDetailDrawer';
@@ -28,12 +34,26 @@ type Artwork = {
   media: string;
   status: string;
   src?: string;
+  download?: string;
   version?: number | null;
   assetId?: string;
   style?: string;
   caption?: string;
   submitter?: string | null;
 };
+type RemovalNotice = {
+  dismissAt: number;
+  items: { id: string; label: string; restoreUntil: number }[];
+};
+const REMOVAL_NOTICE_MS = 8_000;
+const RESULT_RESTORE_MS = 30_000;
+
+function activeNotice(notice: RemovalNotice | undefined, time: number) {
+  if (!notice || notice.dismissAt <= time) return undefined;
+  const items = notice.items.filter((item) => item.restoreUntil > time);
+  return items.length ? { ...notice, items } : undefined;
+}
+
 const examples: Artwork[] = [
   {
     id: 'minimal',
@@ -124,34 +144,36 @@ export function StudioResults({
   const [comparing, setComparing] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [preview, setPreview] = useState<Artwork[]>([]);
-  const [deleted, setDeleted] = useState<Record<string, { label: string; expires: number }>>({});
+  const [deleted, setDeleted] = useState<Set<string>>(() => new Set());
+  const [notice, setNotice] = useState<RemovalNotice>();
   const [changing, setChanging] = useState(false);
   const [removalError, setRemovalError] = useState('');
-  const [now, setNow] = useState(0);
-  const undoable = Object.entries(deleted).filter(([, item]) => item.expires > now);
-  const nextExpiry = Math.min(...undoable.map(([, item]) => item.expires));
   useEffect(() => {
-    if (!Number.isFinite(nextExpiry)) return;
-    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, nextExpiry - Date.now()));
+    if (!notice) return;
+    const nextExpiry = Math.min(notice.dismissAt, ...notice.items.map((item) => item.restoreUntil));
+    const timer = window.setTimeout(() => {
+      const now = Date.now();
+      setNotice((current) => activeNotice(current, now));
+    }, Math.max(0, nextExpiry - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [nextExpiry, now]);
+  }, [notice]);
   useEffect(() => {
     if (submittingCount)
       setMedia((current) => (current === 'all' ? current : submittingMedia));
   }, [submittingCount, submittingMedia]);
-  async function changeVisibility(id: string, label: string, restore = false) {
+  async function removeResult(id: string, label: string) {
     if (!taskId || !session || changing) return;
     setChanging(true);
     setRemovalError('');
     try {
-      await changeResultVisibility(taskId, id, session.csrf_token, restore);
-      setDeleted((current) => {
-        const next = { ...current };
-        if (restore) delete next[id];
-        else next[id] = { label, expires: Date.now() + 30_000 };
-        return next;
-      });
-      if (!restore) setSelected((current) => current.filter((item) => item !== id));
+      await changeResultVisibility(taskId, id, session.csrf_token, false);
+      const now = Date.now();
+      setDeleted((current) => new Set(current).add(id));
+      setNotice((current) => ({
+        dismissAt: now + REMOVAL_NOTICE_MS,
+        items: [...(activeNotice(current, now)?.items ?? []), { id, label, restoreUntil: now + RESULT_RESTORE_MS }],
+      }));
+      setSelected((current) => current.filter((item) => item !== id));
     } catch (cause) {
       setRemovalError(actionError(cause));
     } finally {
@@ -159,7 +181,43 @@ export function StudioResults({
       refresh?.();
     }
   }
-  const visibleResults = results.filter((result) => !deleted[result.version_id]);
+
+  async function restoreResults() {
+    if (!taskId || !session || changing) return;
+    const group = activeNotice(notice, Date.now());
+    if (!group) return;
+    setChanging(true);
+    setRemovalError('');
+    const outcomes = await Promise.allSettled(group.items.map(({ id }) =>
+      changeResultVisibility(taskId, id, session.csrf_token, true)));
+    const restored = new Set<string>();
+    const finished = new Set<string>();
+    const errors = new Set<string>();
+    outcomes.forEach((outcome, index) => {
+      const { id } = group.items[index];
+      if (outcome.status === 'fulfilled') {
+        restored.add(id);
+        finished.add(id);
+      } else {
+        const { reason } = outcome;
+        if (reason instanceof ApiError && reason.code === 'result_restore_expired') finished.add(id);
+        errors.add(actionError(reason));
+      }
+    });
+    if (restored.size) setDeleted((current) => new Set([...current].filter((id) => !restored.has(id))));
+    const now = Date.now();
+    setNotice((current) => current && activeNotice({
+      ...current, items: current.items.filter(({ id }) => !finished.has(id)),
+    }, now));
+    if (errors.size) setRemovalError([...errors].join(' '));
+    setChanging(false);
+    refresh?.();
+  }
+
+  const removedCount = notice?.items.length ?? 0;
+  const removalMessage = notice && (removedCount === 1
+    ? `已删除「${notice.items[0].label}」` : `已删除 ${removedCount} 项`);
+  const visibleResults = results.filter((result) => !deleted.has(result.version_id));
   const removalById = new Map(visibleResults.map((result) => [result.version_id, result.removal]));
   const gallery: Artwork[] = taskId
     ? visibleResults.filter((result) => !result.progress).map((result) => {
@@ -186,6 +244,10 @@ export function StudioResults({
           result.previewable && result.file_version
             ? resultPreview(taskId, result.version_id, result.file_version, result.version)
             : undefined,
+        download:
+          result.downloadable && result.media === 'image' && result.file_version
+            ? resultDownload(taskId, result.version_id, result.file_version, result.version)
+            : undefined,
       };
     })
     : examples;
@@ -208,7 +270,7 @@ export function StudioResults({
   }] : []);
   const persistedById = new Map(persistedSlots.map((slot) => [slot.id, slot]));
   const localSlots = Object.entries(imageExecution?.jobs ?? {}).flatMap(([owner, job]) =>
-    job.outputs.flatMap((output, index) => output.deleted || deleted[output.id] ? [] : [{
+    job.outputs.flatMap((output, index) => output.deleted || deleted.has(output.id) ? [] : [{
       id: output.id, index, media: job.media ?? 'image', work: { owner, job, output },
       submitter: scope ? session?.email : undefined,
     }]),
@@ -326,16 +388,27 @@ export function StudioResults({
             data-asset-id={item?.assetId}
             data-version-id={item?.assetId ? item.id : undefined}
           >
-            {session && taskId && removalById.get(id) === 'allowed' && (
-              <button type="button" className="studio-result-delete" data-preview={Boolean(item)}
-                aria-label="删除结果" title="删除结果" disabled={changing || loadingScope}
-                onClick={() => {
-                  const mediaLabel = slot?.media === 'video' ? '视频' : '图片';
-                  const label = item?.shortName ?? item?.name ?? `${mediaLabel} ${(slot?.index ?? 0) + 1}`;
-                  void changeVisibility(id, label);
-                }}>
-                <DeleteOutlined aria-hidden="true" />
-              </button>
+            {session && taskId && (item?.download || removalById.get(id) === 'allowed') && (
+              <div className="studio-result-actions" data-preview={Boolean(item)}>
+                {item?.download && !loadingScope && (
+                  <Tooltip title="下载原图" trigger={['hover', 'focus']}>
+                    <a className="studio-result-download" href={item.download} download aria-label="下载原图">
+                      <DownloadOutlined aria-hidden="true" />
+                    </a>
+                  </Tooltip>
+                )}
+                {removalById.get(id) === 'allowed' && (
+                  <button type="button" className="studio-result-delete"
+                    aria-label="删除结果" title="删除结果" disabled={changing || loadingScope}
+                    onClick={() => {
+                      const mediaLabel = slot?.media === 'video' ? '视频' : '图片';
+                      const label = item?.shortName ?? item?.name ?? `${mediaLabel} ${(slot?.index ?? 0) + 1}`;
+                      void removeResult(id, label);
+                    }}>
+                    <DeleteOutlined aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             )}
             {slot && (
               <StudioImagePlaceholder
@@ -401,21 +474,25 @@ export function StudioResults({
         ))}
       </div>
       {!cards.length && <p className="studio-empty">{loadingScope ? '正在读取创作结果…' : '暂无符合条件的结果'}</p>}
-      {(undoable.length > 0 || removalError) && (
+      {(notice || removalError) && (
         <div className="studio-result-notices">
           {removalError && (
-            <div className="studio-result-notice">
+            <div className="studio-result-notice studio-result-notice-error">
               <span role="alert">{removalError}</span>
               <button type="button" onClick={() => setRemovalError('')}>关闭</button>
             </div>
           )}
-          {undoable.map(([id, { label }]) => (
-            <div className="studio-result-notice" key={id}>
-              <span role="status">已删除「{label}」</span>
-              <button type="button" disabled={changing}
-                onClick={() => void changeVisibility(id, label, true)}>撤销</button>
+          {notice && (
+            <div className="studio-result-notice studio-result-notice-success">
+              <CheckCircleFilled className="studio-result-notice-icon" aria-hidden="true" />
+              <span className="studio-result-notice-message" role="status" title={removalMessage}>
+                {removalMessage}
+              </span>
+              <button type="button" disabled={changing} onClick={() => void restoreResults()}>
+                {removedCount === 1 ? '撤销' : '撤销全部'}
+              </button>
             </div>
-          ))}
+          )}
         </div>
       )}
       {detail && task && session && refresh ? (

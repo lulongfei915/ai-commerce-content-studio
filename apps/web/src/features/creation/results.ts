@@ -56,3 +56,10 @@ export function resultPreview(
   if (resultVersion) params.set('source_version', String(resultVersion));
   return `${apiPrefix}${path(task)}/${encodeURIComponent(versionId)}/preview?${params}`;
 }
+
+export function resultDownload(task: string, versionId: string, fileVersion: number, resultVersion: number) {
+  const params = new URLSearchParams({
+    file_version: String(fileVersion), source_version: String(resultVersion),
+  });
+  return `${apiPrefix}${path(task)}/${encodeURIComponent(versionId)}/download?${params}`;
+}

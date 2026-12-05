@@ -1608,6 +1608,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/results/{version_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Task Result */
+        get: operations["download_task_result_api_v1_tasks__task_id__results__version_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/templates": {
         parameters: {
             query?: never;
@@ -3119,6 +3136,8 @@ export interface components {
             node_list_editable?: boolean | null;
             /** Removal */
             removal?: ("allowed" | "under_review" | "adopted") | null;
+            /** Downloadable */
+            downloadable?: boolean | null;
         };
         /** TaskScope */
         TaskScope: {
@@ -7076,6 +7095,39 @@ export interface operations {
                 file_version: number;
                 source_version?: number | null;
                 detailed?: boolean;
+            };
+            header?: never;
+            path: {
+                task_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_task_result_api_v1_tasks__task_id__results__version_id__download_get: {
+        parameters: {
+            query: {
+                file_version: number;
+                source_version: number;
             };
             header?: never;
             path: {
