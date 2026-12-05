@@ -3001,6 +3001,11 @@ export interface components {
             status: string;
             /** Version */
             version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Products */
             products: components["schemas"]["TaskListProduct"][];
             /** Contents */
@@ -3008,6 +3013,8 @@ export interface components {
             progress: components["schemas"]["TaskListProgress"];
             /** Lifecycle Action */
             lifecycle_action?: ("delete" | "archive" | "restore") | "blocked" | null;
+            /** Lifecycle Reason */
+            lifecycle_reason?: ("not_task_owner" | "task_has_history" | "task_not_draft" | "restore_requires_supervisor") | null;
         };
         /** TaskListProduct */
         TaskListProduct: {

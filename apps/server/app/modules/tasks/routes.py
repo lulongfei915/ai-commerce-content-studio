@@ -13,7 +13,7 @@ from app.modules.identity.security import (
 from app.modules.products.models import Product
 from app.modules.products.schemas import ResourceId
 
-from .lifecycle import available_actions, change_lifecycle
+from .lifecycle import change_lifecycle, lifecycle_availability
 from .list_summary import list_summaries
 from .models import Task, TaskProduct
 from .schemas import (
@@ -69,9 +69,9 @@ def list_tasks(
     page = list(db.scalars(query.order_by(Task.id).limit(limit + 1)))
     tasks = page[:limit]
     items = list_summaries(db, tenant, tasks)
-    actions = available_actions(db, identity, tasks)
+    availability = lifecycle_availability(db, identity, tasks)
     for item in items:
-        item.lifecycle_action = actions[item.id]
+        item.lifecycle_action, item.lifecycle_reason = availability[item.id]
     return TaskList(items=items, next_cursor=tasks[-1].id if len(page) > limit else None)
 
 

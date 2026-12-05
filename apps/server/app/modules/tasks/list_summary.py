@@ -1,3 +1,4 @@
+from datetime import timezone
 from typing import get_args
 
 from sqlalchemy import func, select
@@ -22,7 +23,8 @@ def list_summaries(db: Session, tenant: str, tasks: list[Task]) -> list[TaskList
 
     items = {
         task.id: TaskListItem(
-            **summary(task).model_dump(), products=[], contents=[], progress=TaskListProgress()
+            **summary(task).model_dump(), created_at=task.created_at.replace(tzinfo=timezone.utc),
+            products=[], contents=[], progress=TaskListProgress(),
         )
         for task in tasks
     }

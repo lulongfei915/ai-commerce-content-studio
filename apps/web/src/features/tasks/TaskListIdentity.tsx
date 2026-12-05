@@ -4,10 +4,11 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react';
 
 const detailsLabel = '完整任务和商品信息';
 
-export function TaskListIdentity({ name, status, products }: {
+export function TaskListIdentity({ name, status, products, actionNote }: {
   name: string;
   status: string;
   products: string[];
+  actionNote?: string;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -48,6 +49,7 @@ export function TaskListIdentity({ name, status, products }: {
                 {products.map((product) => <li key={product}>{product}</li>)}
               </ul>
             )}
+            {actionNote && <p className="task-progress-action-note">{actionNote}</p>}
           </section>
         )}>
         <button ref={trigger} type="button" className="task-progress-details-trigger"

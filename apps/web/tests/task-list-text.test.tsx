@@ -13,6 +13,7 @@ const task: TaskListItem = {
   name: '咖啡杯 · 主图、详情素材、带货视频 · 2026-11-29',
   status: 'draft',
   version: 1,
+  created_at: '2026-11-29T08:30:45Z',
   products,
   contents: ['main', 'detail', 'video'],
   progress: { in_progress: 0, pending_review: 0, approved: 0, adopted: 0, positions: 3 },

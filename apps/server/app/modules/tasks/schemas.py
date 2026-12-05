@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -6,6 +7,9 @@ from app.modules.products.schemas import ProductResponse, ResourceId, WriteSchem
 
 Purpose = Literal["main", "detail", "video"]
 TaskLifecycleAction = Literal["delete", "archive", "restore"]
+TaskLifecycleReason = Literal[
+    "not_task_owner", "task_has_history", "task_not_draft", "restore_requires_supervisor",
+]
 
 
 class TaskLifecycleChange(WriteSchema):
@@ -74,10 +78,12 @@ class TaskListProgress(BaseModel):
 
 
 class TaskListItem(TaskSummary):
+    created_at: datetime
     products: list[TaskListProduct]
     contents: list[Purpose]
     progress: TaskListProgress
     lifecycle_action: TaskLifecycleAction | Literal["blocked"] | None = None
+    lifecycle_reason: TaskLifecycleReason | None = None
 
 
 class TaskList(BaseModel):

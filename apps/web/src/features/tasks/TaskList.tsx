@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CloseOutlined, SearchOutlined } from '@ant-design/icons';
 import { SearchBar } from '../../shared/ui/SearchBar';
 import { useSearchPage } from '../../shared/ui/useSearchPage';
-import { listArchivedTasks, listTasks, purposeLabel, type TaskLifecycleAction } from './api';
+import { listArchivedTasks, listTasks, purposeLabel, type TaskLifecycleAction, type TaskListItem } from './api';
 import { TaskEmpty } from './TaskEmpty';
 import { TaskLifecycleActions } from './TaskLifecycleActions';
 import { TaskListIdentity } from './TaskListIdentity';
@@ -10,6 +10,12 @@ import './task-progress.css';
 
 const columns = ['制作内容', '制作中', '待审核', '已批准', '交付配齐'];
 const searchLabel = '搜索任务、商品或 SKU';
+const unavailableCopy: Record<NonNullable<TaskListItem['lifecycle_reason']>, string> = {
+  not_task_owner: '仅任务负责人或主管可删除',
+  task_has_history: '已有制作、审核或交付记录，请联系主管归档',
+  task_not_draft: '仅草稿可以删除',
+  restore_requires_supervisor: '仅主管可恢复任务',
+};
 
 export function TaskSearch({ onSearch, inPicker = false }: {
   onSearch: (query: string) => void;
@@ -118,12 +124,18 @@ export function TaskList({
     );
 
     if (showProgressTable) {
+      const lifecycleAction = task.lifecycle_action;
+      const canChange = lifecycleAction && lifecycleAction !== 'blocked';
+      const reason = task.lifecycle_reason && unavailableCopy[task.lifecycle_reason];
       const values = [contents || '—', progress?.in_progress, progress?.pending_review,
         progress?.approved, progress && `${progress.adopted}/${progress.positions}`];
       return (
         <tr key={task.id} role="row">
           <th scope="row" role="rowheader">
-            <TaskListIdentity name={task.name} status={status} products={ordered.map(productLabel)} />
+            <TaskListIdentity name={task.name} status={status} products={ordered.map(productLabel)}
+              actionNote={lifecycle && !canChange
+                ? (lifecycleAction === 'blocked' ? '有未完成事项' : reason || '暂无可用操作')
+                : undefined} />
           </th>
           {columns.map((label, index) => (
             <td key={label} role="cell">
@@ -134,8 +146,9 @@ export function TaskList({
           <td className="task-progress-action" role="cell">
             <div className="task-progress-buttons">
               {open}
-              {lifecycle && task.lifecycle_action && (
-                <TaskLifecycleActions task={task} token={lifecycle.token} onRefresh={page.reload}
+              {lifecycle && canChange && (
+                <TaskLifecycleActions task={task} action={lifecycleAction}
+                  token={lifecycle.token} onRefresh={page.reload}
                   onChanged={(nextAction, message) => {
                     lifecycle.onChanged(task.id, nextAction);
                     setNotice(message);

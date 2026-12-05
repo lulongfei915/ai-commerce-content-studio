@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -5,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.modules.creation.models import CreationOutput
 from app.modules.delivery.models import Adoption
 from app.modules.execution.models import Execution
+from app.modules.tasks.models import Task, TaskReview
 
 from ..module02.conftest import login
 from .test_production_setup import API, create_product
@@ -36,9 +39,14 @@ def test_only_own_draft_or_company_supervisor_can_delete(client: TestClient) -> 
         json={"product_id": product["id"], "purpose": "main", "prompt": "草稿提示词"},
     )
     assert draft.status_code == 201, draft.text
-    assert client.get(f"{API}/tasks").json()["items"][0]["lifecycle_action"] == "delete"
+    item = client.get(f"{API}/tasks").json()["items"][0]
+    assert item["lifecycle_action"] == "delete"
+    assert item["lifecycle_reason"] is None
+    assert datetime.fromisoformat(item["created_at"]).tzinfo == timezone.utc
     other = {"X-CSRF-Token": login(client, "denied")}
-    assert client.get(f"{API}/tasks").json()["items"][0]["lifecycle_action"] is None
+    item = client.get(f"{API}/tasks").json()["items"][0]
+    assert item["lifecycle_action"] is None
+    assert item["lifecycle_reason"] == "not_task_owner"
     assert change(client, task, other, "delete").status_code == 403
     foreign = {"X-CSRF-Token": login(client, "bob", "beta")}
     assert change(client, task, foreign, "delete").status_code == 404
@@ -92,6 +100,68 @@ def test_unfinished_task_cannot_be_deleted_or_archived(
     assert change(client, task, headers, "delete").status_code == 409
 
 
+def test_zero_visible_progress_does_not_make_a_submitted_task_deletable(
+    client: TestClient, db: Session,
+) -> None:
+    headers = {"X-CSRF-Token": login(client, "dina")}
+    task, product = create_task(client, headers, "FAILED-GENERATION")
+    add_execution(client, db, task, product, headers, "failed")
+
+    item = client.get(f"{API}/tasks").json()["items"][0]
+    assert item["progress"] == {
+        "in_progress": 0, "pending_review": 0, "approved": 0, "adopted": 0, "positions": 1,
+    }
+    assert item["lifecycle_action"] is None
+    assert item["lifecycle_reason"] == "task_has_history"
+    assert change(client, task, headers, "delete").json()["detail"] == "task_has_history"
+
+
+def test_review_record_alone_prevents_deletion(client: TestClient, db: Session) -> None:
+    headers = {"X-CSRF-Token": login(client, "dina")}
+    task, _ = create_task(client, headers, "REVIEW-HISTORY")
+    db.add(TaskReview(
+        tenant_id="alpha", task_id=task["id"], round=1, status="changes_requested",
+        selections={}, submitted_by="dina",
+    ))
+    db.commit()
+
+    item = client.get(f"{API}/tasks").json()["items"][0]
+    assert item["lifecycle_action"] is None
+    assert item["lifecycle_reason"] == "task_has_history"
+    assert change(client, task, headers, "delete").json()["detail"] == "task_has_history"
+    supervisor = {"X-CSRF-Token": login(client)}
+    assert client.get(f"{API}/tasks").json()["items"][0]["lifecycle_action"] == "archive"
+    assert change(client, task, supervisor, "archive").status_code == 204
+
+
+def test_pending_review_record_alone_prevents_archiving(client: TestClient, db: Session) -> None:
+    headers = {"X-CSRF-Token": login(client)}
+    task, _ = create_task(client, headers, "REVIEW-PENDING")
+    db.add(TaskReview(
+        tenant_id="alpha", task_id=task["id"], round=1, status="pending_review",
+        selections={}, submitted_by="alice",
+    ))
+    db.commit()
+
+    assert client.get(f"{API}/tasks").json()["items"][0]["lifecycle_action"] == "blocked"
+    assert change(client, task, headers, "archive").json()["detail"] == "task_work_in_progress"
+
+
+def test_assigned_owner_takes_precedence_over_creator(client: TestClient, db: Session) -> None:
+    creator = {"X-CSRF-Token": login(client, "dina")}
+    task, _ = create_task(client, creator, "REASSIGNED")
+    stored = db.get(Task, task["id"])
+    assert stored is not None
+    stored.owner_id = "denied"
+    db.commit()
+
+    assert client.get(f"{API}/tasks").json()["items"][0]["lifecycle_reason"] == "not_task_owner"
+    assert change(client, task, creator, "delete").status_code == 403
+    owner = {"X-CSRF-Token": login(client, "denied")}
+    assert client.get(f"{API}/tasks").json()["items"][0]["lifecycle_action"] == "delete"
+    assert change(client, task, owner, "delete").status_code == 204
+
+
 def test_archiving_preserves_history_and_restore_reenables_task(
     client: TestClient, db: Session,
 ) -> None:
@@ -121,6 +191,11 @@ def test_archiving_preserves_history_and_restore_reenables_task(
         json={"expected_version": 1, "idempotency_key": "archive-blocks-generation"},
     ).json()["detail"] == "task_archived"
     assert db.get(CreationOutput, output_id).status == "approved"
+    login(client, "dina")
+    operator_archive = client.get(f"{API}/tasks?scope=archived").json()["items"][0]
+    assert operator_archive["lifecycle_action"] is None
+    assert operator_archive["lifecycle_reason"] == "restore_requires_supervisor"
+    headers = {"X-CSRF-Token": login(client)}
     assert change(client, task, headers, "restore").status_code == 409
     assert change(client, task, headers, "restore", archived["version"]).status_code == 204
     assert client.get(f"{API}/tasks").json()["items"][0]["id"] == task["id"]

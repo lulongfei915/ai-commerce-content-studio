@@ -1,5 +1,5 @@
-import { EllipsisOutlined } from '@ant-design/icons';
-import { Dropdown } from 'antd';
+import { DeleteOutlined, EllipsisOutlined } from '@ant-design/icons';
+import { Dropdown, Tooltip } from 'antd';
 import { useRef, useState } from 'react';
 import { ApiError } from '../../shared/api/client';
 import { Modal } from '../../shared/ui/Modal';
@@ -20,8 +20,9 @@ const copy = {
   },
 };
 
-export function TaskLifecycleActions({ task, token, onChanged, onRefresh }: {
+export function TaskLifecycleActions({ task, action, token, onChanged, onRefresh }: {
   task: TaskListItem;
+  action: TaskLifecycleAction;
   token: string;
   onChanged: (action: TaskLifecycleAction, message: string) => void;
   onRefresh: () => void;
@@ -32,12 +33,18 @@ export function TaskLifecycleActions({ task, token, onChanged, onRefresh }: {
   const [error, setError] = useState('');
   const [stale, setStale] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const action = task.lifecycle_action;
-  if (!action) return null;
-  const text = action === 'blocked' ? null : copy[action];
+  const text = copy[action];
+
+  function openConfirmation() {
+    setOpen(false);
+    setError('');
+    setStale(false);
+    trigger.current?.focus();
+    setConfirming(true);
+  }
 
   async function confirm() {
-    if (!action || action === 'blocked' || busy) return;
+    if (busy) return;
     setBusy(true);
     setError('');
     try {
@@ -55,35 +62,43 @@ export function TaskLifecycleActions({ task, token, onChanged, onRefresh }: {
 
   return (
     <>
-      <Dropdown
-        autoFocus
-        open={open}
-        onOpenChange={setOpen}
-        placement="bottomRight"
-        trigger={['click']}
-        menu={{
-          items: text
-            ? [{ key: action, label: text.label, danger: action === 'delete' }]
-            : [{ key: action, label: '有未完成事项', disabled: true }],
-          onClick: () => {
-            setOpen(false);
-            setError('');
-            setStale(false);
-            trigger.current?.focus();
-            setConfirming(true);
-          },
-        }}
-      >
-        <button ref={trigger} type="button" className="task-progress-more"
-          title="更多任务操作" aria-label={`更多任务操作：${task.name}`}
-          aria-haspopup="menu" aria-expanded={open}>
-          <EllipsisOutlined aria-hidden="true" />
-        </button>
-      </Dropdown>
-      {confirming && text && (
+      {action === 'delete' ? (
+        <Tooltip title={confirming ? null : text.label} trigger={['hover', 'focus']} mouseEnterDelay={0.2}>
+          <button ref={trigger} type="button" className="task-progress-delete"
+            aria-label={`${text.label}：${task.name}`} onClick={openConfirmation}>
+            <DeleteOutlined aria-hidden="true" />
+          </button>
+        </Tooltip>
+      ) : (
+        <Dropdown
+          autoFocus
+          open={open}
+          onOpenChange={setOpen}
+          placement="bottomRight"
+          trigger={['click']}
+          menu={{
+            items: [{ key: action, label: text.label }],
+            onClick: openConfirmation,
+          }}
+        >
+          <button ref={trigger} type="button" className="task-progress-more"
+            title="更多任务操作" aria-label={`更多任务操作：${task.name}`}
+            aria-haspopup="menu" aria-expanded={open}>
+            <EllipsisOutlined aria-hidden="true" />
+          </button>
+        </Dropdown>
+      )}
+      {confirming && (
         <Modal title={text.label} onClose={() => setConfirming(false)} busy={busy}>
           <div className="work-form">
             <strong className="task-lifecycle-name">{task.name}</strong>
+            {action === 'delete' && task.created_at && (
+              <div className="work-muted">
+                创建时间 <time dateTime={task.created_at}>
+                  {new Date(task.created_at).toLocaleString('zh-CN', { hour12: false })}
+                </time>
+              </div>
+            )}
             <p>{text.detail}</p>
             {error && <p className="work-error" role="alert">{error}</p>}
             <footer className="work-actions">

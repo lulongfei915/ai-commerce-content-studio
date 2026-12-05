@@ -11,13 +11,14 @@
   gap: 8px;
 }
 .task-progress-buttons {
+  --task-action-size: 34px;
   display: grid;
-  grid-template-columns: max-content 34px;
+  grid-template-columns: max-content max-content;
   justify-content: end;
   gap: 6px;
 }
 .workspace .task-progress-buttons > button {
-  min-height: 34px;
+  min-height: var(--task-action-size);
   color: #365c2c;
 }
 .workspace .task-progress-buttons > button:first-child {
@@ -31,16 +32,22 @@
   background: #dcebd0;
 }
 .task-progress-notice { margin: 0; color: var(--work-muted); }
-.workspace .task-progress-buttons .task-progress-more {
+.workspace .task-progress-buttons :is(.task-progress-more, .task-progress-delete) {
   display: grid;
   place-items: center;
+  width: var(--task-action-size);
   padding: 0;
-  border-color: transparent;
-  background: transparent;
+  border-color: var(--work-line);
+  background: var(--work-surface, transparent);
   color: var(--work-muted);
   font-size: 16px;
 }
-.workspace .task-progress-buttons .task-progress-more:is(:hover, [aria-expanded='true']) {
+.workspace .task-progress-buttons .task-progress-delete { color: #a32c24; }
+.workspace .task-progress-buttons .task-progress-delete:is(:hover, :focus-visible) {
+  border-color: #a32c24;
+  background: #fff0ef;
+}
+.workspace .task-progress-buttons .task-progress-more:is(:hover, :focus-visible, [aria-expanded='true']) {
   background: #e7f1df;
   color: #365c2c;
 }
@@ -154,6 +161,7 @@
   padding-inline-start: 20px;
 }
 .task-progress-details li + li { margin-top: 4px; }
+.task-progress-action-note { margin: 8px 0 0; }
 .task-progress-action { text-align: right; }
 .task-progress-table .task-progress-empty { grid-column: 1 / -1; padding: 0; }
 .task-progress-empty .task-empty { border: 0; }
@@ -185,6 +193,5 @@
   .workspace .task-progress-details-trigger { min-height: 40px; }
   .task-progress-label { display: block; color: var(--work-muted); font-size: 12px; }
   .task-progress-action { grid-column: 1 / -1; }
-  .task-progress-buttons { grid-template-columns: max-content 40px; }
-  .workspace .task-progress-buttons > button { min-height: 40px; }
+  .task-progress-buttons { --task-action-size: 40px; }
 }
