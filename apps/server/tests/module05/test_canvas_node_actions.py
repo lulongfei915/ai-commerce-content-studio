@@ -2,6 +2,8 @@ from io import BytesIO
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
+from PIL import Image
 from sqlalchemy.orm import Session
 
 from app.main import app
@@ -11,7 +13,74 @@ from app.modules.creation.models import CreationOutput
 
 from ..module02.conftest import login
 from ..module03.test_production_setup import API, photo
-from .test_canvas import create_draft, setup_task
+from .test_canvas import add_product_photo_reference, create_draft, setup_task
+
+
+def test_canvas_preview_reuses_image_but_rechecks_access(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers, product, _, task = setup_task(client, db)
+    draft = create_draft(client, headers, task, product)
+    add_product_photo_reference(client, headers, draft, product["photos"][0])
+    base = f"{API}/tasks/{task['id']}/canvas"
+    url = f"{base}/preview/upload:red-canvas?file_version=2&source_version=2"
+    encoded = BytesIO()
+    Image.new("RGB", (512, 256)).save(encoded, format="PNG")
+    reads = []
+
+    class Storage:
+        def read(self, key: str, byte_range: tuple[int, int] | None) -> BytesIO:
+            reads.append(key)
+            return BytesIO(encoded.getvalue())
+
+    storage = Storage()
+    monkeypatch.setitem(app.dependency_overrides, get_storage, lambda: storage)
+
+    def unexpected_projection(*args: object) -> None:
+        raise AssertionError("Preview should read only the requested media")
+
+    monkeypatch.setattr("app.modules.canvas.routes.project", unexpected_projection)
+    expected = client.get(url)
+    assert expected.status_code == 200
+    assert expected.headers["cache-control"] == "private, no-store"
+    assert client.get(url).content == expected.content
+    assert reads == ["sample-red-canvas"]
+    login(client, "bob", "beta")
+    assert client.get(url).status_code == 404
+    login(client)
+    file = db.get(PrivateFile, "red-canvas")
+    assert file is not None
+    file.version = 3
+    db.commit()
+    assert client.get(url).status_code == 404
+    assert client.get(url.replace("=2", "=3")).status_code == 200
+    assert reads == ["sample-red-canvas"] * 2
+
+
+def test_coordinate_save_avoids_reprojecting_graph(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers, product, _, task = setup_task(client, db)
+    draft = create_draft(client, headers, task, product)
+    point = {"id": f"creation:{draft['id']}", "x": 12, "y": 30}
+    url = f"{API}/tasks/{task['id']}/canvas/layout"
+    def save(version: int, positions: list[dict]) -> Response:
+        return client.put(url, headers=headers, json={
+            "expected_version": version, "positions": positions,
+        })
+
+    assert save(0, [point]).status_code == 200
+
+    def unexpected_projection(*args: object) -> None:
+        pytest.fail("Moving a positioned node should not project the graph")
+
+    monkeypatch.setattr("app.modules.canvas.routes.project", unexpected_projection)
+    moved = {**point, "x": 40}
+    response = save(1, [moved])
+    assert response.status_code == 200
+    assert response.json() == {"version": 2, "positions": [moved]}
+    assert save(1, [point]).status_code == 409
+    assert save(2, [moved, point]).status_code == 422
 
 
 def test_canvas_image_copy_is_shared_and_independent(

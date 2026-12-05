@@ -1,11 +1,14 @@
+from typing import Any, cast
+
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
+from sqlalchemy.exc import IntegrityError
 
 from app.modules.assets.preview import image_preview
 from app.modules.assets.routes import Storage, stream_private_file
 from app.modules.creation.batch_domain import submitted
 from app.modules.creation.models import CreationOutput
-from app.modules.creation.results import file_ready
 from app.modules.creation.service import get_creation
 from app.modules.identity.domain import Permission
 from app.modules.identity.security import (
@@ -20,8 +23,9 @@ from app.shared.studio_errors import check_version
 from .audio_routes import router as audio_router
 from .models import CanvasLayout, CanvasViewport
 from .node_routes import router as node_router
+from .preview import preview_file
 from .schemas import CanvasView, LayoutEdit, LayoutView, ViewportEdit, ViewportView
-from .service import check_positions, layout_view, project, query_files
+from .service import check_positions, layout_view, needs_position_validation, project
 
 router = APIRouter(prefix="/tasks/{task_id}/canvas", tags=["画布"])
 router.include_router(audio_router)
@@ -70,7 +74,9 @@ def put_layout(task_id: str, data: LayoutEdit, identity: WriteIdentity, db: Data
     check_version(version, data.expected_version)
     updated = LayoutView(version=version + 1, positions=data.positions)
     edits = row.node_edits if row else None
-    check_positions(project(db, task, identity.user.id, updated, edits), layout_view(row))
+    previous = layout_view(row)
+    if needs_position_validation(updated, previous):
+        check_positions(project(db, task, identity.user.id, updated, edits), previous)
     if row is None:
         row = CanvasLayout(tenant_id=tenant, task_id=task_id)
         db.add(row)
@@ -91,16 +97,33 @@ def put_viewport(
 ) -> ViewportView:
     require_permission(identity, Permission.VIEW)
     tenant, user = identity.tenant.id, identity.user.id
-    get_task(db, tenant, task_id, lock=True)
-    row = db.get(CanvasViewport, (tenant, task_id, user), with_for_update=True)
-    version = row.version if row else 0
-    check_version(version, data.expected_version)
-    if row is None:
-        row = CanvasViewport(tenant_id=tenant, task_id=task_id, user_id=user)
-        db.add(row)
-    row.x, row.y, row.zoom, row.version = data.x, data.y, data.zoom, version + 1
+    get_task(db, tenant, task_id, lock="shared")
+    key = (tenant, task_id, user)
+    version = data.expected_version + 1
+    values = data.model_dump(exclude={"expected_version"})
+    if data.expected_version == 0:
+        try:
+            with db.begin_nested():
+                db.add(CanvasViewport(
+                    tenant_id=tenant, task_id=task_id, user_id=user, version=version, **values,
+                ))
+        except IntegrityError:
+            existing = db.get(
+                CanvasViewport, key, with_for_update={"read": True}, populate_existing=True,
+            )
+            if existing is None:
+                raise
+            check_version(existing.version, 0)
+    else:
+        saved = cast(CursorResult[Any], db.execute(update(CanvasViewport).where(
+            CanvasViewport.tenant_id == tenant, CanvasViewport.task_id == task_id,
+            CanvasViewport.user_id == user, CanvasViewport.version == data.expected_version,
+        ).values(**values, version=version)))
+        if not saved.rowcount:
+            existing = db.get(CanvasViewport, key, with_for_update=True, populate_existing=True)
+            check_version(existing.version if existing else 0, data.expected_version)
     db.commit()
-    return ViewportView(x=data.x, y=data.y, zoom=data.zoom, version=version + 1)
+    return ViewportView(x=data.x, y=data.y, zoom=data.zoom, version=version)
 
 
 @router.get("/preview/{node_id}", response_class=Response)
@@ -115,25 +138,20 @@ def preview(
     source_version: int | None = None,
     detailed: bool = False,
 ) -> Response:
-    canvas = get_canvas(task_id, identity, db)
-    node = next((node for node in canvas.nodes if node.id == node_id), None)
-    if (
-        node is None
-        or not node.previewable
-        or node.file_id is None
-        or node.file_version != file_version
-        or (source_version is not None and node.source_version != source_version)
-    ):
-        raise HTTPException(404, "canvas_preview_unavailable")
-    file = query_files(db, identity.tenant.id, {node.file_id}).get(node.file_id)
-    if not file_ready(file, file_version) or file is None or file.object_key is None:
+    require_permission(identity, Permission.VIEW)
+    tenant = identity.tenant.id
+    get_task(db, tenant, task_id)
+    file, is_result = preview_file(db, tenant, task_id, node_id, file_version, source_version)
+    if file.object_key is None:
         raise HTTPException(404, "canvas_preview_unavailable")
     if file.content_type == "video/mp4":
         return stream_private_file(file, request, identity, db, storage, inline=True)
     key = file.object_key
+    revision = tenant, file.id, file.version
     db.rollback()
-    if node.kind == "result":
+    if is_result:
         return image_preview(
             storage, key, max_bytes=20 * 1024 * 1024, edge=2048 if detailed else 384,
+            revision=revision,
         )
-    return image_preview(storage, key)
+    return image_preview(storage, key, revision=revision)

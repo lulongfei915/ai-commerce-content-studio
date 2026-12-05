@@ -154,8 +154,13 @@ def result_rows(
     newest_first: bool = False,
     include_approved_versions: set[str] | None = None,
     product_id: str | None = None,
+    canvas_local_versions: set[str] | None = None,
 ) -> Sequence[tuple[CreationOutput, Creation, PrivateFile | None]]:
     scope = Creation.task_id == task_id
+    if canvas_local_versions is not None:
+        scope = scope & or_(
+            Creation.entry == "canvas", CreationOutput.id.in_(canvas_local_versions),
+        )
     if include_approved_versions:
         scope = or_(
             scope,

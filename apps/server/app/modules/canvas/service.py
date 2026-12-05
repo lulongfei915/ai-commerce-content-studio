@@ -1,6 +1,6 @@
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.modules.assets.models import PrivateFile
@@ -36,6 +36,17 @@ def query_files(db: Session, tenant: str, ids: set[str]) -> dict[str, PrivateFil
     }
 
 
+def canvas_drafts(tenant: str, task_id: str) -> Select[Creation]:
+    return (
+        select(Creation)
+        .where(
+            Creation.tenant_id == tenant, Creation.task_id == task_id,
+            Creation.entry == "canvas", Creation.discarded.is_(False),
+        )
+        .order_by(Creation.id)
+    )
+
+
 def project(
     db: Session, task: Task, user_id: str, layout: LayoutView,
     node_edits: dict[str, dict[str, str]] | None = None,
@@ -43,33 +54,29 @@ def project(
     tenant, task_id = task.tenant_id, task.id
     edits = node_edits or {}
     personal = db.get(CanvasViewport, (tenant, task_id, user_id))
-    creations = [
-        view(item)
-        for item in db.scalars(
-            select(Creation)
-            .where(
-                Creation.tenant_id == tenant,
-                Creation.task_id == task_id,
-                Creation.entry == "canvas",
-                Creation.discarded.is_(False),
-            )
-            .order_by(Creation.id)
-        )
-    ]
+    creations = [view(item) for item in db.scalars(canvas_drafts(tenant, task_id))]
     edges: list[CanvasEdge] = []
     references: dict[str, ReferenceView] = {}
     result_products: dict[str, str] = {}
     for draft in creations:
         for ref in draft.references:
-            source = f"{ref.kind}:{ref.source_id}"
-            references[source] = ref
+            source_key = f"{ref.kind}:{ref.source_id}"
+            references[source_key] = ref
             if ref.kind == "result":
                 result_products[ref.source_id] = draft.product_id
             edges.append(
-                CanvasEdge(id=ref.id, source=source, target=f"creation:{draft.id}", usage=ref.usage)
+                CanvasEdge(
+                    id=ref.id, source=source_key, target=f"creation:{draft.id}", usage=ref.usage,
+                )
             )
+    explicit = {point.id for point in layout.positions} | references.keys()
+    sources = {
+        edit["source"] for key, edit in edits.items() if key in explicit and "source" in edit
+    }
+    resolved = explicit | sources
     outputs = result_rows(
-        db, tenant, task_id, newest_first=True, include_approved_versions=set(result_products)
+        db, tenant, task_id, newest_first=True, include_approved_versions=set(result_products),
+        canvas_local_versions={key[7:] for key in resolved if key.startswith("result:")},
     )
     creation_ids = {draft.id for draft in creations}
     submitted_ids = {owner.id for _, owner, _ in outputs if owner.id in creation_ids}
@@ -87,11 +94,6 @@ def project(
         and owner.entry == "canvas"
         and output.status in {"queued", "running", "generating", "saving"}
     }
-    explicit = {point.id for point in layout.positions} | references.keys()
-    sources = {
-        edit["source"] for key, edit in edits.items() if key in explicit and "source" in edit
-    }
-    resolved = explicit | sources
     lookup_only = {key for key in sources - explicit if key.startswith(("upload:", "case:"))}
     case_ids = {key.split(":", 1)[1] for key in resolved if key.startswith("case:")}
     upload_ids = {key.split(":", 1)[1] for key in resolved if key.startswith("upload:")}
@@ -297,8 +299,6 @@ def check_positions(canvas: CanvasView, previous: LayoutView) -> None:
     referenced = {edge.source for edge in canvas.edges}
     nodes = {node.id: node for node in canvas.nodes if node.status != "unavailable"}
     incoming = [point.id for point in canvas.layout.positions]
-    if len(set(incoming)) != len(incoming):
-        reject("positions", "canvas_node_duplicate")
     added = set(incoming) - existing
     if added - nodes.keys():
         reject("positions", "canvas_node_unknown")
@@ -320,3 +320,13 @@ def check_positions(canvas: CanvasView, previous: LayoutView) -> None:
         if (node.kind == "result" and not identifier.startswith("copy:")
                 and node.source_creation_id is None and not node.referenceable):
             reject("positions", "reference_not_ready")
+
+
+def needs_position_validation(updated: LayoutView, previous: LayoutView) -> bool:
+    existing = {point.id: point for point in previous.positions}
+    if len({point.id for point in updated.positions}) != len(updated.positions):
+        reject("positions", "canvas_node_duplicate")
+    return any(
+        point.id not in existing or (point.hidden and not existing[point.id].hidden)
+        for point in updated.positions
+    )

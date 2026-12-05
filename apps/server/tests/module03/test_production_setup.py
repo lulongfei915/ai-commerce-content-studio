@@ -49,28 +49,27 @@ def create_product(client: TestClient, csrf: str, sku: str, **extra: object) -> 
     return response.json()
 
 
-def test_automatic_task_name_uses_product_content_and_date(client: TestClient) -> None:
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
-
+@pytest.mark.parametrize("multi", [False, True])
+def test_automatic_task_name_uses_full_product_name(client: TestClient, multi: bool) -> None:
     csrf = login(client)
-    product = create_product(client, csrf, "NAME")
-    body = {"product_ids": [product["id"]], "contents": ["video", "main", "detail"]}
+    product_name = "秋冬新款复古浅棕色户外休闲运动鞋轻便透气耐磨系列超长商品名称"
+    product = create_product(client, csrf, "NAME", name=product_name)
+    ids = [product["id"]]
+    if multi:
+        ids.append(create_product(client, csrf, "NAME-SECOND")["id"])
+    body = {"product_ids": ids, "contents": ["video", "main", "detail"]}
     headers = {"X-CSRF-Token": csrf}
-    timezone = ZoneInfo("Asia/Shanghai")
-    start = datetime.now(timezone).date()
     suggestion = client.post(f"{API}/tasks/name-suggestion", headers=headers, json=body)
     assert suggestion.status_code == 200, suggestion.text
     result = client.post(f"{API}/tasks", headers=headers, json=body)
     assert result.status_code == 201, result.text
-    end = datetime.now(timezone).date()
-    expected = {f"帆布鞋 · 主图、详情素材、带货视频 · {day}" for day in (start, end)}
-    assert suggestion.json()["name"] in expected
-    assert result.json()["name"] in expected
-    assert len(result.json()["positions"]) == 3
+    expected = f"{product_name}等 2 件商品" if multi else product_name
+    assert suggestion.json()["name"] == expected
+    assert result.json()["name"] == expected
+    assert len(result.json()["positions"]) == len(ids) * 3
 
 
-def test_automatic_task_names_skip_occupied_names_but_custom_names_can_repeat(
+def test_repeated_creations_keep_original_product_name(
     client: TestClient,
 ) -> None:
     csrf = login(client)
@@ -78,19 +77,23 @@ def test_automatic_task_names_skip_occupied_names_but_custom_names_can_repeat(
     headers = {"X-CSRF-Token": csrf}
     body = {"product_ids": [product["id"]], "contents": ["main"]}
 
-    def create(**extra: str) -> str:
+    def create(**extra: str) -> dict:
         result = client.post(f"{API}/tasks", headers=headers, json={**body, **extra})
         assert result.status_code == 201, result.text
-        return result.json()["name"]
+        return result.json()
 
-    base = create()
-    assert create(name=base) == base
-    assert create(name=f"{base}（3）") == f"{base}（3）"
-    assert create(name="  ") == f"{base}（2）"
+    first = create()
+    repeated = create()
+    assert first["name"] == repeated["name"] == "帆布鞋"
+    assert first["id"] != repeated["id"]
+    assert create(name="春季上新")["name"] == "春季上新"
+    assert create(name="  ")["name"] == "帆布鞋"
     suggestion = client.post(f"{API}/tasks/name-suggestion", headers=headers, json=body)
     assert suggestion.status_code == 200, suggestion.text
-    assert suggestion.json()["name"] == f"{base}（4）"
-    assert create() == f"{base}（4）"
+    assert suggestion.json()["name"] == "帆布鞋"
+    result = client.post(f"{API}/tasks", headers=headers, json={**body, "contents": ["video"]})
+    assert result.status_code == 201, result.text
+    assert result.json()["name"] == "帆布鞋"
 
 
 def photo(db: Session, file_id: str, tenant: str, user: str, status: str = "ready") -> None:
