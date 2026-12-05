@@ -1,15 +1,15 @@
 import { NodeIndexOutlined } from '@ant-design/icons';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import type { XYPosition } from '@xyflow/react';
 
 import { uploadMedia } from '../../shared/api/upload';
-import { CaseBrowser } from '../cases/CaseBrowser';
 import { actionError } from '../creation/api';
 import type { Draft } from '../creation/api';
 import { CreationEditor } from '../creation/CreationEditor';
 import type { ImageExecution } from '../creation/useImageExecution';
 import type { PanelState } from './useCanvasDraftPanel';
 import { CanvasPanel } from './CanvasPanel';
+import { CanvasLoadBoundary } from './CanvasLoadBoundary';
 import { CanvasAudioEditor, audioValues, type AudioValues } from './CanvasAudio';
 import { CanvasNodePreview } from './CanvasNodePreview';
 import { CanvasNodeList } from './CanvasNodeList';
@@ -18,6 +18,10 @@ import type { CanvasProps } from './CanvasPage';
 import { nodePreview } from './api';
 import type { Canvas, CanvasNode, NodeAction } from './api';
 import type { FlowNode } from './graph';
+
+const CanvasCasePicker = lazy(() =>
+  import('../cases/CanvasCasePicker').then(({ CanvasCasePicker }) => ({ default: CanvasCasePicker })),
+);
 
 export function CanvasPanelContent({
   panel,
@@ -49,6 +53,7 @@ export function CanvasPanelContent({
   audioEdit,
   onAudioEdit,
   onAudioRefresh,
+  onOpenCases,
 }: CanvasProps & {
   panel: PanelState;
   nodeListId: string;
@@ -90,7 +95,7 @@ export function CanvasPanelContent({
   const product = task.products.find((item) => item.id === draft?.product_id);
   const title = {
     photos: '选择商品实拍',
-    cases: '从案例灵感选取',
+    cases: '案例灵感',
     upload: '本地上传',
     results: '节点列表',
     restore: '恢复已移除节点',
@@ -132,6 +137,7 @@ export function CanvasPanelContent({
       trigger={'origin' in panel ? panel.origin : undefined}
       editor={panel.kind === 'edit'}
       preview={panel.kind === 'preview'}
+      casePicker={panel.kind === 'cases'}
       dockId={panel.kind === 'results' ? nodeListId : undefined}
       passive={panel.kind === 'results' && panel.hover}
       nonmodal={panel.kind === 'results'}
@@ -143,14 +149,23 @@ export function CanvasPanelContent({
         </p>
       )}
       {panel.kind === 'cases' && (
-        <CaseBrowser
-          categories={categories}
-          allowVideo
-          onPick={(item) => {
-            addPosition(`case:${item.id}`, panel.position);
-            onClose();
-          }}
-        />
+        <CanvasLoadBoundary fallback={<p role="alert">案例选择器加载失败，请刷新页面后重试。</p>}>
+          <Suspense fallback={<p role="status">正在加载案例…</p>}>
+            <CanvasCasePicker
+              categories={categories}
+              canPlayVideo={session.permissions.includes('download')}
+              addedCases={new Set(boardNodes.flatMap(({ id }) => id.startsWith('case:') ? [id.slice(5)] : []))}
+              onOpenCases={session.permissions.includes('manage') && onOpenCases ? () => {
+                onClose();
+                onOpenCases();
+              } : undefined}
+              onPick={(item) => {
+                addPosition(`case:${item.id}`, panel.position);
+                onClose();
+              }}
+            />
+          </Suspense>
+        </CanvasLoadBoundary>
       )}
       {panel.kind === 'upload' && (
         <label className="work-form">

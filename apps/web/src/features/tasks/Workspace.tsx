@@ -9,6 +9,8 @@ import {
 } from '@ant-design/icons';
 
 import type { Session } from '../auth/session';
+import { prefetchCanvas, type CanvasPrefetch } from '../canvas/canvasReads';
+import { preloadCanvasPage } from '../canvas/canvasPageLoader';
 import { CaseLibrary } from '../cases/CaseLibrary';
 import { TemplateManager } from '../templates/TemplateManager';
 import { ProductCatalog } from '../products/ProductCatalog';
@@ -73,6 +75,7 @@ export function Workspace({
   }>();
   const [loadingTask, setLoadingTask] = useState(false);
   const taskRequest = useRef<AbortController>();
+  const canvasEntry = useRef<CanvasPrefetch>();
   const navigationTrigger = useRef<HTMLButtonElement>(null);
   const navigationClose = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLDivElement>(null);
@@ -94,7 +97,10 @@ export function Workspace({
       });
     return () => request.abort();
   }, [categoryRetry]);
-  useEffect(() => () => taskRequest.current?.abort(), []);
+  useEffect(() => () => {
+    taskRequest.current?.abort();
+    canvasEntry.current?.cancel();
+  }, []);
   useEffect(() => {
     if (current) rememberTask(session, current);
   }, [current, session]);
@@ -102,12 +108,18 @@ export function Workspace({
     if (current || archivedDelivery ||
       (!isCreationEntry(view) && !['cases', 'reviews', 'assets'].includes(view))) return;
     const request = new AbortController();
+    let prefetched: CanvasPrefetch | undefined;
+    let opened = false;
     taskRequest.current = request;
     setLoadingTask(true);
     setTaskError(undefined);
     async function loadInitialTask() {
       const stored = readTaskPreference(session);
       if (stored) {
+        if (view === 'canvas') {
+          prefetched = prefetchCanvas(stored);
+          canvasEntry.current = prefetched;
+        }
         try {
           const task = await getTask(stored, request.signal);
           if (task.status !== 'archived') return task;
@@ -120,6 +132,7 @@ export function Workspace({
     void loadInitialTask()
       .then((task) => {
         if (request.signal.aborted || !task) return;
+        opened = true;
         setCurrent(task);
       })
       .catch(() => {
@@ -127,8 +140,12 @@ export function Workspace({
       })
       .finally(() => {
         if (!request.signal.aborted) setLoadingTask(false);
+        if (!opened) prefetched?.cancel();
       });
-    return () => request.abort();
+    return () => {
+      request.abort();
+      if (!opened) prefetched?.cancel();
+    };
   }, [view, current, archivedDelivery, homeRetry, session]);
   useEffect(() => {
     if (!navigationOpen) return;
@@ -168,6 +185,8 @@ export function Workspace({
       return;
     }
     if (view !== next && !canLeave()) return;
+    canvasEntry.current?.cancel();
+    canvasEntry.current = undefined;
     const nextEntry = isCreationEntry(next);
     if (!workbench || !nextEntry || current) {
       taskRequest.current?.abort();
@@ -175,6 +194,7 @@ export function Workspace({
       setTaskError(undefined);
     }
     if (nextEntry) {
+      if (next === 'canvas') preloadCanvasPage();
       setEntry(next);
       rememberEntry(session, next);
     }
@@ -186,9 +206,15 @@ export function Workspace({
   }
   function openTask(id: string, destination: View = entry, viewArchive = false) {
     if (!canLeave()) return;
+    if (destination === 'canvas') preloadCanvasPage();
     taskRequest.current?.abort();
+    canvasEntry.current?.cancel();
     const request = new AbortController();
     taskRequest.current = request;
+    const prefetched = destination === 'canvas' && !viewArchive && !(view === 'canvas' && current?.id === id)
+      ? prefetchCanvas(id) : undefined;
+    canvasEntry.current = prefetched;
+    let opened = false;
     setLoadingTask(true);
     setTaskError(undefined);
     void getTask(id, request.signal)
@@ -203,6 +229,7 @@ export function Workspace({
             return;
           }
           setArchivedDelivery(undefined);
+          opened = true;
           setCurrent(task);
           setQuickPosition(undefined);
           setReferenceDraft(undefined);
@@ -215,6 +242,7 @@ export function Workspace({
       })
       .finally(() => {
         if (!request.signal.aborted) setLoadingTask(false);
+        if (!opened) prefetched?.cancel();
       });
   }
 
@@ -440,6 +468,7 @@ export function Workspace({
             session={session}
             initialPosition={quickPosition}
             initialDraft={referenceDraft}
+            initialCanvas={canvasEntry.current?.taskId === current.id ? canvasEntry.current : undefined}
             onDirty={setCreativeDirty}
             onProductSaved={(product) => {
               setCurrent((task) =>
@@ -455,10 +484,10 @@ export function Workspace({
               setRevision((value) => value + 1);
             }}
             onBack={() => navigate('tasks')}
-            onEntryChange={navigate}
             onSelectTask={(id) => openTask(id, view)}
             onReview={canReview ? () => navigate('reviews') : undefined}
             onDelivery={isSharedStudio(session) ? () => navigate('assets') : undefined}
+            onOpenCases={canManage ? () => navigate('cases') : undefined}
             onTaskChange={setCurrent}
             onAddProducts={() => setSetup({ task: current })}
           />
@@ -494,6 +523,8 @@ export function Workspace({
             onClose={() => setSetup(undefined)}
             onSave={(task, destination) => {
               taskRequest.current?.abort();
+              canvasEntry.current?.cancel();
+              canvasEntry.current = undefined;
               setLoadingTask(false);
               setTaskError(undefined);
               setCurrent(task);

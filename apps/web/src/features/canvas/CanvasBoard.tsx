@@ -29,7 +29,7 @@ import { AddChoices, CanvasTools, ToolButton, type AddKind } from './CanvasTools
 import type { Canvas, CanvasNode, Positions, Viewport } from './api';
 import { audioPath, writeCanvasNode, type AudioNode, type NodeAction } from './api';
 import { CanvasAudioResults, type AudioValues } from './CanvasAudio';
-import { canHideResult, canvasNodeRemoval } from './canvasNodeRemoval';
+import { canHideResult, canvasBatchRemoval, canvasNodeRemoval, isCanvasTypingTarget } from './canvasNodeRemoval';
 import {
   defaultPositions,
   freePosition,
@@ -48,6 +48,7 @@ import { useCanvasExecution } from './useCanvasExecution';
 import { useCanvasDownloads } from './useCanvasDownloads';
 import { useCanvasReferenceMode } from './useCanvasReferenceMode';
 import { useVisibleCanvas } from './useVisibleCanvas';
+import { useStudioTheme } from '../../styles/theme';
 
 const nodeTypes = { studio: MediaNode };
 const allImagePurposes: ImagePurpose[] = ['main', 'detail'];
@@ -71,6 +72,7 @@ export function CanvasBoard(props: BoardProps) {
 }
 
 function Board(props: BoardProps) {
+  const { mode } = useStudioTheme();
   const {
     canvas, task, session, layout, viewport, active, busy, reload, onSelect, onSaved, onBusy,
   } = props;
@@ -84,6 +86,7 @@ function Board(props: BoardProps) {
       props.drafts.find((draft) => draft.id === active)?.product_id ?? task.products[0]?.id ?? '',
   );
   const [focused, setFocused] = useState(active ? `creation:${active}` : '');
+  const [boxSelected, setBoxSelected] = useState(false);
   const [selectedEdge, setSelectedEdge] = useState('');
   const [relations, setRelations] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -142,7 +145,9 @@ function Board(props: BoardProps) {
   const { visibleNodes, visibleIds, visibleEdges } = useVisibleCanvas(
     nodes, edges, sku, relations, focused, selectedEdge, referenceProjection,
   );
-  useInitialCanvasViewport(flow, visibleIds.size, Boolean(canvas.viewport), props.onReady);
+  const revealViewport = useInitialCanvasViewport(
+    flow, visibleIds.size, Boolean(canvas.viewport), props.onReady,
+  );
   const [downloadRevision, setDownloadRevision] = useState(0);
   const downloads = useCanvasDownloads(task, session, downloadRevision);
   const { execution, executionNodes } = useCanvasExecution({
@@ -159,10 +164,10 @@ function Board(props: BoardProps) {
   useEffect(() => {
     setNodes((current) => {
       // Keep React Flow's measurements so refreshed nodes and their edges stay visible.
-      const measurements = new Map(current.map(({ id, measured }) => [id, measured]));
+      const previous = new Map(current.map((node) => [node.id, node]));
       return modelNodes.map((node) => {
-        const measured = measurements.get(node.id);
-        return measured ? { ...node, measured } : node;
+        const prior = previous.get(node.id);
+        return prior ? { ...node, measured: prior.measured, selected: prior.selected } : node;
       });
     });
   }, [modelNodes, setNodes]);
@@ -233,6 +238,7 @@ function Board(props: BoardProps) {
     }
     setMenu(undefined);
     if (moving || busy) return;
+    setBoxSelected(false);
     const target = event.currentTarget;
     const select = () => {
       setSelectedEdge('');
@@ -376,6 +382,7 @@ function Board(props: BoardProps) {
     if (pickingReference || busy) return;
     clearPanel(() => {
       setSku(next);
+      setNodeSelection();
       setFocused('');
       setRelations(false);
       setSelectedEdge('');
@@ -406,6 +413,13 @@ function Board(props: BoardProps) {
     });
   }
 
+  function setNodeSelection(ids = new Set<string>()) {
+    setNodes((current) => current.map((node) =>
+      Boolean(node.selected) === ids.has(node.id) ? node : { ...node, selected: ids.has(node.id) },
+    ));
+    setBoxSelected(ids.size > 0);
+  }
+
   const selectedReference = canvas.edges.find((edge) => edge.id === selectedEdge);
   const edgeDraft = props.drafts.find(
     (draft) => `creation:${draft.id}` === selectedReference?.target,
@@ -419,6 +433,7 @@ function Board(props: BoardProps) {
     onDiscardAudio: (node: AudioNode) => editAudio(node.id, node.version),
     locked: pickingReference || moving || Boolean(panel && panel.kind !== 'edit'),
     setPanel, refresh: refreshAfter, clearSelection: () => {
+      setNodeSelection();
       setFocused('');
       setSelectedEdge('');
       setLinking('');
@@ -429,6 +444,23 @@ function Board(props: BoardProps) {
     ...removalOptions,
     node: visibleIds.has(focused) ? focusedNode : undefined,
     point: nodes.find((node) => node.id === focused)?.position,
+  });
+  const selection = boxSelected && !moving && !pickingReference
+    ? visibleNodes.filter((node) => !node.hidden && node.selected) : [];
+  const batch = canvasBatchRemoval({
+    ...removalOptions, locked: removalOptions.locked || Boolean(menu || mediaPreview || linking),
+  }, selection.map(({ data, position }) => ({ node: data, point: position })), {
+    reload,
+    editingId: editing?.id,
+    finish: (failed, message) => {
+      setNodeSelection(failed);
+      setFocused('');
+      setSelectedEdge('');
+      setRelations(false);
+      setError(message);
+      setDownloadRevision((value) => value + 1);
+      stage.current?.focus({ preventScroll: true });
+    },
   });
   const imageAsset = focusedNode?.media === 'image' && focusedNode.kind !== 'creation' &&
     Boolean(focusedNode.previewable && focusedNode.file_version);
@@ -561,7 +593,6 @@ function Board(props: BoardProps) {
       <CanvasHeader
         products={task.products}
         sku={sku}
-        count={visibleIds.size}
         layout={layout}
         viewport={viewport}
         reload={reload}
@@ -609,7 +640,24 @@ function Board(props: BoardProps) {
         data-reference-mode={pickingReference || undefined}
         data-grab-mode={moving || undefined}
         ref={stage}
+        tabIndex={-1}
         onKeyDownCapture={(event) => {
+          if (selection.length && !isCanvasTypingTarget(event.target) &&
+            !event.nativeEvent.isComposing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+            if (event.key === 'Escape' && !menu && !mediaPreview && !busy) {
+              event.preventDefault();
+              event.stopPropagation();
+              setNodeSelection();
+              stage.current?.focus({ preventScroll: true });
+              return;
+            }
+            if (event.key === 'Delete' || event.key === 'Backspace') {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!event.repeat) batch.remove();
+              return;
+            }
+          }
           if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
             const node = (event.target as HTMLElement).closest('.react-flow__node')
               ?.querySelector<HTMLElement>('[data-canvas-node-menu]');
@@ -667,11 +715,13 @@ function Board(props: BoardProps) {
               if (event && !pickingReference) saveCamera(next);
             }}
             onEdgeClick={pickingReference ? undefined : (_event, edge) => clearPanel(() => {
+              setNodeSelection();
               setFocused('');
               setSelectedEdge(edge.id);
               setRelations(false);
             })}
             onPaneClick={pickingReference ? undefined : () => clearPanel(() => {
+              setNodeSelection();
               setFocused('');
               setSelectedEdge('');
               setRelations(false);
@@ -679,22 +729,52 @@ function Board(props: BoardProps) {
             })}
             nodesDraggable={editable && !moving && !busy && !pickingReference}
             nodesConnectable={editable && !moving && !busy && !pickingReference}
-            elementsSelectable={!moving && !pickingReference}
+            elementsSelectable={!moving && !pickingReference && !busy}
             edgesFocusable={!moving && !pickingReference}
             nodesFocusable={!moving}
             panOnDrag={moving || pickingReference ? true : [1, 2]}
-            selectionOnDrag={!moving && !pickingReference}
+            selectionOnDrag={!moving && !pickingReference && !busy}
+            onSelectionStart={() => setBoxSelected(false)}
+            onSelectionEnd={() => {
+              setFocused('');
+              setSelectedEdge('');
+              setRelations(false);
+              setBoxSelected(true);
+            }}
             selectionMode={SelectionMode.Partial}
             zoomOnDoubleClick={false}
             deleteKeyCode={null}
             minZoom={0.1}
             maxZoom={2}
             defaultViewport={viewport.value}
-            colorMode="dark"
+            colorMode={mode}
             aria-label="节点画布"
           >
             <Background gap={23} size={1} color="var(--canvas-dot)" />
-            {focusedNode && visibleIds.has(focused) && !menu && !editing && panel?.kind !== 'preview' &&
+            {editable && selection.length > 0 && !menu && !mediaPreview && (
+              <NodeToolbar
+                nodeId={selection.map(({ id }) => id)}
+                isVisible
+                offset={20}
+                className="canvas-context canvas-batch-context"
+                role="group"
+                aria-label="选中节点操作"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <span>{`已选 ${selection.length} 个节点`}</span>
+                <ToolButton
+                  label="批量删除选中节点"
+                  disabled={batch.disabled}
+                  onClick={() => {
+                    stage.current?.focus({ preventScroll: true });
+                    batch.remove();
+                  }}
+                >
+                  <DeleteOutlined />
+                </ToolButton>
+              </NodeToolbar>
+            )}
+            {!selection.length && focusedNode && visibleIds.has(focused) && !menu && !editing && panel?.kind !== 'preview' &&
               focusedNode.media !== 'video' &&
               (!imageAsset || (editable && removal.canRemoveAsset)) && (
               <NodeToolbar
@@ -792,13 +872,18 @@ function Board(props: BoardProps) {
             opened={Boolean(menu)}
             onAdd={() => setMenu(menu ? undefined : {})}
             onMove={() => clearPanel(() => {
+              setNodeSelection();
               setMoving(true);
               setFocused('');
               setRelations(false);
             })}
             onSelect={() => setMoving(false)}
-            onCamera={(action) => void camera(action)}
+            onCamera={(action) => {
+              revealViewport();
+              void camera(action);
+            }}
             onArrange={() => {
+              if (busy) return;
               const arranged = defaultPositions(modelNodes.map((node) => node.data));
               layout.save(
                 movePositions(

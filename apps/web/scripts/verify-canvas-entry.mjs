@@ -49,8 +49,10 @@ async function openList(page, count, canvasRoute, fixture = {}) {
         headers: { 'content-disposition': 'attachment; filename="skincare.jpg"' },
       });
     }
-    if (path === '/tasks/task') return json(fixture.task ?? task);
+    if (path === '/tasks/task') return fixture.taskRoute ? fixture.taskRoute(route) : json(fixture.task ?? task);
     if (path === '/tasks/task/canvas') return canvasRoute(route);
+    if (path === '/cases') return json({ items: [], next_cursor: null });
+    if (fixture.canvasWrite && path.startsWith('/tasks/task/canvas/')) return fixture.canvasWrite(route, path);
     if (path === '/tasks') return json({
       items: Array.from({ length: count }, (_, index) => ({
         ...task, id: index === 0 ? task.id : `task-${index}`, name: `咖啡杯任务 ${index + 1}`,
@@ -61,6 +63,122 @@ async function openList(page, count, canvasRoute, fixture = {}) {
   });
   await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 90000 });
   await page.getByText('咖啡杯任务 1', { exact: true }).waitFor();
+}
+
+async function checkEntryCriticalPath(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+  const taskGate = gate();
+  const panelGate = gate();
+  let taskStarted = false;
+  let moduleStarted = false;
+  let canvasRequests = 0;
+  let panelRequests = 0;
+  try {
+    await page.route(url => url.pathname.endsWith('/canvas/CanvasPage.tsx'), route => {
+      moduleStarted = true;
+      return route.continue();
+    });
+    await page.route(url => url.pathname.endsWith('/cases/CanvasCasePicker.tsx'), async route => {
+      panelRequests++;
+      await panelGate.promise;
+      await route.continue();
+    });
+    await openList(page, 3, route => {
+      canvasRequests++;
+      return route.fulfill({ json: {
+        nodes: [node], edges: [], creations: [], audio_nodes: [],
+        layout: { positions: [{ id: node.id, x: 36, y: 42 }], version: 1 },
+        viewport: savedViewport,
+      } });
+    }, {
+      taskRoute: async (route) => {
+        taskStarted = true;
+        await taskGate.promise;
+        return route.fulfill({ json: task });
+      },
+    });
+    await enter(page, '画布');
+    await expect.poll(() => taskStarted).toBe(true);
+    await expect.poll(() => moduleStarted, { message: '画布代码应在任务详情返回前开始加载' }).toBe(true);
+    await expect.poll(() => canvasRequests, { message: '画布数据应在任务详情返回前开始加载' }).toBe(1);
+    taskGate.resolve();
+    await expect(page.getByRole('button', { name: '缩放', exact: true }))
+      .toBeVisible({ timeout: 15000 });
+    expect(panelRequests, '首次打开画布无需加载案例选择器').toBe(0);
+    expect(canvasRequests, '挂载应复用已经发出的画布请求').toBe(1);
+    await page.getByRole('button', { name: '添加节点' }).click();
+    await page.getByRole('button', { name: '从案例灵感选取' }).click();
+    await expect.poll(() => panelRequests).toBe(1);
+    const picker = page.getByRole('dialog', { name: '案例灵感' });
+    await expect(picker.getByRole('status')).toHaveText('正在加载案例…');
+    panelGate.resolve();
+    await expect(picker.getByRole('searchbox')).toBeVisible();
+  } finally {
+    taskGate.resolve();
+    panelGate.resolve();
+    await page.close();
+  }
+}
+
+async function checkCanvasTimeout(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+  const firstResponse = gate();
+  let waiting = 0;
+  let retrying = false;
+  let retried = 0;
+  try {
+    await page.clock.install();
+    await openList(page, 3, async route => {
+      if (retrying) {
+        retried++;
+      } else {
+        waiting++;
+        await firstResponse.promise;
+      }
+      return route.fulfill({ json: {
+        nodes: [], edges: [], creations: [], audio_nodes: [],
+        layout: { positions: [], version: 0 }, viewport: null,
+      } });
+    });
+    await enter(page, '画布');
+    await expect.poll(() => waiting).toBeGreaterThan(0);
+    await page.clock.fastForward(16000);
+    await expect(page.getByRole('alert')).toContainText('读取画布超时');
+    retrying = true;
+    await page.getByRole('button', { name: '重试读取画布' }).click();
+    await expect(page.getByRole('region', { name: '制作画布' })).toHaveAttribute('data-ready', 'true');
+    expect(retried).toBeGreaterThan(0);
+  } finally {
+    firstResponse.resolve();
+    await page.close();
+  }
+}
+
+async function checkViewportFallback(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+  try {
+    await page.clock.install();
+    await page.addInitScript(() => {
+      const observe = window.ResizeObserver.prototype.observe;
+      window.ResizeObserver.prototype.observe = function (target, options) {
+        if (!target.matches('.react-flow__node')) observe.call(this, target, options);
+      };
+    });
+    await openList(page, 3, route => route.fulfill({ json: {
+      nodes: [node], edges: [], creations: [], audio_nodes: [],
+      layout: { positions: [{ id: node.id, x: 36, y: 42 }], version: 1 },
+      viewport: null,
+    } }));
+    await enter(page, '画布');
+    const frame = page.getByRole('region', { name: '制作画布' });
+    await expect(frame.getByRole('button', { name: '缩放', exact: true })).toBeVisible();
+    await expect(frame).toHaveAttribute('data-ready', 'false');
+    await page.clock.fastForward(1100);
+    await expect(frame).toHaveAttribute('data-ready', 'true');
+    await expect(frame.getByText('正在加载画布…', { exact: true })).toHaveCount(0);
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkEntry(browser, width, stored) {
@@ -134,6 +252,8 @@ async function checkEntry(browser, width, stored) {
     }
     await expect(page.getByRole('button', { name: '缩放', exact: true })).toBeEnabled({ timeout: 15000 });
     await expect(loading).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /切换制作方式|画布 SKU/ })).toHaveCount(0);
+    await expect(page.getByText('已保存', { exact: true })).toHaveCount(0);
     expect(await back.boundingBox()).toEqual(backBox);
     expect(await frame.boundingBox()).toEqual({ x: 0, y: 0, width, height: 760 });
     const readyTools = await Promise.all((await toolGroups.all()).map(group => group.boundingBox()));
@@ -262,6 +382,57 @@ async function checkNodeDrag(browser) {
     await expect(flowNode).toBeVisible();
     await expect.poll(() => flowNode.boundingBox()).toEqual(afterPan);
   } finally {
+    await page.close();
+  }
+}
+
+async function checkSaveFeedback(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: 740 }, hasTouch: width < 650 });
+  const pending = gate();
+  let viewport = savedViewport;
+  let attempts = 0;
+  try {
+    await openList(page, 3, route => route.fulfill({
+      json: {
+        nodes: [node], edges: [], creations: [], viewport,
+        layout: { positions: [{ id: node.id, x: 36, y: 42 }], version: 1 },
+      },
+    }));
+    await page.route('**/canvas/viewport', async route => {
+      attempts++;
+      if (attempts === 1) {
+        await pending.promise;
+        return route.fulfill({ status: 503, json: { detail: 'fixture' } });
+      }
+      if (attempts === 3) return route.fulfill({ status: 409, json: { detail: 'version_conflict' } });
+      const { x, y, zoom } = route.request().postDataJSON();
+      viewport = { x, y, zoom, version: viewport.version + 1 };
+      return route.fulfill({ json: viewport });
+    });
+    await enter(page, '画布');
+    const zoom = page.getByRole('button', { name: '缩放', exact: true });
+    const saves = page.locator('.canvas-saves');
+    await expect(zoom).toBeEnabled();
+    await expect(saves).toHaveCount(0);
+    await zoom.click();
+    await page.getByRole('button', { name: '缩放至 50%' }).click();
+    await expect(saves.getByRole('status')).toHaveText('保存中');
+    pending.resolve();
+    await expect(saves.getByRole('status')).toContainText('视口未保存');
+    const list = await page.getByRole('button', { name: '节点列表', exact: true }).boundingBox();
+    const notice = await saves.boundingBox();
+    expect(list.x + list.width).toBeLessThanOrEqual(notice.x);
+    await saves.getByRole('button', { name: '重试' }).click();
+    await expect(saves).toHaveCount(0);
+    expect(viewport.zoom).toBe(0.5);
+    await zoom.click();
+    await page.getByRole('button', { name: '缩放至 100%' }).click();
+    await expect(saves.getByRole('status')).toContainText('视口版本冲突');
+    await saves.getByRole('button', { name: '载入服务器版本' }).click();
+    await expect(saves).toHaveCount(0);
+    await expect(zoom).toContainText('50%');
+  } finally {
+    pending.resolve();
     await page.close();
   }
 }
@@ -454,6 +625,7 @@ async function checkNodeList(browser, width) {
       await expect(panel).toBeHidden();
     }
     await toggle.click();
+    await expect(panel.getByText('1 个节点', { exact: true })).toBeVisible();
     const original = panel.locator('[data-node-id="result:output"]');
     const row = original.getByRole('button', { name: /图片1/ });
     const preview = panel.getByRole('group', { name: '作品预览' });
@@ -491,8 +663,9 @@ async function checkNodeList(browser, width) {
     await panel.getByRole('textbox', { name: '节点名称' }).fill('咖啡杯副本');
     await panel.getByRole('button', { name: '保存', exact: true }).click();
     await expect(canvasClone.getByText('咖啡杯副本')).toBeVisible();
-    await page.reload();
-    if (!await toggle.isVisible()) await enter(page, '画布');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('咖啡杯任务 1', { exact: true })).toBeVisible();
+    await enter(page, '画布');
     await expect(canvasClone.getByText('咖啡杯副本')).toBeVisible();
     await toggle.click();
     const renamed = cloneRow.getByRole('button', { name: /咖啡杯副本/ });
@@ -579,6 +752,126 @@ async function checkAudioPlayer(browser, width) {
   }
 }
 
+async function checkBatchRemoval(browser) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 820 } });
+  const creation = (source_id, media, submitted = false) => ({
+    ...node, id: `creation:${source_id}`, source_id, kind: 'creation', media,
+    status: submitted ? 'saved' : 'draft', submitted, label: source_id,
+  });
+  const video = creation('video', 'video');
+  const image = creation('image', 'image');
+  const audio = creation('audio', 'audio');
+  const submitted = creation('submitted', 'audio', true);
+  const protectedNode = { ...node, id: 'upload:protected', source_id: 'protected' };
+  const downstream = creation('downstream', 'video', true);
+  const edge = { id: 'reference', source: protectedNode.id, target: downstream.id, usage: 'expression' };
+  let nodes = [video, image, audio, submitted, protectedNode, downstream];
+  let layout = { version: 1, positions: nodes.map(({ id }, index) => ({
+    id, x: (index % 5) * 430, y: index === 5 ? 560 : 220,
+  })) };
+  const requests = [];
+  let failAudio = true;
+  const confirmations = [];
+  let cancel = true;
+  page.on('dialog', async (dialog) => {
+    confirmations.push(dialog.message());
+    if (cancel) await dialog.dismiss();
+    else await dialog.accept();
+  });
+  try {
+    await openList(page, 3, route => route.fulfill({ json: {
+      nodes, edges: [edge], viewport: { x: 75, y: 110, zoom: 0.52, version: 1 }, layout,
+      creations: nodes.filter(({ id }) => id === image.id || id === video.id).map(({ source_id, media }) => ({
+        id: source_id, product_id: product.id, purpose: media === 'video' ? 'video' : 'main',
+        version: 3, status: 'draft', prompt: '', parameters: {}, references: [],
+      })),
+      audio_nodes: nodes.filter(({ media }) => media === 'audio').map(({ source_id, submitted }) => ({
+        id: source_id, product_id: product.id, version: 2, prompt: '', parameters: {},
+        runs: submitted ? [{ id: 'saved-run', status: 'saved', submitted_by: 'user' }] : [],
+      })),
+    } }), {
+      canvasWrite: (route, path) => {
+        const request = route.request();
+        if (path.endsWith('/layout') && request.method() === 'PUT') {
+          const data = request.postDataJSON();
+          expect(data.expected_version).toBe(layout.version);
+          layout = { version: layout.version + 1, positions: data.positions };
+          return route.fulfill({ json: layout });
+        }
+        if (request.method() === 'DELETE') {
+          const id = path.split('/').at(-1);
+          requests.push(id);
+          expect(new URL(request.url()).searchParams.get('expected_version')).toBe(id === 'audio' ? '2' : '3');
+          if (id === 'audio' && failAudio) {
+            failAudio = false;
+            return route.fulfill({ status: 409, json: { detail: 'version_conflict' } });
+          }
+          nodes = nodes.filter(({ source_id }) => source_id !== id);
+          return route.fulfill({ status: 204 });
+        }
+        return route.fulfill({ json: [] });
+      },
+    });
+    await enter(page, '画布');
+    const locate = ({ id }) => page.locator(`.react-flow__node[data-id="${id}"]`);
+    const frame = page.getByRole('region', { name: '制作画布' });
+    const toolbar = page.getByRole('group', { name: '选中节点操作' });
+    const remove = toolbar.getByRole('button', { name: '批量删除选中节点' });
+    await expect(frame).toHaveAttribute('data-ready', 'true', { timeout: 30000 });
+    await expect(locate(video)).toBeVisible();
+    await expect(locate(protectedNode)).toBeVisible();
+    const drag = async (first, last) => {
+      const start = await locate(first).boundingBox();
+      const end = await locate(last).boundingBox();
+      await page.mouse.move(start.x - 12, start.y - 16);
+      await page.mouse.down();
+      await page.mouse.move(end.x + end.width + 12, end.y + end.height + 12, { steps: 18 });
+      await page.mouse.up();
+    };
+    await drag(video, protectedNode);
+    await expect(toolbar).toContainText('已选 5 个节点');
+    if (screenshotDirectory) await page.screenshot({ path: join(screenshotDirectory, 'canvas-batch-selection.png') });
+    await page.keyboard.press('Escape');
+    await expect(toolbar).toHaveCount(0);
+    await drag(video, protectedNode);
+    await remove.click();
+    expect(confirmations).toHaveLength(1);
+    expect(confirmations[0]).toMatch(/删除 3 个草稿[\s\S]*移除 1 个节点[\s\S]*保留 1 个节点/);
+    expect(requests).toEqual([]);
+    cancel = false;
+    await page.keyboard.press('Backspace');
+    await expect(locate(video)).toHaveCount(0);
+    await expect(locate(image)).toHaveCount(0);
+    await expect(locate(submitted)).toHaveCount(0);
+    await expect(locate(protectedNode)).toBeVisible();
+    const reference = page.locator('.react-flow__edge[data-id="reference"]');
+    await expect(reference).toBeVisible();
+    await expect(toolbar).toContainText('已选 1 个节点');
+    await expect(locate(audio)).toHaveClass(/selected/);
+    await expect(page.getByRole('alert')).toContainText('1 个节点处理失败');
+    await page.keyboard.press('Delete');
+    await expect(locate(audio)).toHaveCount(0);
+    expect(confirmations).toHaveLength(3);
+    expect(requests.sort()).toEqual(['audio', 'audio', 'image', 'video']);
+    expect(layout.positions).toContainEqual(expect.objectContaining({ id: submitted.id, hidden: true }));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    if (!(await frame.isVisible())) {
+      await enter(page, '画布');
+    }
+    await expect(frame).toHaveAttribute('data-ready', 'true', { timeout: 30000 });
+    await expect(locate(protectedNode)).toBeVisible();
+    for (const removed of [video, image, audio, submitted]) await expect(locate(removed)).toHaveCount(0);
+    await expect(reference).toBeVisible();
+    await page.getByRole('button', { name: '添加节点' }).click();
+    await page.getByRole('button', { name: '恢复已移除节点' }).click();
+    await page.getByRole('button', { name: '恢复 submitted' }).click();
+    await expect(locate(submitted)).toBeVisible();
+    await expect.poll(() => layout.positions.find(({ id }) => id === submitted.id)?.hidden).toBeUndefined();
+  } finally {
+    await page.close();
+  }
+}
+
 if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
@@ -586,8 +879,18 @@ try {
     () => checkNodeList(browser, 1280), () => checkNodeList(browser, 320),
     () => checkAudioPlayer(browser, 1280), () => checkAudioPlayer(browser, 320),
   ];
-  const checks = process.argv.includes('--actions-only') ? actions : [
-    ...actions,
+  const saveFeedback = [() => checkSaveFeedback(browser, 1280), () => checkSaveFeedback(browser, 320)];
+  const batch = () => checkBatchRemoval(browser);
+  const criticalPath = () => checkEntryCriticalPath(browser);
+  const timeout = () => checkCanvasTimeout(browser);
+  const viewport = () => checkViewportFallback(browser);
+  const checks = process.argv.includes('--save-feedback-only') ? saveFeedback
+    : process.argv.includes('--timeout-only') ? [timeout]
+    : process.argv.includes('--critical-path-only') ? [criticalPath]
+    : process.argv.includes('--viewport-only') ? [viewport]
+    : process.argv.includes('--batch-only') ? [batch] : process.argv.includes('--actions-only') ? actions : [
+    ...actions, ...saveFeedback,
+    batch, criticalPath, timeout, viewport,
     () => checkNodeDrag(browser), () => checkRemovedNode(browser),
     () => checkResultPreview(browser, 1280), () => checkResultPreview(browser, 320),
     () => checkEntry(browser, 1280, true), () => checkEntry(browser, 390, false), () => checkEntry(browser, 320, false),
@@ -597,8 +900,8 @@ try {
   for (const check of checks) {
     try { await check(); } catch (error) { failures.push(error); }
   }
-  if (failures.length) throw new AggregateError(failures, 'Canvas entry, scroll, drag, and result preview checks failed.');
-  console.log('Canvas entry, scroll, drag, and result preview checks passed.');
+  if (failures.length) throw new AggregateError(failures, 'Canvas browser checks failed.');
+  console.log(`Canvas browser checks passed (${checks.length}).`);
 } finally {
   await browser.close();
 }

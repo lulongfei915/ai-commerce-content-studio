@@ -31,6 +31,7 @@ export type CanvasProps = {
   onBusy: (busy: boolean) => void;
   onSpatialDirty: (dirty: boolean) => void;
   onProductDetails?: (productId: string) => void;
+  onOpenCases?: () => void;
 };
 
 type CanvasPageProps = CanvasProps & {

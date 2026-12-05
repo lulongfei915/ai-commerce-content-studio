@@ -221,7 +221,7 @@ test('Delete removes the selected generation draft but preserves normal prompt e
 
   node.focus();
   fireEvent.keyDown(node, { key: 'Delete' });
-  await screen.findByText('1 个节点');
+  await waitFor(() => expect(node).not.toBeInTheDocument());
   expect(discard).toHaveBeenCalledOnce();
   expect(screen.queryByLabelText(`${target.label} · ${product.sku}`)).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: '提示词' })).not.toBeInTheDocument();
@@ -377,10 +377,10 @@ test('revoking approval from the preview menu requires a reason', async () => {
 test('generated images stay on their source node, with each result available for preview', async () => {
   const second = { ...result, id: 'result:second', source_id: 'second', label: 'second.png' };
   renderCanvas({ ...original, prompt: '保留商品纹理。' }, false, [result, second]);
-  await screen.findByText('2 个节点');
+  const draftNode = await screen.findByLabelText(`${target.label} · ${product.sku}`);
+  const firstImage = await within(draftNode).findByAltText('生成图片');
   expect(screen.queryByLabelText(`${result.label} · ${product.sku}`)).not.toBeInTheDocument();
-  const draftNode = screen.getByLabelText(`${target.label} · ${product.sku}`);
-  expect(within(draftNode).getByAltText('生成图片')).toHaveAttribute('src', expect.stringContaining('result-version'));
+  expect(firstImage).toHaveAttribute('src', expect.stringContaining('result-version'));
   fireEvent.click(within(draftNode).getByLabelText('下一张'));
   expect(within(draftNode).getByAltText('生成图片')).toHaveAttribute('src', expect.stringContaining('second'));
   fireEvent.click(within(draftNode).getByLabelText('预览'));

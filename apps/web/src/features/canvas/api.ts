@@ -12,6 +12,7 @@ export type AudioEdit = Schema['AudioNodeEdit'];
 export type AudioParameters = Required<Schema['AudioParameters']>;
 
 const path = (task: string) => `/tasks/${encodeURIComponent(task)}/canvas`;
+const canvasReadTimeoutMs = 15000;
 export const audioPath = (task: string, node?: string) =>
   `${path(task)}/audio${node ? `/${encodeURIComponent(node)}` : ''}`;
 
@@ -19,8 +20,21 @@ export function audioContent(task: string, node: string, run: string, download =
   return `${apiPrefix}${audioPath(task, node)}/runs/${encodeURIComponent(run)}/content${download ? '?download=true' : ''}`;
 }
 
-export function getCanvas(task: string, signal?: AbortSignal) {
-  return apiFetch<Canvas>(path(task), { signal });
+export async function getCanvas(task: string, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const request = new AbortController();
+  const cancel = () => request.abort(signal?.reason);
+  const timeoutError = new Error('读取画布超时，请检查连接后重试。');
+  const timer = window.setTimeout(() => request.abort(timeoutError), canvasReadTimeoutMs);
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    return await apiFetch<Canvas>(path(task), { signal: request.signal });
+  } catch (cause) {
+    throw request.signal.aborted ? request.signal.reason : cause;
+  } finally {
+    window.clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+  }
 }
 
 export function discardCanvasCreation(task: string, creation: string, version: number, token: string) {

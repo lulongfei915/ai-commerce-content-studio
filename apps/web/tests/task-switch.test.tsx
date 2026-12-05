@@ -215,7 +215,7 @@ test('read-only members can view the task without mutation actions', async () =>
   expect(within(menu).queryByRole('menuitem', { name: '修改任务名称' })).not.toBeInTheDocument();
 });
 
-test('canvas can return directly to all tasks and change the creation method without changing task', async () => {
+test('canvas leaves creation method selection to the workbench', async () => {
   const red = fixture('red', '春季上新', '红色帆布鞋');
   const blue = fixture('blue', '秋季上新', '蓝色帆布鞋');
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url) => {
@@ -249,8 +249,9 @@ test('canvas can return directly to all tasks and change the creation method wit
   fireEvent.click(within(actions).getByRole('menuitem', { name: '添加商品到任务' }));
   fireEvent.click(within(screen.getByRole('dialog', { name: '添加商品到本次制作' }))
     .getByRole('button', { name: '取消' }));
-  fireEvent.click(screen.getByRole('button', { name: '切换制作方式，当前：画布' }));
-  fireEvent.click(await screen.findByRole('menuitem', { name: '快捷生成' }));
-  expect(screen.getByRole('heading', { name: blue.task.name })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /切换制作方式/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '返回全部任务' }));
+  fireEvent.click(within(nav).getByRole('button', { name: '快捷生成' }));
+  expect(await screen.findByRole('heading', { name: blue.task.name })).toBeVisible();
   await waitFor(() => expect(screen.getByRole('textbox', { name: '提示词' })).toHaveTextContent(blue.draft.prompt));
 });

@@ -8,6 +8,7 @@ import {
 import type { Session } from '../auth/session';
 import { apiWrite } from '../../shared/api/client';
 import { CanvasWorkspace } from '../canvas/CanvasWorkspace';
+import type { CanvasPrefetch } from '../canvas/canvasReads';
 import { actionError, createDraft, listDrafts } from '../creation/api';
 import type { Draft, DraftEdits, VideoParameters } from '../creation/api';
 import { QuickCreation } from '../creation/QuickCreation';
@@ -23,7 +24,6 @@ import type { Task } from './api';
 import { purposeLabel } from './api';
 import { StudioResults } from './StudioResults';
 import { quickTaskName, TaskSwitcher } from './TaskSwitcher';
-import { CanvasTaskMode } from './CanvasTaskMode';
 import { TaskActions } from './TaskActions';
 import type { CreationEntry } from './entryPreference';
 import '../canvas/canvas-workspace.css';
@@ -35,12 +35,13 @@ export function TaskStudio({
   categories,
   initialPosition,
   initialDraft,
+  initialCanvas,
   onDirty,
   onBack,
   onSelectTask,
-  onEntryChange,
   onReview,
   onDelivery,
+  onOpenCases,
   onAddProducts,
   onTaskChange,
   onProductSaved,
@@ -51,12 +52,13 @@ export function TaskStudio({
   categories: Category[];
   initialPosition?: string;
   initialDraft?: string;
+  initialCanvas?: CanvasPrefetch;
   onDirty: (dirty: boolean) => void;
   onBack: () => void;
   onSelectTask?: (id: string) => void;
-  onEntryChange?: (entry: CreationEntry) => void;
   onReview?: () => void;
   onDelivery?: () => void;
+  onOpenCases?: () => void;
   onAddProducts: () => void;
   onTaskChange: (task: Task) => void;
   onProductSaved: (product: Product) => void;
@@ -257,9 +259,6 @@ export function TaskStudio({
               ) : quick ? quickTaskName(task.name) : task.name}
             </h2>
             {taskActions}
-            {canvas && onEntryChange && (
-              <CanvasTaskMode canCreate={canCreate} onEntryChange={onEntryChange} />
-            )}
           </div>
           {quick && product && (
             <div className="studio-product">
@@ -416,6 +415,7 @@ export function TaskStudio({
       {canvas && (
         <CanvasWorkspace
           task={task}
+          initial={initialCanvas}
           categories={categories}
           session={session}
           active={active}
@@ -434,6 +434,7 @@ export function TaskStudio({
           onMerge={merge}
           onBusy={setEditing}
           onSpatialDirty={setSpatialDirty}
+          onOpenCases={onOpenCases}
           onProductDetails={(productId) => {
             setCanvasProductId(productId);
             setProductPanel('details');

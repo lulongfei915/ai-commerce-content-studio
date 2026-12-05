@@ -1,7 +1,7 @@
 .canvas-audio-player {
   display: grid;
   gap: 7px;
-  color: #aaa9a8;
+  color: var(--color-text-muted);
 }
 .canvas-audio-player audio {
   display: none;
@@ -21,22 +21,22 @@
   font-weight: 500;
 }
 .canvas-audio-player-heading > span:last-child {
-  color: #a09f9d;
+  color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
 .canvas-audio-player-body {
   display: grid;
   gap: 5px;
   padding: 8px;
-  border: 1px solid #393938;
+  border: 1px solid var(--color-border);
   border-radius: 8px;
-  background: #20201f;
+  background: var(--color-surface);
 }
 .canvas-audio-waveform {
   position: relative;
   height: 52px;
   border-radius: 7px;
-  background: #292928;
+  background: var(--color-surface-raised);
 }
 .canvas-audio-waveform-bars {
   position: absolute;
@@ -50,14 +50,14 @@
   width: 1.5px;
   min-height: 2px;
   border-radius: 2px;
-  background: #747471;
+  background: var(--color-text-muted);
 }
 .canvas-audio-waveform-bars > i {
   position: absolute;
   top: 0;
   bottom: 0;
   width: 1px;
-  background: #ef624d;
+  background: var(--color-focus);
 }
 .canvas-audio-waveform input {
   position: absolute;
@@ -69,7 +69,7 @@
   cursor: pointer;
 }
 .canvas-audio-waveform:focus-within {
-  outline: 1px solid #e1ded9;
+  outline: 1px solid var(--color-focus);
 }
 .canvas-audio-player-controls {
   display: grid;
@@ -92,11 +92,11 @@
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: #f2f1ef;
+  color: var(--color-text-primary);
   font-size: 12px;
 }
 .workspace .canvas-audio-player-controls button:is(:hover, :focus-visible) {
-  background: #434340;
+  background: var(--color-accent-selected);
 }
 .canvas-node:has(.canvas-audio-player) {
   width: 220px;

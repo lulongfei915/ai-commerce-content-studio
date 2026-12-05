@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { Canvas } from '../src/features/canvas/api';
 import { CanvasPage } from '../src/features/canvas/CanvasPage';
+import type { CreativeCase } from '../src/features/cases/api';
 import type { Draft } from '../src/features/creation/api';
 import type { Product } from '../src/features/products/api';
 import type { Task } from '../src/features/tasks/api';
@@ -33,7 +34,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function fixture(products = [cup], purposes: Draft['purpose'][] = ['detail'], canvas = emptyCanvas) {
+function fixture(products = [cup], purposes: Draft['purpose'][] = ['detail'], canvas = emptyCanvas,
+  { manage = false, download = false, onOpenCases }: {
+    manage?: boolean; download?: boolean; onOpenCases?: () => void;
+  } = {}) {
   const onCreate = vi.fn(async () => undefined);
   const positions = products.flatMap((product) => purposes.map((purpose) => ({
     id: `${product.id}:${purpose}`, product_id: product.id, purpose,
@@ -43,16 +47,18 @@ function fixture(products = [cup], purposes: Draft['purpose'][] = ['detail'], ca
     return (
       <CanvasPage
         task={{ id: 'task', name: '新品', status: 'active', version: 1, products, positions }}
-        categories={[]}
+        categories={[{ id: 'home', label: '家居日用', fields: [] }]}
         session={{
           user_id: 'person', email: 'studio@example.test',
           tenant: { id: 'company', slug: 'studio', name: 'Studio' },
-          role: 'designer', permissions: ['view', 'create'], csrf_token: 'csrf-test',
+          role: manage ? 'admin' : 'designer',
+          permissions: ['view', 'create', ...(manage ? ['manage' as const] : []), ...(download ? ['download' as const] : [])],
+          csrf_token: 'csrf-test',
         }}
         active="" drafts={[]} edits={{}} busy={busy} onBusy={setBusy}
         canvas={canvas} reload={async () => canvas} onReferenceSaved={noop} onReady={noop}
         onSaved={noop} onSelect={noop} onEdit={noop} onDiscard={noop}
-        onSpatialDirty={noop} onCreate={onCreate}
+        onSpatialDirty={noop} onCreate={onCreate} onOpenCases={onOpenCases}
       />
     );
   }
@@ -60,10 +66,17 @@ function fixture(products = [cup], purposes: Draft['purpose'][] = ['detail'], ca
   return onCreate;
 }
 
-test('a single SKU is shown as a static label', async () => {
+test('a single-product canvas hides SKU context in its header', async () => {
   fixture();
-  await screen.findByText('001 · 咖啡杯');
+  await screen.findByRole('button', { name: '缩放' });
+  expect(screen.queryByText('001 · 咖啡杯')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /画布 SKU/ })).not.toBeInTheDocument();
+});
+
+test('a saved canvas hides the save status', async () => {
+  fixture();
+  await screen.findByRole('button', { name: '缩放' });
+  expect(screen.queryByText('已保存', { exact: true })).not.toBeInTheDocument();
 });
 
 test('an image node inherits the only image purpose in the delivery scope', async () => {
@@ -112,6 +125,101 @@ test('the add menu groups the same material sources as quick creation', async ()
   expect(screen.queryByRole('button', { name: /^仅显示选中关系$/ })).not.toBeInTheDocument();
 });
 
+const caseImage: CreativeCase = {
+  id: 'case-one', name: '咖啡杯自然光', category: 'home', media: 'image',
+  source: '公司素材', usage_scope: '公司内部 AI 创作参考', usage_purposes: ['main'],
+  version: 1, file_version: 1, file_id: 'image-file',
+};
+
+async function openCasePicker() {
+  fireEvent.click(await screen.findByRole('button', { name: '添加节点' }));
+  fireEvent.click(screen.getByRole('button', { name: '从案例灵感选取' }));
+  return within(await screen.findByRole('dialog', { name: '案例灵感' }));
+}
+
+test('case picker retries with the selected filters and can clear a no-match search', async () => {
+  let fail = true;
+  const request = vi.fn(async (input: string) => {
+    const url = new URL(input, 'http://localhost');
+    if (!url.pathname.endsWith('/cases')) return Response.json(emptyCanvas);
+    if (url.searchParams.get('media') === 'video' && fail) {
+      return Response.json({}, { status: 503 });
+    }
+    return Response.json({ items: url.searchParams.get('media') ? [] : [caseImage], next_cursor: null });
+  });
+  vi.stubGlobal('fetch', request);
+  fixture();
+  const picker = await openCasePicker();
+  await picker.findByRole('heading', { name: caseImage.name });
+  fireEvent.change(picker.getByRole('combobox', { name: '筛选案例品类' }), { target: { value: 'home' } });
+  const search = picker.getByRole('searchbox', { name: '搜索案例名称或来源' });
+  fireEvent.change(search, { target: { value: '杯' } });
+  fireEvent.submit(search.closest('form')!);
+  fireEvent.click(picker.getByRole('button', { name: '视频' }));
+  expect(await picker.findByRole('alert')).toHaveTextContent('案例加载失败');
+  fail = false;
+  fireEvent.click(picker.getByRole('button', { name: '重试' }));
+  const retried = new URL(request.mock.calls.at(-1)![0], 'http://localhost');
+  expect(Object.fromEntries(retried.searchParams)).toEqual({ q: '杯', category: 'home', media: 'video' });
+  fireEvent.click(await picker.findByRole('button', { name: '清除筛选' }));
+  expect(search).toHaveValue('');
+  expect(picker.getByRole('button', { name: '全部' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await picker.findByRole('heading', { name: caseImage.name })).toBeVisible();
+});
+
+test('an empty case library offers a management link only to authorized users', async () => {
+  vi.stubGlobal('fetch', async (input: string) => Response.json(input.includes('/cases') ? { items: [] } : emptyCanvas));
+  fixture();
+  let picker = await openCasePicker();
+  expect(await picker.findByText('公司案例库还没有案例')).toBeVisible();
+  expect(picker.queryByRole('button', { name: '前往案例库' })).not.toBeInTheDocument();
+  cleanup();
+  const onOpenCases = vi.fn();
+  fixture([cup], ['detail'], emptyCanvas, { manage: true, onOpenCases });
+  picker = await openCasePicker();
+  fireEvent.click(await picker.findByRole('button', { name: '前往案例库' }));
+  expect(onOpenCases).toHaveBeenCalledOnce();
+});
+
+test.each([false, true])('case video preview respects download permission (%s)', async (download) => {
+  const item: CreativeCase = { ...caseImage, name: '场景视频', media: 'video' };
+  vi.stubGlobal('fetch', async (input: string) => Response.json(input.includes('/cases') ? { items: [item] } : emptyCanvas));
+  fixture([cup], ['detail'], emptyCanvas, { download });
+  const picker = await openCasePicker();
+  fireEvent.click(await picker.findByRole('button', { name: `预览 ${item.name}` }));
+  const preview = within(await screen.findByRole('dialog', { name: item.name }));
+  if (download) {
+    expect(preview.getByLabelText('场景视频预览')).toHaveAttribute('src', '/api/v1/cases/case-one/preview');
+  } else {
+    expect(preview.getByText('当前账号无法播放此视频')).toBeVisible();
+    expect(preview.queryByLabelText('场景视频预览')).not.toBeInTheDocument();
+  }
+});
+
+test('only authorized cases can be added to the canvas layout', async () => {
+  const locked: CreativeCase = { ...caseImage, id: 'locked', name: '外部案例', usage_scope: null, usage_purposes: [] };
+  const request = vi.fn(async (input: string, init?: RequestInit) => {
+    if (input.includes('/cases')) return Response.json({ items: [locked, caseImage] });
+    if (input.endsWith('/layout')) return Response.json({ ...JSON.parse(String(init?.body)), version: 2 });
+    return Response.json(emptyCanvas);
+  });
+  vi.stubGlobal('fetch', request);
+  fixture();
+  const picker = await openCasePicker();
+  expect(await picker.findByText('仅供浏览')).toBeVisible();
+  const lockedCard = within(picker.getByRole('article', { name: locked.name }));
+  expect(lockedCard.getByRole('button', { name: '添加到画布' })).toBeDisabled();
+  fireEvent.click(within(picker.getByRole('article', { name: caseImage.name }))
+    .getByRole('button', { name: '添加到画布' }));
+  expect(screen.queryByRole('dialog', { name: '案例灵感' })).not.toBeInTheDocument();
+  await vi.waitFor(() => {
+    const saved = request.mock.calls.find(([url]) => url.endsWith('/layout'));
+    expect(JSON.parse(String(saved?.[1]?.body)).positions).toEqual([
+      expect.objectContaining({ id: `case:${caseImage.id}` }),
+    ]);
+  });
+});
+
 test('the independent node list toggles without changing the hand tool mode', async () => {
   const result: Canvas['nodes'][number] = {
     id: 'result:output', kind: 'result', source_id: 'output', product_id: 'cup',
@@ -127,6 +235,7 @@ test('the independent node list toggles without changing the hand tool mode', as
   const tools = within(await screen.findByLabelText('画布工具'));
   const hand = tools.getByRole('button', { name: '抓手工具' });
   fireEvent.click(hand);
+  expect(screen.queryByText(/\d+ 个节点/)).not.toBeInTheDocument();
   expect(tools.queryByRole('button', { name: '节点列表' })).not.toBeInTheDocument();
   const list = screen.getByRole('button', { name: '节点列表' });
   expect(list).toHaveAttribute('aria-expanded', 'false');
@@ -135,6 +244,7 @@ test('the independent node list toggles without changing the hand tool mode', as
   fireEvent.click(list);
   const dialog = screen.getByRole('dialog', { name: '节点列表' });
   const panel = within(dialog);
+  expect(panel.getByText('2 个节点')).toBeVisible();
   expect(panel.queryByLabelText('作品预览')).not.toBeInTheDocument();
   expect(panel.getAllByRole('listitem').map((item) => item.dataset.nodeId))
     .toEqual(['result:output', 'creation:audio']);
@@ -160,6 +270,10 @@ test('the independent node list toggles without changing the hand tool mode', as
   expect(screen.queryByRole('dialog', { name: '节点列表' })).not.toBeInTheDocument();
   expect(list).toHaveAttribute('aria-expanded', 'false');
   expect(hand).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: /画布 SKU/ }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '全部 SKU' }));
+  fireEvent.click(list);
+  expect(within(await screen.findByRole('dialog', { name: '节点列表' })).getByText('3 个节点')).toBeVisible();
 });
 
 test('the zoom control opens the requested display options', async () => {

@@ -50,6 +50,7 @@ export function CanvasNodeList({
 
   return (
     <div className="canvas-node-list-body">
+      <span className="canvas-node-list-count">{nodes.length} 个节点</span>
       <ul className="canvas-node-list-rows" aria-label="节点列表">
         {nodes.map((node) => {
           const { id, data } = node;

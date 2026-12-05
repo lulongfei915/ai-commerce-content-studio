@@ -1,4 +1,4 @@
-import { ApartmentOutlined, CheckOutlined, DownOutlined } from '@ant-design/icons';
+import { CheckOutlined, DownOutlined } from '@ant-design/icons';
 import { useReactFlow } from '@xyflow/react';
 import { Dropdown } from 'antd';
 import { useRef, useState } from 'react';
@@ -13,7 +13,6 @@ import type { FlowNode } from './graph';
 export function CanvasHeader({
   products,
   sku,
-  count,
   layout,
   viewport,
   reload,
@@ -23,7 +22,6 @@ export function CanvasHeader({
 }: {
   products: Task['products'];
   sku: string;
-  count: number;
   layout: SaveQueue<Positions>;
   viewport: SaveQueue<Viewport>;
   reload: () => Promise<Canvas>;
@@ -36,18 +34,18 @@ export function CanvasHeader({
   const trigger = useRef<HTMLButtonElement>(null);
   const product = products.find(({ id }) => id === sku);
   const scope = product ? `${product.sku} · ${product.name}` : '全部 SKU';
+  const filterable = products.length > 1;
   const saved = layout.state === 'saved' && viewport.state === 'saved';
-  const saving = !saved && [layout.state, viewport.state].every((state) => state === 'saved' || state === 'saving');
+  const attention = [layout.state, viewport.state].some((state) => state === 'error' || state === 'conflict');
+  if (!filterable && saved) return null;
+
   function close() {
     setOpen(false);
     trigger.current?.focus();
   }
   return (
-    <header className="canvas-top">
-      <strong className="canvas-title">
-        <ApartmentOutlined aria-hidden="true" /> 自由画布
-      </strong>
-      {products.length > 1 ? (
+    <header className={`canvas-top${filterable ? ' canvas-top-filterable' : ''}`}>
+      {filterable && (
         <Dropdown
           trigger={['click']}
           placement="bottomRight"
@@ -89,45 +87,37 @@ export function CanvasHeader({
             <span>{scope}</span><DownOutlined aria-hidden="true" />
           </button>
         </Dropdown>
-      ) : products[0] && (
-        <span className="canvas-sku-label" title={`${products[0].sku} · ${products[0].name}`}>
-          {products[0].sku} · {products[0].name}
-        </span>
       )}
-      <span className="canvas-count">{count} 个节点</span>
-      <div className={`canvas-saves${saved || saving ? '' : ' canvas-saves-attention'}`}>
-        {saved || saving ? (
-          <span className="canvas-save canvas-save-summary" role="status"
-            title={saved ? '布局与视口已保存' : '正在保存布局或视口'}>
-            {saved && <CheckOutlined aria-hidden="true" />} {saved ? '已保存' : '保存中'}
-          </span>
+      {!saved && <div className={`canvas-saves${attention ? ' canvas-saves-attention' : ''}`}>
+        {!attention ? (
+          <span className="canvas-save" role="status" title="正在保存布局或视口">保存中</span>
         ) : <>
-        {layout.state !== 'saved' && <SaveNotice
-          title="布局"
-          state={layout.state}
-          retry={() => void layout.retry()}
-          reload={() => {
-            void reload()
-              .then((next) => layout.reset(next.layout.positions ?? [], next.layout.version ?? 0))
-              .catch((cause: unknown) => onError(actionError(cause)));
-          }}
-        />}
-        {viewport.state !== 'saved' && <SaveNotice
-          title="视口"
-          state={viewport.state}
-          retry={() => void viewport.retry()}
-          reload={() => {
-            void reload()
-              .then((next) => {
-                const { version, ...view } = next.viewport ?? { x: 0, y: 0, zoom: 1, version: 0 };
-                viewport.reset(view, version);
-                void flow.setViewport(view);
-              })
-              .catch((cause: unknown) => onError(actionError(cause)));
-          }}
-        />}
+          {layout.state !== 'saved' && <SaveNotice
+            title="布局"
+            state={layout.state}
+            retry={() => void layout.retry()}
+            reload={() => {
+              void reload()
+                .then((next) => layout.reset(next.layout.positions ?? [], next.layout.version ?? 0))
+                .catch((cause: unknown) => onError(actionError(cause)));
+            }}
+          />}
+          {viewport.state !== 'saved' && <SaveNotice
+            title="视口"
+            state={viewport.state}
+            retry={() => void viewport.retry()}
+            reload={() => {
+              void reload()
+                .then((next) => {
+                  const { version, ...view } = next.viewport ?? { x: 0, y: 0, zoom: 1, version: 0 };
+                  viewport.reset(view, version);
+                  void flow.setViewport(view);
+                })
+                .catch((cause: unknown) => onError(actionError(cause)));
+            }}
+          />}
         </>}
-      </div>
+      </div>}
     </header>
   );
 }

@@ -136,11 +136,11 @@ function DockButton(props: ComponentProps<typeof ToolButton>) {
   return (
     <Tooltip
       title={props.label}
+      classNames={{ root: 'canvas-tool-tooltip' }}
       placement="top"
       trigger={['hover', 'focus']}
       mouseEnterDelay={0.2}
       align={{ overflow: { shiftX: true, shiftY: true, adjustY: true } }}
-      color="#303030"
     >
       <span className="canvas-tool-trigger">
         <ToolButton {...props} tooltip />

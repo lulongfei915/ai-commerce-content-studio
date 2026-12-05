@@ -3,79 +3,81 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { actionError } from '../creation/api';
 import { getCanvas, type Canvas } from './api';
 import { CanvasLoadBoundary } from './CanvasLoadBoundary';
+import { canvasReads, type CanvasPrefetch } from './canvasReads';
+import { loadCanvasPage } from './canvasPageLoader';
 import type { CanvasProps } from './CanvasPage';
 import './canvas.css';
 
-const CanvasPage = lazy(() =>
-  import('./CanvasPage').then(({ CanvasPage }) => ({ default: CanvasPage })),
-);
+const CanvasPage = lazy(loadCanvasPage);
 
-export function CanvasWorkspace({ onMerge, ...props }: CanvasProps & {
+export function CanvasWorkspace({ onMerge, initial, ...props }: CanvasProps & {
   onMerge: (drafts: Canvas['creations']) => void;
+  initial?: CanvasPrefetch;
 }) {
   const taskId = props.task.id;
   const [canvas, setCanvas] = useState<Canvas>();
   const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
   const [ready, setReady] = useState(false);
-  const requestId = useRef(0);
+  const entry = useRef(initial);
+  const refreshCanvas = useRef<ReturnType<typeof canvasReads>>();
   const markReady = useCallback(() => setReady(true), []);
-  const load = useCallback(async (signal?: AbortSignal) => {
-    const request = ++requestId.current;
-    const updated = await getCanvas(taskId, signal);
-    if (!signal?.aborted && request === requestId.current) {
-      setCanvas(updated);
-      onMerge(updated.creations);
-      setError('');
-    }
-    return updated;
-  }, [taskId, onMerge]);
+  const load = useCallback(() => refreshCanvas.current?.(true) ??
+    Promise.reject(new DOMException('Canvas closed', 'AbortError')), []);
 
   useEffect(() => {
     const controller = new AbortController();
-    const refresh = () => {
-      const request = load(controller.signal);
-      const id = requestId.current;
-      void request.catch((cause: unknown) => {
-        if (!controller.signal.aborted && id === requestId.current) setError(actionError(cause));
-      });
-    };
+    let prefetched = entry.current;
+    const refresh = canvasReads(
+      () => {
+        const first = prefetched;
+        prefetched = undefined;
+        return first?.taskId === taskId ? first.result : getCanvas(taskId, controller.signal);
+      }, controller.signal,
+      (updated) => {
+        entry.current = undefined;
+        setCanvas(updated);
+        onMerge(updated.creations);
+        setError('');
+      },
+      (cause) => {
+        entry.current = undefined;
+        setError(actionError(cause));
+      },
+    );
+    refreshCanvas.current = refresh;
     const resultsChanged = (event: Event) => {
-      if ((event as CustomEvent).detail === taskId) refresh();
+      const detail = (event as CustomEvent).detail;
+      if (detail === taskId || detail?.taskId === taskId) void refresh(true).catch(() => {});
     };
-    refresh();
+    const reconnect = () => { void refresh().catch(() => {}); };
+    reconnect();
     window.addEventListener('studio-results', resultsChanged);
+    window.addEventListener('online', reconnect);
     return () => {
       controller.abort();
+      refreshCanvas.current = undefined;
       window.removeEventListener('studio-results', resultsChanged);
+      window.removeEventListener('online', reconnect);
     };
-  }, [retry, load, taskId]);
+  }, [taskId, onMerge]);
 
   const running = canvas?.nodes.some((node) =>
     ['queued', 'running', 'generating', 'saving'].includes(node.status),
   );
   useEffect(() => {
     if (!running) return;
-    const controller = new AbortController();
     const refresh = () => {
-      void load(controller.signal).catch(() => {
-        if (!controller.signal.aborted) setError('画布状态同步异常，连接恢复后将继续查询原任务。');
-      });
+      void refreshCanvas.current?.().catch(() => {});
     };
     const timer = window.setInterval(refresh, 5000);
-    window.addEventListener('online', refresh);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('online', refresh);
-      controller.abort();
-    };
-  }, [running, load]);
+    return () => window.clearInterval(timer);
+  }, [running, taskId]);
 
   const toolCount = props.session.permissions.includes('create') ? 4 : 2;
   return (
     <section className="canvas-frame" aria-label="制作画布" data-ready={ready}>
       {!ready && <div className="canvas-entry-chrome" aria-hidden="true">
-        <div className="canvas-top canvas-entry-filter" />
+        {props.task.products.length > 1 && <div className="canvas-top canvas-entry-filter" />}
         <div className="canvas-tools">
           <div className="canvas-tool-group" aria-label="画布工具">
             {Array.from({ length: toolCount }, (_, index) => (
@@ -94,7 +96,7 @@ export function CanvasWorkspace({ onMerge, ...props }: CanvasProps & {
             {error}{' '}
             <button type="button" onClick={() => {
               setError('');
-              setRetry((value) => value + 1);
+              void load().catch(() => {});
             }}>
               重试读取画布
             </button>

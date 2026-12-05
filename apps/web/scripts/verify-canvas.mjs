@@ -98,6 +98,7 @@ async function openBenchmark(task, client) {
 
 const node = (id, client = page) => client.locator(`.react-flow__node[data-id="${id}"]:visible`);
 const panel = () => page.getByRole('dialog');
+const saveFeedback = page.locator('.canvas-saves');
 const openTaskWorks = async () => {
   await page.getByRole('button', { name: '节点列表', exact: true }).click();
 };
@@ -482,7 +483,7 @@ try {
   assert.equal(firstDraft.prompt, prompt);
   await navigateEntry('画布');
   await zoomBy('适合屏幕');
-  await expect(page.getByText('已保存', { exact: true })).toBeVisible();
+  await expect(saveFeedback).toHaveCount(0);
   await node(`creation:${firstDraft.id}`).click();
   await expect(panel().getByLabel('提示词')).toHaveText(prompt);
   await page.keyboard.press('Escape');
@@ -515,7 +516,7 @@ try {
   await page.keyboard.press('Escape');
   await expect(panel()).toHaveCount(0);
 
-  await expect(page.getByText('已保存', { exact: true })).toBeVisible();
+  await expect(saveFeedback).toHaveCount(0);
   const beforeConflict = await api(canvasPath);
   await api(`${canvasPath}/layout`, 'PUT', {
     expected_version: beforeConflict.layout.version,
@@ -526,7 +527,7 @@ try {
   await page.getByRole('button', { name: '整理节点' }).click();
   await expect(page.getByText('布局版本冲突')).toBeVisible();
   await page.getByRole('button', { name: '载入服务器版本', exact: true }).click();
-  await expect(page.getByText('已保存', { exact: true })).toBeVisible();
+  await expect(saveFeedback).toHaveCount(0);
   const intercept = '**/canvas/layout';
   await page.route(
     intercept,
@@ -539,13 +540,13 @@ try {
     .locator('.canvas-save-error')
     .getByRole('button', { name: '重试', exact: true })
     .click();
-  await expect(page.getByText('已保存', { exact: true })).toBeVisible();
+  await expect(saveFeedback).toHaveCount(0);
   const beforeZoom = (await api(canvasPath)).viewport;
   await zoomBy('缩小');
   await expect
     .poll(async () => (await api(canvasPath)).viewport?.zoom)
     .toBeLessThan(beforeZoom.zoom);
-  await expect(page.getByText('已保存', { exact: true })).toBeVisible();
+  await expect(saveFeedback).toHaveCount(0);
   const restored = await api(canvasPath);
   await page.reload();
   await navigateEntry('画布');

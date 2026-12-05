@@ -18,6 +18,7 @@ export function CanvasPanel({
   nonmodal = false,
   compact = false,
   preview = false,
+  casePicker = false,
   dockId,
   passive = false,
   point,
@@ -35,6 +36,7 @@ export function CanvasPanel({
   nonmodal?: boolean;
   compact?: boolean;
   preview?: boolean;
+  casePicker?: boolean;
   dockId?: string;
   passive?: boolean;
   point?: XYPosition;
@@ -45,7 +47,7 @@ export function CanvasPanel({
   const close = useRef<HTMLButtonElement>(null);
   const [position, setPosition] = useState({ left: 12, top: 12, width: 480 });
   useLayoutEffect(() => {
-    if (preview || dockId) return;
+    if (preview || dockId || casePicker) return;
     function place() {
       const bounds = stage.getBoundingClientRect();
       const node = anchor?.getBoundingClientRect();
@@ -100,7 +102,7 @@ export function CanvasPanel({
       observer.disconnect();
       changes.disconnect();
     };
-  }, [anchor, compact, dockId, editor, nonmodal, point, preview, stage]);
+  }, [anchor, casePicker, compact, dockId, editor, nonmodal, point, preview, stage]);
   useLayoutEffect(() => {
     if (passive) return;
     const origin = trigger ?? document.activeElement as HTMLElement | null;
@@ -170,7 +172,7 @@ export function CanvasPanel({
         aria-modal={!editor && !nonmodal}
         aria-labelledby={label}
         style={style}
-        className={`canvas-panel${editor ? ' canvas-panel-editor canvas-composer-panel' : ''}${compact ? ' canvas-panel-compact' : ''}${preview ? ' canvas-panel-preview' : ''}${dockId ? ' canvas-panel-docked' : ''} nodrag nopan nowheel`}
+        className={`canvas-panel${editor ? ' canvas-panel-editor canvas-composer-panel' : ''}${compact ? ' canvas-panel-compact' : ''}${preview ? ' canvas-panel-preview' : ''}${casePicker ? ' canvas-panel-case-picker' : ''}${dockId ? ' canvas-panel-docked' : ''} nodrag nopan nowheel`}
         onKeyDown={(event) => {
           if (event.target instanceof HTMLElement && !panel.current?.contains(event.target)) return;
           if (compact && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -221,7 +223,7 @@ export function CanvasPanel({
   );
   return dockId ? content : (
     <div
-      className={`canvas-scrim${editor ? ' canvas-editor-layer' : ''}${nonmodal ? ' canvas-picker-layer' : ''}`}
+      className={`canvas-scrim${editor ? ' canvas-editor-layer' : ''}${nonmodal ? ' canvas-picker-layer' : ''}${casePicker ? ' canvas-case-picker-layer' : ''}`}
       hidden={suspended}
       onPointerDown={(event) => {
         if (event.currentTarget === event.target && !busy) onClose();

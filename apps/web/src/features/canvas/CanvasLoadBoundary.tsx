@@ -1,6 +1,9 @@
 import { Component, type ReactNode } from 'react';
 
-export class CanvasLoadBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+export class CanvasLoadBoundary extends Component<{
+  children: ReactNode;
+  fallback?: ReactNode;
+}, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -9,6 +12,7 @@ export class CanvasLoadBoundary extends Component<{ children: ReactNode }, { fai
 
   render() {
     if (!this.state.failed) return this.props.children;
+    if (this.props.fallback != null) return this.props.fallback;
 
     return (
       <p role="alert" className="canvas-entry-message work-error">

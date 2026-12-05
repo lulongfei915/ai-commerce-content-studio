@@ -7,6 +7,12 @@
 .canvas-node-list-message {
   margin: 12px;
 }
+.canvas-node-list-count {
+  flex: none;
+  padding: 8px 12px 0;
+  color: var(--canvas-muted);
+  font-size: 12px;
+}
 .canvas-node-list-rows {
   display: grid;
   align-content: start;
@@ -26,7 +32,7 @@
   border-radius: 8px;
 }
 .canvas-node-list-rows li:is(:hover, [data-active]) {
-  background: #313135;
+  background: var(--color-surface-hover);
 }
 .workspace .canvas-node-list-row {
   display: grid;
@@ -54,7 +60,7 @@
 }
 .canvas-node-list-row .reference-thumbnail {
   border-radius: 8px;
-  background: #3b3d41;
+  background: var(--color-surface-raised);
   color: var(--work-text);
 }
 .canvas-node-list-name {
@@ -78,8 +84,8 @@
   max-width: min(320px, calc(100vw - var(--canvas-node-list-width, 300px) - 32px));
   border: 1px solid var(--canvas-border);
   border-radius: 8px;
-  background: #242426;
-  box-shadow: 0 8px 24px #0a0b0c80;
+  background: var(--color-surface-raised);
+  box-shadow: 0 8px 24px var(--color-shadow);
 }
 .canvas-node-list-media {
   display: grid;
@@ -127,18 +133,18 @@
   font-size: 15px;
 }
 .workspace .node-list-actions button:is(:hover, :focus-visible, [aria-expanded='true']):not(:disabled) {
-  background: #4b4b50;
+  background: var(--color-surface-hover);
 }
 .studio-canvas-menu.canvas-node-list-menu .ant-dropdown-menu {
   min-width: 180px;
   padding: 6px;
-  background: #2b2c2f;
+  background: var(--color-surface-overlay);
 }
 .studio-canvas-menu.canvas-node-list-menu .ant-dropdown-menu-item {
   padding-inline: 10px;
 }
 .studio-canvas-menu.canvas-preview-menu .ant-dropdown-menu .ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled) {
-  color: #ff928a;
+  color: var(--color-danger);
 }
 .canvas-node-list-feedback,
 .node-list-rename {
