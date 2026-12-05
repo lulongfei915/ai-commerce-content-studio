@@ -1,80 +1,141 @@
+.studio-dialog.company-editor-dialog.requirements-dialog {
+  width: min(600px, calc(100% - 24px));
+}
+.studio-dialog.company-editor-dialog.requirements-confirm {
+  width: min(550px, calc(100% - 24px));
+}
 .studio-dialog.requirements-dialog > header {
   flex: none;
+  padding: 10px 16px 6px;
 }
 .requirements-dialog > header h2 {
   font-size: 19px;
 }
-.studio-dialog.requirements-confirm {
-  width: min(550px, calc(100% - 32px));
+.studio-dialog.requirements-dialog > header button {
+  min-width: 36px;
+  min-height: 36px;
 }
 .studio-dialog .requirement-row {
   display: block;
-  margin: 0 0 16px;
+  margin: 0;
   min-width: 0;
-  padding: 18px;
-  border: 1px solid #dfe5d7;
-  border-radius: 12px;
-  background: #fcfdf9;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
 }
-.requirement-heading,
-.requirement-add {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.requirement-row + .requirement-row {
+  margin-top: 10px;
 }
 .requirement-heading {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  margin-bottom: 22px;
+  gap: 8px;
+  margin-bottom: 6px;
   font-size: 12px;
 }
 .studio-dialog .requirement-heading button {
   border: 0;
-  padding: 0;
-  min-height: 28px;
+  padding: 0 6px;
+  min-height: 32px;
   background: transparent;
-  color: #527341;
+  color: var(--color-text-secondary);
   font-size: 12px;
 }
 .requirement-fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) 132px minmax(184px, 1.1fr);
+  align-items: start;
+  gap: 10px 12px;
+}
+.requirement-output {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+.requirement-count {
+  flex: 0 0 68px;
+}
+.requirement-duration {
+  flex: 0 1 106px;
 }
 .studio-dialog .requirement-fields label {
   display: grid;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
-  color: #626f58;
-  font-size: 11px;
+  color: var(--color-text-muted);
+  font-size: 12px;
 }
 .studio-dialog .requirement-fields :is(select, input) {
   min-width: 0;
   width: 100%;
-  font-size: 12px;
+  font-size: 13px;
+}
+.studio-dialog .requirement-fields select {
+  --select-height: 36px;
+  --select-padding: 8px;
+  height: var(--select-height);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-dialog select.requirement-product {
+  appearance: auto;
 }
 .studio-dialog .requirement-fields input {
-  height: 40px;
-  padding: 0 11px;
-  background: white;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 8px;
+  background: var(--color-surface);
 }
-.requirements-body {
+.requirements-dialog .requirements-body {
+  padding: 4px 16px 12px;
   overscroll-behavior: contain;
 }
-.requirement-add {
+.requirements-confirm .requirements-body > p {
+  padding: 4px 0;
+}
+.requirements-dialog .requirements-footer {
+  display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 16px;
+}
+.requirement-add {
+  justify-content: flex-start;
+}
+.requirements-save {
+  margin-inline-start: auto;
+}
+.studio-dialog .requirements-footer button {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.studio-dialog .requirement-add button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .requirements-error {
   margin: 0;
-  padding: 6px 25px;
-  color: #943f34;
+  padding: 4px 16px 8px;
+  color: var(--color-danger);
   font-size: 12px;
 }
-@media (max-width: 600px) {
-  .studio-dialog .requirement-row {
-    padding: 14px;
-  }
+@media (max-width: 560px) {
   .requirement-fields {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
+    grid-template-columns: minmax(0, 1fr) minmax(100px, 0.8fr);
+  }
+  .requirement-module,
+  .requirement-output {
+    grid-column: 1 / -1;
+  }
+  .requirements-dialog .requirement-add {
+    flex-basis: 100%;
   }
 }

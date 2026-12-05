@@ -6,16 +6,19 @@ import { resolve } from 'node:path';
 const origin = process.env.STUDIO_PREVIEW_URL ?? 'http://127.0.0.1:5173';
 const batchEditingOnly = process.argv.includes('--batch-editing-only');
 const batchComposerOnly = process.argv.includes('--batch-composer-only');
+const batchPublicOnly = process.argv.includes('--batch-public-only');
 const feedbackOnly = process.argv.includes('--feedback-only');
 const output = resolve(import.meta.dirname, '../../../output/playwright/workspace-styles');
 const photo = resolve(import.meta.dirname, '../../../prototype/assets/sneaker-white.jpg');
+const portrait = resolve(import.meta.dirname, '../../../prototype/assets/sneaker-pair.jpg');
 const uploadName = '微信图片_20261129175037_251_60_reference.jpg';
 const product = {
-  id: 'product', sku: 'CUP-01', name: '咖啡杯', category: 'apparel', version: 1,
+  id: 'product', sku: feedbackOnly ? 'SHOE-01' : 'CUP-01', name: feedbackOnly ? '轻行运动鞋' : '咖啡杯',
+  category: 'apparel', version: 1,
   facts: {}, photos: [{ file_id: 'available', version: 1 }, { file_id: 'detail-photo', version: 1 }],
 };
 const task = {
-  id: 'task', name: '咖啡杯制作', version: 1, status: 'draft', products: [product],
+  id: 'task', name: `${product.name}制作`, version: 1, status: 'draft', products: [product],
   positions: [
     { id: 'position', product_id: product.id, purpose: 'main', status: 'unfilled' },
     { id: 'video-position', product_id: product.id, purpose: 'video', status: 'unfilled' },
@@ -28,7 +31,8 @@ const browser = await chromium.launch({ channel: 'chrome' });
 try {
   for (const width of [1280, 390, 320]) {
     const hasTouch = width < 700;
-    const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch });
+    const height = batchPublicOnly ? 568 : 800;
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch });
     const errors = [];
     const sources = [];
     let showTaskResults = false;
@@ -38,12 +42,22 @@ try {
       parameters: index ? { ...parameters, ratio: '16:9', count: 2 } : parameters,
       batch_overrides: index ? ['prompt', 'count', 'ratio', 'resolution'] : [],
     }));
+    if (batchPublicOnly) {
+      drafts[0].references = Array.from({ length: 12 }, (_, index) => ({ file_id: `reference-${index}` }));
+      drafts.push(...Array.from({ length: 16 }, (_, index) => ({
+        ...drafts[1], id: `extra-${index}`, prompt: `补充画面 ${index + 1}`,
+      })));
+    }
+    const publicConfigs = {
+      image: { ...parameters, prompt: '', version: 0 },
+      video: { count: 1, prompt: '', version: 0 },
+    };
     let videoDraft = {
       ...drafts[1], id: 'video', purpose: 'video', batch_position_id: 'video-position', prompt: '展示商品全貌',
       video_parameters: { model: 'seedance-2.0', ratio: '16:9', resolution: '720p', duration: 5, count: 1 },
     };
     const result = {
-      task_id: task.id, asset_id: 'asset', version_id: 'v1', label: '咖啡杯主图',
+      task_id: task.id, asset_id: 'asset', version_id: 'v1', label: '70432f62-cd69-43bf-933e-701384cd610d.png',
       product_id: product.id, creation_id: 'first', execution_id: 'job', purpose: 'main',
       media: 'image', status: 'pending_review', version: 1, file_version: 1, previewable: true,
     };
@@ -70,6 +84,16 @@ try {
         return json({ items: path === '/tasks' ? [task] : [], next_cursor: null });
       }
       if (path === '/tasks/task') return json(task);
+      if (batchPublicOnly && /^\/tasks\/task\/batches\/(image|video)$/.test(path)) {
+        const media = path.split('/').at(-1);
+        const current = publicConfigs[media];
+        if (route.request().method() === 'PUT') {
+          const { expected_version, ...edits } = route.request().postDataJSON();
+          expect(expected_version).toEqual(current.version);
+          publicConfigs[media] = { ...current, ...edits, version: current.version + 1 };
+        }
+        return json(publicConfigs[media]);
+      }
       if (path === '/tasks/task/batches/image') return json({ ...parameters, prompt: '', version: 0 });
       if (path === '/tasks/task/batches/image/executions' && route.request().method() === 'POST') {
         return route.fulfill({ status: 422, json: { detail: {
@@ -131,7 +155,12 @@ try {
       if (path === '/creations/first/readiness') return json({
         issues: drafts[0].prompt.trim() ? [] : [{ field: 'prompt', code: 'prompt_required' }],
       });
-      if (path.endsWith('/preview')) return route.fulfill({ path: photo, contentType: 'image/jpeg' });
+      if (path.endsWith('/preview')) {
+        return route.fulfill({
+          path: feedbackOnly && path.includes('/photos/detail-photo/') ? portrait : photo,
+          contentType: 'image/jpeg',
+        });
+      }
       if (path === '/files/uploads') return json({ id: 'upload', upload_path: '/api/v1/test-upload' });
       if (path === '/test-upload') return route.fulfill({ status: 204 });
       if (path === '/files/upload/complete') return json({ id: 'upload' });
@@ -188,6 +217,83 @@ try {
       if (await open.isVisible()) await open.click();
       await page.getByRole('navigation', { name: '工作区' }).getByRole('button', { name, exact: true }).click();
     };
+    if (batchPublicOnly) {
+      await nav('批量制作');
+      const settings = page.getByRole('button', { name: '公共设置', exact: true });
+      for (const media of ['image', 'video']) {
+        const image = media === 'image';
+        if (!image) await page.getByRole('tab', { name: '批量视频' }).click();
+        const add = page.getByRole('button', { name: image ? '新增图片项' : '新增视频项' });
+        await expect(settings).toBeEnabled();
+        await expect(settings).toHaveAttribute('aria-expanded', 'false');
+        const [settingsBox, addBox] = await Promise.all([settings.boundingBox(), add.boundingBox()]);
+        if (width >= 390) expect(settingsBox.y).toBeCloseTo(addBox.y);
+        expect(settingsBox.width + addBox.width).toBeLessThan(width);
+        await settings.click();
+        await expect(settings).toHaveAttribute('aria-expanded', 'true');
+        const panel = page.getByRole(hasTouch ? 'dialog' : 'complementary', { name: '公共设置' });
+        const checkPanelBottom = async () => {
+          if (hasTouch) return;
+          const [panelBox, listBox] = await Promise.all([
+            panel.boundingBox(), page.getByRole('list', { name: '生成项清单' }).boundingBox(),
+          ]);
+          expect(Math.abs(panelBox.y + panelBox.height - listBox.y - listBox.height)).toBeLessThanOrEqual(1);
+        };
+        const prompt = panel.getByRole('textbox', { name: '提示词', exact: true });
+        const apply = panel.getByRole('button', { name: '应用设置' });
+        const scope = panel.getByText('仅更新未提交项中沿用默认的字段。', { exact: true });
+        for (const control of [prompt, apply, scope]) {
+          await expect(control).toBeInViewport({ ratio: 1 });
+        }
+        await expect(prompt).toHaveAttribute('rows', '3');
+        await expect(panel.getByText('提示词来源', { exact: true })).toHaveCount(0);
+        await checkPanelBottom();
+        await expect(apply).toBeDisabled();
+        const longPrompt = '这是一个用于验证滚动的长提示词。\n'.repeat(100);
+        await prompt.fill(longPrompt);
+        expect(await prompt.evaluate((field) => field.scrollHeight > field.clientHeight)).toBe(true);
+        const count = image ? 2 : 3;
+        if (image) {
+          const size = panel.getByRole('combobox', { name: '比例 / 清晰度' });
+          const group = panel.getByRole('group', { name: '每项张数' });
+          await expect(size).toBeInViewport({ ratio: 1 });
+          await expect(size).toBeEnabled();
+          const [sizeBox, countBox] = await Promise.all([size.boundingBox(), group.boundingBox()]);
+          expect(countBox.x).toBeGreaterThanOrEqual(sizeBox.x + sizeBox.width);
+          expect(countBox.y).toBeLessThan(sizeBox.y + sizeBox.height);
+          const buttons = group.getByRole('button');
+          await expect(buttons).toHaveText(['1 张', '2 张', '4 张', '6 张']);
+          for (const button of await buttons.all()) {
+            const buttonBox = await button.boundingBox();
+            expect(Math.abs(buttonBox.y - sizeBox.y)).toBeLessThanOrEqual(1);
+            expect(Math.abs(buttonBox.height - sizeBox.height)).toBeLessThanOrEqual(1);
+          }
+          await expect(group.getByRole('button', { name: '4 张' })).toBeDisabled();
+          await expect(group.getByText('参考图与生成图合计最多 15 张。')).toBeInViewport({ ratio: 1 });
+          await group.getByRole('button', { name: `${count} 张` }).click();
+        } else {
+          const quantity = panel.getByRole('spinbutton', { name: '每项条数' });
+          await expect(quantity).toBeInViewport({ ratio: 1 });
+          await quantity.fill(String(count));
+        }
+        for (const area of ['.batch-panel-body', '.batch-public-fields']) {
+          expect(await panel.locator(area).evaluate((node) => node.scrollHeight - node.clientHeight))
+            .toBeLessThanOrEqual(1);
+        }
+        await expect(apply).toBeInViewport({ ratio: 1 });
+        await page.screenshot({ path: resolve(output, `batch-public-${media}-${width}x${height}.png`) });
+        await apply.click();
+        await expect(panel).toHaveCount(0);
+        await expect(settings).toHaveAttribute('aria-expanded', 'false');
+        await expect(settings).toContainText(`${count} ${image ? '张' : '条'}/项`);
+        await expect(settings).toBeFocused();
+        expect(publicConfigs[media]).toMatchObject({ count, prompt: longPrompt, version: 1 });
+      }
+      expect(errors).toEqual([]);
+      await page.close();
+      console.log(`${width}x${height} batch public settings passed`);
+      continue;
+    }
     if (feedbackOnly) {
       await nav('批量制作');
       const list = page.getByRole('list', { name: '生成项清单' });
@@ -209,6 +315,8 @@ try {
       const open = page.getByRole('button', { name: '预览第 1 份图片' });
       await open.click();
       const detail = page.getByRole('dialog', { name: '素材详情' });
+      await expect(detail.getByRole('heading', { name: product.name, level: 2 })).toBeVisible();
+      await expect(detail.getByRole('button', { name: '关闭', exact: true })).toBeFocused();
       const generated = detail.getByRole('group', { name: '生成成果' });
       const original = detail.getByRole('group', { name: '商品实拍' });
       await expect(generated).toBeVisible();
@@ -253,14 +361,23 @@ try {
         await detail.getByRole('button', { name: '实拍', exact: true }).click();
         await expect(generated).toBeHidden();
       } else {
-        const [left, right] = await Promise.all([generated.boundingBox(), original.boundingBox()]);
-        expect(left.x + left.width).toBeLessThan(right.x);
+        const [left, right] = await Promise.all(
+          [generated, original].map((pane) => pane.locator('.asset-detail-preview').boundingBox()),
+        );
+        expect(right.x - left.x - left.width).toBe(24);
+        expect(left.width).toBeCloseTo(right.width, 0);
+        expect(left.height).toBeCloseTo(right.height, 0);
+        expect(left.y).toBeCloseTo(right.y, 0);
+        const sourceTitle = await original.getByRole('heading').boundingBox();
+        expect(sourceTitle.x).toBeCloseTo(right.x, 0);
       }
       await expect(original).toBeVisible();
-      const compare = original.getByRole('img', { name: '咖啡杯 · 商品实拍' });
+      const compare = original.getByRole('img', { name: `${product.name} · 商品实拍` });
       await original.getByRole('button', { name: '查看实拍 2' }).click();
       await expect(compare).toHaveAttribute('src', /detail-photo/);
       await expect.poll(() => compare.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+      expect(await compare.evaluate((img) => img.naturalWidth / img.naturalHeight)).toBeLessThan(1);
+      await expect(compare).toHaveCSS('object-fit', 'contain');
       if (!hasTouch) await compare.hover();
       await expect(originalPreview).toHaveCSS('opacity', '1');
       if (hasTouch) await originalPreview.tap();
@@ -285,6 +402,35 @@ try {
       await page.screenshot({ path: resolve(output, `asset-comparison-${width}.png`) });
       await page.keyboard.press('Escape');
       await expect(open).toBeFocused();
+
+      if (hasTouch) {
+        await page.locator('dialog.batch-drawer').getByRole('button', { name: '关闭', exact: true }).click();
+      }
+      await nav('快捷生成');
+      const filePreview = page.getByRole('button', { name: `查看 ${result.label}` });
+      await filePreview.click();
+      const file = detail.getByText('文件信息', { exact: true });
+      const copy = detail.getByRole('button', { name: '复制文件名' });
+      await expect(file).toBeVisible();
+      await expect(copy).toBeHidden();
+      if (!hasTouch) {
+        await original.getByRole('button', { name: '查看实拍 2' }).click();
+        await expect.poll(() => original.getByRole('img').evaluate((img) => img.naturalHeight)).toBe(1540);
+        await page.mouse.move(0, 0);
+      }
+      await page.screenshot({ path: resolve(output, `asset-detail-${width}.png`) });
+      await file.focus();
+      await page.keyboard.press('Enter');
+      await expect(detail.getByText(`原文件名：${result.label}`)).toBeVisible();
+      await expect(copy).toBeVisible();
+      if (!hasTouch) {
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+        await copy.click();
+        await expect(detail.getByRole('status')).toHaveText('已复制文件名');
+        expect(await page.evaluate(() => globalThis.navigator.clipboard.readText())).toBe(result.label);
+      }
+      await page.keyboard.press('Escape');
+      await expect(filePreview).toBeFocused();
       expect(errors).toEqual([]);
       await page.close();
       console.log(`${width}px batch row and asset comparison passed`);
@@ -301,6 +447,23 @@ try {
       await expect(editor.getByRole('button', { name: '参考素材' })).toBeVisible();
       await expect(editor.getByRole('button', { name: '使用公共设置' })).toBeVisible();
       await page.screenshot({ path: resolve(output, `batch-editing-${width}.png`) });
+      const trigger = editor.getByRole('button', { name: /^画面规格.*2 张$/ });
+      await trigger.click();
+      const settings = editor.getByRole('group', { name: '画面规格', exact: true });
+      await expect(settings).toBeInViewport({ ratio: 1 });
+      await expect(settings.getByRole('group', { name: '画面比例' })).toBeVisible();
+      await expect(editor.getByRole('button', { name: /^生成张数/ })).toHaveCount(0);
+      const count = settings.getByRole('group', { name: '生成张数' }).getByRole('button', { name: '4 张' });
+      await count.click();
+      await expect(count).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('button', { name: '生成 5 张图片' })).toBeVisible();
+      await page.screenshot({ path: resolve(output, `batch-image-settings-${width}.png`) });
+      await page.keyboard.press('Escape');
+      await expect(settings).toHaveCount(0);
+      await expect(editor.getByRole('button', { name: /^画面规格.*4 张$/ })).toBeFocused();
+      await editor.getByRole('button', { name: /^画面规格.*4 张$/ }).click();
+      await settings.getByRole('button', { name: '2 张' }).click();
+      await page.keyboard.press('Escape');
       await editor.getByRole('button', { name: '使用公共设置' }).click();
       await expect(editor.getByRole('button', { name: '使用公共设置' })).toHaveCount(0);
       await expect(editor.getByRole('textbox', { name: '提示词' })).toHaveText('展示商品细节');
@@ -324,23 +487,22 @@ try {
       const input = page.getByRole('searchbox', { name: searchName });
       const field = input.locator('..');
       await input.click();
-      await expect(field).toHaveCSS('border-color', 'rgb(82, 126, 61)');
+      await expect(field).toHaveCSS('border-color', 'rgb(255, 255, 255)');
       await expect(field).toHaveCSS('height', '40px');
       await expect(input).toHaveCSS('outline-style', 'none');
       await page.keyboard.press('Shift+Tab');
       await page.keyboard.press('Tab');
       await expect(input).toBeFocused();
-      await expect(field).toHaveCSS('border-color', 'rgb(82, 126, 61)');
+      await expect(field).toHaveCSS('border-color', 'rgb(255, 255, 255)');
       await page.screenshot({ path: resolve(output, `${key}-${width}.png`) });
     }
     await nav('批量制作');
     const list = page.getByRole('list', { name: '生成项清单' });
     const specs = list.locator('.batch-item-specs');
     await expect(specs).toHaveText(['1:1 · 1K · 1 张', '16:9 · 1K · 2 张']);
-    await page.getByRole('button', { name: '调整公共设置' }).click();
-    await page.getByText('查看各项提示词来源', { exact: true }).click();
-    await expect(page.getByText('沿用公共默认', { exact: true })).toBeVisible();
-    await expect(page.getByText('已单独调整', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /^公共设置/ }).click();
+    await expect(page.getByRole('textbox', { name: '提示词', exact: true })).toHaveAttribute('rows', '3');
+    await expect(page.getByText('提示词来源', { exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: '关闭', exact: true }).click();
     const [firstSpec, secondSpec] = await Promise.all([specs.first().boundingBox(), specs.last().boundingBox()]);
     expect(firstSpec.x).toBeCloseTo(secondSpec.x);
@@ -387,9 +549,9 @@ try {
     await expect.poll(() => drafts[0].parameters).toMatchObject({
       provider: 'gpt-image', model: 'gpt-image-2', quality: 'low',
     });
-    const template = page.getByRole('button', { name: '应用模板' });
+    const template = page.getByRole('button', { name: '创作设置' });
     await template.click();
-    const templates = page.getByRole('group', { name: '应用公司模板' });
+    const templates = page.getByRole('group', { name: '创作设置' });
     const templateOption = templates.getByRole('radio', { name: '商品棚拍 · V1' });
     await expect(templateOption).toBeVisible();
     await page.keyboard.press('Escape');
@@ -397,29 +559,22 @@ try {
     await template.click();
     await templateOption.check();
     await templates.getByRole('button', { name: '确认应用' }).click();
-    await expect(page.getByRole('button', { name: '切换模板 · V1' })).toBeVisible();
+    await expect(templates).toHaveCount(0);
     await expect(prompt).toHaveText('柔和侧光');
     await expect(page.getByRole('button', { name: '快捷词', exact: true })).toHaveCount(0);
-    const more = page.getByRole('button', { name: '更多灵感', exact: true });
-    await more.click();
-    const cards = page.getByRole('group', { name: '更多灵感' });
-    await cards.getByRole('button', { name: '自然质感' }).click();
-    await expect(more).toBeFocused();
-    await expect(prompt).toHaveText('柔和侧光\n保留商品的自然质感。');
+    await expect(page.getByRole('button', { name: '更多灵感', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: '白底棚拍', exact: true }).click();
+    const appendedPrompt = '柔和侧光\n纯白背景，柔和侧光，保留实拍商品外观。';
+    await expect(prompt).toHaveText(appendedPrompt);
     const inspiration = page.getByRole('dialog', { name: '案例灵感' });
-    await more.click();
-    await cards.getByRole('button', { name: '浏览案例灵感' }).click();
-    await expect(inspiration.getByRole('searchbox', { name: '搜索案例名称或来源' })).toBeVisible();
-    await inspiration.getByRole('button', { name: '添加为参考' }).click();
-    await expect(inspiration).toHaveCount(0);
-    await expect(prompt).toHaveText('柔和侧光\n保留商品的自然质感。');
     await material.click();
     const materialMenu = page.getByRole('menu', { name: '添加素材' });
     await expect(materialMenu.getByRole('menuitem')).toHaveText(['选择商品实拍', '从案例灵感选取', '本地上传', '任务作品']);
     await materialMenu.getByRole('menuitem', { name: '从案例灵感选取' }).click();
-    await expect(inspiration).toBeVisible();
-    await page.keyboard.press('Escape');
+    await expect(inspiration.getByRole('searchbox', { name: '搜索案例名称或来源' })).toBeVisible();
+    await inspiration.getByRole('button', { name: '添加为参考' }).click();
     await expect(inspiration).toHaveCount(0);
+    await expect(prompt).toHaveText(appendedPrompt);
     await material.click();
     await materialMenu.getByRole('menuitem', { name: '选择商品实拍' }).click();
     const photos = page.getByRole('dialog', { name: '选择商品实拍' });

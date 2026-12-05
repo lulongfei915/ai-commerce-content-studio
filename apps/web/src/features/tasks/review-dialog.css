@@ -33,7 +33,7 @@
   font-size: 22px;
 }
 .studio-dialog:has(> .review-dialog-body) > header button:hover {
-  background: #eff2ee;
+  background: var(--color-surface-hover);
 }
 .review-dialog-body {
   display: grid;
@@ -68,22 +68,22 @@
 .review-dialog-status {
   padding: 4px 8px;
   border-radius: 5px;
-  background: #eff2ee;
+  background: var(--color-surface);
   color: var(--work-muted);
   font-size: 12px;
   font-weight: 650;
 }
 .review-dialog-status[data-status='pending_review'] {
-  background: #fcf1db;
-  color: #745015;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 .review-dialog-status[data-status='approved'] {
-  background: #e7f1df;
-  color: #365531;
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 .review-dialog-status[data-status='rejected'] {
-  background: #fbefea;
-  color: #843f32;
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
 }
 .review-comparison {
   display: grid;
@@ -111,7 +111,7 @@
   overflow: hidden;
   border: 1px solid var(--work-line);
   border-radius: 8px;
-  background: #eceee9;
+  background: var(--color-surface);
   object-fit: contain;
 }
 .review-media img {
@@ -130,7 +130,7 @@
   height: 26px;
   border: 1px solid var(--work-line);
   border-radius: 5px;
-  background: #fff;
+  background: var(--color-surface);
 }
 .review-comparison[data-zoom] {
   grid-template-columns: minmax(0, 1fr);
@@ -161,8 +161,8 @@
   min-height: 32px;
 }
 .studio-dialog .review-photo-options button[aria-pressed='true'] {
-  background: #e7f1df;
-  border-color: #91a888;
+  background: var(--color-accent-selected);
+  border-color: var(--color-focus);
   font-weight: 650;
 }
 .review-dialog-form {
@@ -219,7 +219,7 @@
   transform: translateY(-2px) rotate(45deg);
 }
 .review-dialog-form .review-revocation summary:hover {
-  background: #eff2ee;
+  background: var(--color-surface-hover);
 }
 .review-dialog-form .review-revocation-fields {
   display: flex;
@@ -235,12 +235,12 @@
 .studio-dialog .review-dialog-form .review-revocation-fields button {
   min-height: 36px;
   max-width: 100%;
-  border-color: #e4c5c0;
-  color: var(--work-error, #a1392f);
+  border-color: var(--color-danger);
+  color: var(--work-error, var(--color-danger));
   font-size: 13px;
 }
 .studio-dialog .review-dialog-form .review-revocation-fields button:enabled:hover {
-  background: #fbefea;
+  background: var(--color-danger-bg);
 }
 .studio-dialog .review-dialog-form .review-revocation-fields input {
   min-height: 36px;
@@ -253,7 +253,7 @@
   gap: 8px 16px;
   padding: 12px 22px;
   border-top: 1px solid var(--work-line);
-  background: #f8faf6;
+  background: var(--color-surface);
 }
 .review-dialog-footer small {
   color: var(--work-muted);

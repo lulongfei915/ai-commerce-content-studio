@@ -1,5 +1,7 @@
 import { useId, useState } from 'react';
-import { ClockCircleOutlined, FullscreenOutlined, PictureOutlined } from '@ant-design/icons';
+import {
+  ClockCircleOutlined, CopyOutlined, DownloadOutlined, FullscreenOutlined, PictureOutlined, RightOutlined,
+} from '@ant-design/icons';
 
 import { Modal } from '../../shared/ui/Modal';
 import { canPreviewVideo, type Session } from '../auth/session';
@@ -31,7 +33,8 @@ function PreviewableImage({ image, onPreview }: {
   );
 }
 
-export function AssetDetailDrawer({ item, task, session, refresh, onClose, showVersionTools, showOriginalName, positionId }: {
+export function AssetDetailDrawer({ item, task, session, refresh, onClose, showVersionTools, showOriginalName,
+  positionId, resultInfo }: {
   item: TaskResult;
   task: Task;
   session: Session;
@@ -40,12 +43,14 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
   showVersionTools?: boolean;
   showOriginalName?: boolean;
   positionId?: string;
+  resultInfo?: { download?: string; submitter?: string | null; protection?: string };
 }) {
   const [asset, setAsset] = useState(item);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
   const [source, setSource] = useState<string>();
   const [comparison, setComparison] = useState(false);
   const [enlarged, setEnlarged] = useState<DetailImage>();
+  const [copyStatus, setCopyStatus] = useState('');
   const groupId = useId();
   const product = task.products.find((entry) => entry.id === asset.product_id);
   const photo = product?.photos.find((entry) => entry.file_id === source) ?? product?.photos[0];
@@ -55,21 +60,41 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
     ? resultPreview(asset.task_id, asset.version_id, asset.file_version, asset.version) : undefined;
   const canReview = canReviewResult(asset, session);
 
+  async function copyName() {
+    try {
+      await navigator.clipboard.writeText(asset.label);
+      setCopyStatus('已复制文件名');
+    } catch {
+      setCopyStatus('无法自动复制，请选中文件名复制。');
+    }
+  }
+
   return (
-    <Modal title="素材详情" onClose={onClose} className="asset-detail-drawer" dismissOnBackdrop>
-      <div className="asset-detail-body">
-        <div className="asset-detail-heading">
-          <div>
-            <h3>{product?.name || asset.sku || purpose}</h3>
+    <Modal title="素材详情" onClose={onClose} className="asset-detail-drawer" dismissOnBackdrop
+      header={(
+        <>
+          <div className="asset-detail-heading">
+            <div className="asset-detail-title">
+              <h2>{product?.name || asset.sku || purpose}</h2>
+              <span className="review-dialog-status" data-status={asset.status}>
+                {asset.status === 'pending_review' && <ClockCircleOutlined aria-hidden="true" />}
+                {statusLabel[asset.status] ?? asset.status}
+              </span>
+            </div>
             <p className="work-muted">
-              {[product?.sku || asset.sku, purpose, `版本 V${asset.version}`].filter(Boolean).join(' · ')}
+              {[product?.sku || asset.sku, purpose, `V${asset.version}`, resultInfo?.submitter, resultInfo?.protection]
+                .filter(Boolean).join(' · ')}
             </p>
           </div>
-          <span className="review-dialog-status" data-status={asset.status}>
-            {asset.status === 'pending_review' && <ClockCircleOutlined aria-hidden="true" />}
-            {statusLabel[asset.status] ?? asset.status}
-          </span>
-        </div>
+          {resultInfo?.download && (
+            <a className="studio-media-download" href={resultInfo.download} download
+              aria-label="下载原图" title="下载原图">
+              <DownloadOutlined aria-hidden="true" /> <span>下载原图</span>
+            </a>
+          )}
+        </>
+      )}>
+      <div className="asset-detail-body">
         <div className="asset-detail-switch" role="group" aria-label="预览内容">
           <button type="button" aria-pressed={!comparison} aria-controls={`${groupId}-result`}
             onClick={() => setComparison(false)}>成果</button>
@@ -111,8 +136,14 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
         </div>
         {showOriginalName && (
           <details className="asset-detail-file">
-            <summary>文件信息</summary>
-            <p className="work-muted">原文件名：{asset.label}</p>
+            <summary><RightOutlined aria-hidden="true" />文件信息</summary>
+            <div className="asset-detail-filename">
+              <p className="work-muted">原文件名：{asset.label}</p>
+              <button type="button" aria-label="复制文件名" title="复制文件名" onClick={() => void copyName()}>
+                <CopyOutlined aria-hidden="true" />
+              </button>
+            </div>
+            <p className="asset-detail-copy-status work-muted" role="status">{copyStatus}</p>
           </details>
         )}
         <VersionActions id={asset.version_id} task={task} session={session}

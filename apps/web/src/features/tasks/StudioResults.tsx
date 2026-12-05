@@ -1,16 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircleFilled,
   CheckOutlined,
   DeleteOutlined,
   DiffOutlined,
   DownloadOutlined,
-  PictureOutlined,
+  EllipsisOutlined,
+  EyeOutlined,
+  PlayCircleOutlined,
   SafetyOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons';
 import { ApiError } from '../../shared/api/client';
-import { Tooltip } from 'antd';
+import { Dropdown, Tooltip, type MenuProps } from 'antd';
+import { CardPreviewImage } from '../../shared/ui/CardPreviewImage';
+import '../../shared/ui/media-tile.css';
 import { Modal } from '../../shared/ui/Modal';
 import { actionError } from '../creation/api';
 import {
@@ -30,7 +34,6 @@ type Artwork = {
   id: string;
   name: string;
   shortName?: string;
-  type: string;
   media: string;
   status: string;
   src?: string;
@@ -40,6 +43,11 @@ type Artwork = {
   style?: string;
   caption?: string;
   submitter?: string | null;
+  duration?: number | null;
+};
+const protectionLabels = {
+  under_review: '已送审，暂不可删除',
+  adopted: '解除采用后可删除',
 };
 type RemovalNotice = {
   dismissAt: number;
@@ -58,7 +66,6 @@ const examples: Artwork[] = [
   {
     id: 'minimal',
     name: '轻行系列 · 氛围主图',
-    type: '商品主图',
     style: 'minimal',
     src: white,
     caption: '轻一点，自在一点',
@@ -66,7 +73,6 @@ const examples: Artwork[] = [
   {
     id: 'editorial',
     name: '城市轻行 · 创意主图',
-    type: '商品主图',
     style: 'editorial',
     src: studio,
     caption: 'MOVE\nYOUR\nEVERYDAY.',
@@ -74,7 +80,6 @@ const examples: Artwork[] = [
   {
     id: 'detail',
     name: '细节之美 · 鞋面特写',
-    type: '详情素材',
     style: 'detail',
     src: white,
     caption: '好看，也经得起细看。',
@@ -82,7 +87,6 @@ const examples: Artwork[] = [
   {
     id: 'square',
     name: '轻行系列 · 商品全貌',
-    type: '详情素材',
     style: 'square',
     src: studio,
     caption: 'A CLOSER LOOK / 02',
@@ -92,12 +96,10 @@ const examples: Artwork[] = [
 function Preview({ item }: { item: Artwork }) {
   return (
     <span className={`studio-art ${item.style ?? ''}`}>
-      {item.src && item.media === 'image' ? (
-        <img alt={item.name} src={item.src} />
-      ) : item.media === 'video' ? (
+      {item.media === 'video' ? (
         <VideoCameraOutlined />
       ) : (
-        <PictureOutlined />
+        <CardPreviewImage src={item.src} alt={item.name} />
       )}
       {item.caption && <strong>{item.caption}</strong>}
       {item.style === 'minimal' && <small>THE EVERYDAY COLLECTION</small>}
@@ -105,6 +107,62 @@ function Preview({ item }: { item: Artwork }) {
     </span>
   );
 }
+
+function ResultMenu({ download, onRemove, disabled }: {
+  download?: string;
+  onRemove?: () => void;
+  disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const downloadLink = useRef<HTMLAnchorElement>(null);
+  const items: MenuProps['items'] = [];
+  if (download) items.push({
+    key: 'download',
+    label: <a ref={downloadLink} href={download} download tabIndex={-1}>下载原图</a>,
+    icon: <DownloadOutlined aria-hidden="true" />,
+  });
+  if (download && onRemove) items.push({ type: 'divider' });
+  if (onRemove) items.push({
+    key: 'delete', label: '删除结果', danger: true, disabled,
+    icon: <DeleteOutlined aria-hidden="true" />,
+  });
+
+  function closeMenu() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  return (
+    <span onKeyDown={(event) => {
+      if (open && event.key === 'Escape') {
+        event.stopPropagation();
+        closeMenu();
+      }
+    }}>
+      <Dropdown
+        autoFocus
+        destroyOnHidden
+        open={open}
+        onOpenChange={setOpen}
+        placement="bottomRight"
+        trigger={['click']}
+        menu={{ items, onClick: ({ key, domEvent }) => {
+          if (domEvent.type === 'keydown') domEvent.preventDefault();
+          closeMenu();
+          if (key === 'delete') onRemove?.();
+          if (key === 'download' && !(domEvent.target as Element).closest('a')) downloadLink.current?.click();
+        } }}
+      >
+        <button ref={trigger} type="button" aria-label="更多操作" title="更多操作"
+          aria-haspopup="menu" aria-expanded={open}>
+          <EllipsisOutlined aria-hidden="true" />
+        </button>
+      </Dropdown>
+    </span>
+  );
+}
+
 export function StudioResults({
   results,
   taskId,
@@ -235,10 +293,10 @@ export function StudioResults({
               content,
             ].filter(Boolean).join(' · ')
           : undefined,
-        type,
         media: result.media,
         status: result.status,
         submitter: result.submitter_name,
+        duration: result.duration,
         version: result.version,
         src:
           result.previewable && result.file_version
@@ -302,10 +360,17 @@ export function StudioResults({
   }
   for (const item of remaining.values()) cards.push({ id: item.id, item });
   const picked = gallery.filter((item) => selected.includes(item.id));
+  const versionCount = new Map<string, number>();
+  for (const { assetId } of gallery) {
+    if (assetId) versionCount.set(assetId, (versionCount.get(assetId) ?? 0) + 1);
+  }
+  const focusedItem = preview.length === 1 ? preview[0] : undefined;
   const singleImage = preview.length === 1 && preview[0].media === 'image' ? preview[0] : undefined;
   const detail = singleImage?.assetId
     ? results.find((item) => item.version_id === singleImage.id)
     : undefined;
+  const removal = focusedItem && removalById.get(focusedItem.id);
+  const protection = removal === 'under_review' || removal === 'adopted' ? protectionLabels[removal] : undefined;
   return (
     <section id="studio-results" className="studio-results" aria-label="创作结果"
       data-comparing={comparing}>
@@ -381,35 +446,20 @@ export function StudioResults({
         </div>
       </header>
       <div className="studio-result-grid">
-        {cards.map(({ id, item, slot }) => (
+        {cards.map(({ id, item, slot }) => {
+          const download = session && taskId && !loadingScope ? item?.download : undefined;
+          const removable = Boolean(session && taskId && removalById.get(id) === 'allowed');
+          const openPreview = item && ((event: React.MouseEvent<HTMLButtonElement>) => {
+            event.currentTarget.focus({ preventScroll: true });
+            setPreview([item]);
+          });
+          return (
           <article
             key={id}
-            className="studio-result-card"
+            className="studio-result-card media-tile"
             data-asset-id={item?.assetId}
             data-version-id={item?.assetId ? item.id : undefined}
           >
-            {session && taskId && (item?.download || removalById.get(id) === 'allowed') && (
-              <div className="studio-result-actions" data-preview={Boolean(item)}>
-                {item?.download && !loadingScope && (
-                  <Tooltip title="下载原图" trigger={['hover', 'focus']}>
-                    <a className="studio-result-download" href={item.download} download aria-label="下载原图">
-                      <DownloadOutlined aria-hidden="true" />
-                    </a>
-                  </Tooltip>
-                )}
-                {removalById.get(id) === 'allowed' && (
-                  <button type="button" className="studio-result-delete"
-                    aria-label="删除结果" title="删除结果" disabled={changing || loadingScope}
-                    onClick={() => {
-                      const mediaLabel = slot?.media === 'video' ? '视频' : '图片';
-                      const label = item?.shortName ?? item?.name ?? `${mediaLabel} ${(slot?.index ?? 0) + 1}`;
-                      void removeResult(id, label);
-                    }}>
-                    <DeleteOutlined aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            )}
             {slot && (
               <StudioImagePlaceholder
                 slot={slot}
@@ -424,14 +474,16 @@ export function StudioResults({
                   className="studio-preview"
                   aria-label={`查看 ${item.name}`}
                   aria-haspopup="dialog"
-                  onClick={() => setPreview([item])}
+                  onClick={openPreview}
                 >
                   <Preview item={item} />
                 </button>
-                <span className="studio-type">
-                  {item.media === 'video' ? <VideoCameraOutlined /> : <PictureOutlined />}{' '}
-                  {item.type}
-                </span>
+                {item.media === 'video' && (
+                  <span className="studio-result-video">
+                    <PlayCircleOutlined aria-hidden="true" />
+                    {item.duration != null && `${Math.floor(item.duration / 60)}:${String(Math.floor(item.duration % 60)).padStart(2, '0')}`}
+                  </span>
+                )}
                 {comparing && (
                   <button
                     type="button"
@@ -450,28 +502,40 @@ export function StudioResults({
                     {selected.includes(item.id) && <CheckOutlined aria-hidden="true" />}
                   </button>
                 )}
-                <footer>
+                <div className="studio-result-caption">
                   <b title={item.name}>{item.shortName ?? item.name}</b>
-                  {item.submitter && <small className="studio-result-submitter" title={item.submitter}>{item.submitter}</small>}
-                  <div>
-                    <span>
-                      {item.status === 'example'
-                        ? '原型示例'
-                        : (statusLabel[item.status] ?? item.status)}
-                    </span>
-                    {item.version && <small>V{item.version}</small>}
-                  </div>
-                  {removalById.get(id) === 'under_review' && (
-                    <small className="studio-result-protection">已送审，暂不可删除</small>
+                  {item.version && item.assetId && (versionCount.get(item.assetId) ?? 0) > 1 && (
+                    <span className="studio-result-version">V{item.version}</span>
                   )}
-                  {removalById.get(id) === 'adopted' && (
-                    <small className="studio-result-protection">解除采用后可删除</small>
-                  )}
-                </footer>
+                  <span className="studio-result-status" data-status={item.status}>
+                    {item.status === 'example' ? '原型示例' : (statusLabel[item.status] ?? item.status)}
+                  </span>
+                </div>
               </>
             )}
+            {(openPreview || download || removable) && (
+              <div className="studio-result-actions media-tile-actions">
+                {openPreview && (
+                  <Tooltip title="预览" trigger={['hover', 'focus']}>
+                    <button type="button" aria-label="预览" aria-haspopup="dialog" onClick={openPreview}>
+                      <EyeOutlined aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                )}
+                {(download || removable) && (
+                  <ResultMenu download={download} disabled={changing || loadingScope}
+                    onRemove={removable ? () => {
+                      const mediaLabel = slot?.media === 'video' ? '视频' : '图片';
+                      const label = item?.shortName ?? item?.name ?? `${mediaLabel} ${(slot?.index ?? 0) + 1}`;
+                      void removeResult(id, label);
+                    } : undefined}
+                  />
+                )}
+              </div>
+            )}
           </article>
-        ))}
+          );
+        })}
       </div>
       {!cards.length && <p className="studio-empty">{loadingScope ? '正在读取创作结果…' : '暂无符合条件的结果'}</p>}
       {(notice || removalError) && (
@@ -505,10 +569,32 @@ export function StudioResults({
           onClose={() => setPreview([])}
           showVersionTools
           showOriginalName={Boolean(singleImage?.shortName)}
+          resultInfo={{ download: singleImage?.download, submitter: singleImage?.submitter, protection }}
         />
+      ) : focusedItem ? (
+        <Modal title={focusedItem.name} onClose={() => setPreview([])} className="studio-media-dialog" dismissOnBackdrop>
+          <div className="studio-media-preview">
+            {focusedItem.media === 'video' && focusedItem.src && canPlayVideo ? (
+              <video src={focusedItem.src} preload="none" controls aria-label={focusedItem.name} />
+            ) : focusedItem.media === 'image' ? (
+              <CardPreviewImage src={taskId && focusedItem.src ? `${focusedItem.src}&detailed=true` : focusedItem.src}
+                alt={focusedItem.name} />
+            ) : <Preview item={focusedItem} />}
+          </div>
+          <div className="studio-media-meta">
+            {focusedItem.submitter && <span>{focusedItem.submitter}</span>}
+            {focusedItem.version && <span>V{focusedItem.version}</span>}
+            {protection && <span>{protection}</span>}
+            {focusedItem.download && (
+              <a className="studio-media-download" href={focusedItem.download} download>
+                <DownloadOutlined aria-hidden="true" /> 下载原图
+              </a>
+            )}
+          </div>
+        </Modal>
       ) : !!preview.length && (
         <Modal
-          title={preview.length === 1 ? preview[0].name : '并排对比'}
+          title="并排对比"
           onClose={() => setPreview([])}
         >
           <div className="studio-comparison">

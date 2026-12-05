@@ -1,7 +1,7 @@
 .studio-dialog.asset-detail-drawer {
-  --asset-detail-gutter: 24px;
+  --asset-detail-gutter: 28px;
   inset: 0 0 0 auto;
-  width: min(860px, 100%);
+  width: min(100%, clamp(860px, 68vw, 1120px));
   max-width: 100%;
   height: 100dvh;
   max-height: 100dvh;
@@ -10,36 +10,39 @@
   overflow: hidden;
   border: 0;
   border-radius: 0;
-  background: #fff;
+  background: var(--color-surface);
 }
 .studio-dialog.asset-detail-drawer[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 .studio-dialog.asset-detail-drawer::backdrop {
-  background: #25322555;
-  backdrop-filter: blur(3px);
+  background: color-mix(in srgb, var(--color-overlay) 75%, transparent);
+  backdrop-filter: blur(1px);
 }
 .studio-dialog.asset-detail-drawer > header {
-  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: nowrap;
   margin: 0;
-  padding: 16px var(--asset-detail-gutter) 12px;
+  padding: 22px var(--asset-detail-gutter) 24px;
 }
 .studio-dialog.asset-detail-drawer > header button {
-  width: 32px;
-  min-height: 32px;
+  flex: none;
+  width: 40px;
+  min-height: 40px;
   padding: 0;
   border-color: transparent;
   color: var(--work-muted);
   font-size: 22px;
 }
 .studio-dialog.asset-detail-drawer > header button:hover {
-  background: #eff2ee;
+  background: var(--color-surface-hover);
 }
 .asset-detail-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 10px;
+  gap: 20px;
   overflow: auto;
   overscroll-behavior: contain;
   padding: 0 var(--asset-detail-gutter) 20px;
@@ -49,10 +52,11 @@
   position: relative;
   display: grid;
   place-items: center;
-  height: min(52dvh, 380px);
+  height: clamp(180px, 55dvh, 490px);
   overflow: hidden;
   border-radius: 8px;
-  background: #eceee9;
+  background: var(--color-bg-canvas);
+  box-shadow: inset 0 0 0 1px var(--color-border-subtle);
   color: var(--work-muted);
 }
 .asset-detail-preview :is(img, video) {
@@ -72,13 +76,13 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid #ffffff66;
-  background: #171a18e0;
-  color: #fff;
+  border: 1px solid var(--color-media-border);
+  background: var(--color-media-overlay);
+  color: var(--color-media-text);
   font-size: 18px;
 }
 .studio-dialog .asset-detail-expand:hover {
-  background: #171a18;
+  background: var(--color-media-hover);
 }
 @media (hover: hover) and (pointer: fine) {
   .asset-detail-preview:not(:hover) .asset-detail-expand:not(:focus-visible) {
@@ -102,7 +106,7 @@
   box-shadow: none;
 }
 .studio-dialog.asset-image-lightbox::backdrop {
-  background: #0a0b0beb;
+  background: var(--color-overlay);
 }
 .asset-image-lightbox > img {
   display: block;
@@ -121,66 +125,138 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  border-color: #ffffff33;
+  border-color: var(--color-media-border);
   border-radius: 50%;
-  background: #202421;
-  color: #fff;
+  background: var(--color-media-overlay);
+  color: var(--color-media-text);
   font-size: 30px;
   line-height: 1;
 }
 .studio-dialog.asset-image-lightbox > header button:hover {
-  background: #353a36;
+  background: var(--color-media-hover);
 }
 .studio-dialog .asset-detail-expand:focus-visible,
 .studio-dialog.asset-image-lightbox > header button:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--color-media-text);
   outline-offset: -4px;
 }
 .asset-detail-heading {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.asset-detail-title {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-block: 10px;
-  border-bottom: 1px solid #e4e9e1;
+  gap: 4px 10px;
+}
+.studio-dialog .asset-detail-title h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.3;
 }
 .asset-detail-heading .review-dialog-status {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
+  padding: 3px 8px;
+  background: var(--color-surface-raised);
 }
-.asset-detail-body h3 { margin: 0; font-size: 15px; }
-.asset-detail-heading p, .asset-detail-file p { margin: 4px 0 0; font-size: 13px; }
-.asset-detail-compare { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; }
-.asset-detail-compare h3 { margin: 3px 0 8px; }
+.asset-detail-heading .review-dialog-status[data-status='candidate'],
+.asset-detail-heading .review-dialog-status[data-status='pending_review'] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+.asset-detail-heading .review-dialog-status[data-status='approved'] {
+  background: var(--color-success-bg);
+}
+.asset-detail-heading .review-dialog-status[data-status='rejected'] {
+  background: var(--color-danger-bg);
+}
+.asset-detail-heading p {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+.asset-detail-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.asset-detail-compare h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
 .asset-detail-switch { display: none; }
 .asset-detail-file {
-  padding: 9px 0;
-  border-block: 1px solid #e4e9e1;
-  overflow-wrap: anywhere;
+  padding-top: 4px;
+  border-top: 1px solid var(--color-border);
+  font-size: 13px;
 }
-.asset-detail-file summary { cursor: pointer; font-size: 13px; }
+.asset-detail-file summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 40px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.asset-detail-file summary::-webkit-details-marker { display: none; }
+.asset-detail-file summary:hover { background: var(--color-surface-hover); }
+.asset-detail-file summary:focus-visible {
+  outline: 2px solid var(--work-focus);
+  outline-offset: -2px;
+}
+.asset-detail-file[open] summary svg { transform: rotate(90deg); }
+.asset-detail-filename {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 0 8px;
+}
+.asset-detail-filename p { margin: 8px 0 0; }
+.studio-dialog .asset-detail-filename button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  padding: 0;
+}
+.studio-dialog .asset-detail-filename button:hover { background: var(--color-surface-hover); }
+.asset-detail-copy-status { margin: 6px 8px 0; }
+.asset-detail-copy-status:empty { margin: 0; }
+.asset-detail-drawer > header .studio-media-download {
+  min-height: 40px;
+  justify-content: center;
+}
 .asset-detail-photos { display: flex; flex-wrap: wrap; gap: 8px; }
 .asset-detail-source .asset-detail-photos { margin-top: 8px; }
 .studio-dialog .asset-detail-photos button { width: 54px; height: 54px; padding: 2px; }
 .asset-detail-photos button img { width: 100%; height: 100%; object-fit: cover; }
 .studio-dialog .asset-detail-photos button[aria-pressed='true'] {
   border-color: var(--work-focus);
-  background: #edf4e9;
+  background: var(--color-accent-selected);
 }
 .asset-detail-drawer .review-dialog-footer {
   padding: 16px var(--asset-detail-gutter) max(16px, env(safe-area-inset-bottom));
-  background: #fff;
+  background: var(--color-surface);
 }
 .asset-detail-drawer .review-dialog-actions { width: 100%; }
 .asset-detail-drawer .review-dialog-actions button { flex: 1; min-width: 0; }
 @media (max-width: 640px) {
-  .studio-dialog.asset-detail-drawer { --asset-detail-gutter: 14px; }
+  .studio-dialog.asset-detail-drawer { --asset-detail-gutter: 16px; }
+  .studio-dialog.asset-detail-drawer > header { padding-block: 16px; }
+  .studio-dialog .asset-detail-title h2 { font-size: 20px; }
+  .asset-detail-body { gap: 14px; }
+  .asset-detail-preview { height: clamp(160px, 46dvh, 380px); }
   .asset-detail-switch { display: flex; gap: 4px; }
   .studio-dialog .asset-detail-switch button { flex: 1; }
   .studio-dialog .asset-detail-switch button[aria-pressed='true'] {
-    background: #edf4e9;
+    background: var(--color-accent-selected);
     border-color: var(--work-focus);
     font-weight: 650;
   }
@@ -188,4 +264,8 @@
   .asset-detail-compare h3,
   .asset-detail-compare[data-comparison='false'] .asset-detail-source,
   .asset-detail-compare[data-comparison='true'] .asset-detail-result { display: none; }
+}
+@media (max-width: 420px) {
+  .asset-detail-drawer > header .studio-media-download { width: 40px; font-size: 16px; }
+  .asset-detail-drawer > header .studio-media-download > span:not(.anticon) { display: none; }
 }

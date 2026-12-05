@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { PlusOutlined } from '@ant-design/icons';
 import { Modal } from '../../shared/ui/Modal';
 import { apiWrite } from '../../shared/api/client';
@@ -71,6 +71,15 @@ export function DeliveryRequirements({
   const confirm = removed !== undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const fieldId = useId();
+  const addedRow = useRef<string>();
+
+  useLayoutEffect(() => {
+    if (!addedRow.current) return;
+    document.getElementById(`${fieldId}-${addedRow.current}`)?.focus();
+    addedRow.current = undefined;
+  }, [fieldId, rows]);
+
   function update(key: string, data: Partial<Row>) {
     setRows(rows.map((r) => (r.key === key ? { ...r, ...data } : r)));
   }
@@ -82,7 +91,9 @@ export function DeliveryRequirements({
       .map((r) => r.module.trim());
     let module = fields.module;
     for (let n = 2; names.includes(module); n++) module = `${fields.module}${n}`;
-    setRows([...rows, { ...fields, key: crypto.randomUUID(), product_id, module, count: 1 }]);
+    const key = crypto.randomUUID();
+    addedRow.current = key;
+    setRows([...rows, { ...fields, key, product_id, module, count: 1 }]);
   }
   async function submit() {
     if (busy) return;
@@ -146,7 +157,6 @@ export function DeliveryRequirements({
             </>
           ) : (
             <>
-              <p>按商品定义模块、数量与规格。每一张图片或视频单独采用，保留仍匹配的采用版本。</p>
               {rows.map((row, i) => (
                 <fieldset
                   key={row.key}
@@ -167,6 +177,8 @@ export function DeliveryRequirements({
                     <label>
                       商品
                       <select
+                        className="requirement-product"
+                        title={task.products.find((p) => p.id === row.product_id)?.name}
                         value={row.product_id}
                         onChange={(e) => update(row.key, { product_id: e.target.value })}
                       >
@@ -197,24 +209,14 @@ export function DeliveryRequirements({
                         ))}
                       </select>
                     </label>
-                    <label>
+                    <label className="requirement-module">
                       模块名称
                       <input
+                        id={`${fieldId}-${row.key}`}
                         required
                         maxLength={40}
                         value={row.module}
                         onChange={(e) => update(row.key, { module: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      数量
-                      <input
-                        type="number"
-                        required
-                        min={1}
-                        max={6}
-                        value={row.count || ''}
-                        onChange={(e) => update(row.key, { count: Number(e.target.value) })}
                       />
                     </label>
                     <label>
@@ -265,33 +267,39 @@ export function DeliveryRequirements({
                         ))}
                       </select>
                     </label>
-                    {row.purpose === 'video' && (
-                      <label>
-                        视频总时长
-                        <select
-                          disabled={!row.ratio}
-                          value={row.duration ?? ''}
-                          onChange={(e) => update(row.key, { duration: Number(e.target.value) })}
-                        >
-                          {!row.ratio && <option value="">规格未指定</option>}
-                          {Array.from({ length: 27 }, (_, i) => i + 4).map((d) => (
-                            <option key={d} value={d}>
-                              {d} 秒
-                            </option>
-                          ))}
-                        </select>
+                    <div className="requirement-output">
+                      <label className="requirement-count">
+                        数量
+                        <input
+                          type="number"
+                          required
+                          min={1}
+                          max={6}
+                          value={row.count || ''}
+                          onChange={(e) => update(row.key, { count: Number(e.target.value) })}
+                        />
                       </label>
-                    )}
+                      {row.purpose === 'video' && (
+                        <label className="requirement-duration">
+                          视频总时长
+                          <select
+                            disabled={!row.ratio}
+                            value={row.duration ?? ''}
+                            onChange={(e) => update(row.key, { duration: Number(e.target.value) })}
+                          >
+                            {!row.ratio && <option value="">规格未指定</option>}
+                            {Array.from({ length: 27 }, (_, i) => i + 4).map((d) => (
+                              <option key={d} value={d}>
+                                {d} 秒
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
                   </div>
                 </fieldset>
               ))}
-              <div className="requirement-add">
-                {purposes.map((p) => (
-                  <button type="button" key={p} disabled={busy} onClick={() => add(p)}>
-                    <PlusOutlined aria-hidden="true" /> {{ main: '主图', detail: '详情模块', video: '视频' }[p]}
-                  </button>
-                ))}
-              </div>
             </>
           )}
         </div>
@@ -300,21 +308,32 @@ export function DeliveryRequirements({
             {error}
           </p>
         )}
-        <div className="work-actions company-editor-footer">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              if (!confirm) return onClose();
-              setRemoved(undefined);
-              setError('');
-            }}
-          >
-            {confirm ? '返回修改' : '取消'}
-          </button>
-          <button type="submit" className="work-primary" disabled={busy}>
-            {confirm ? '确认保存' : '核对并保存'}
-          </button>
+        <div className="company-editor-footer requirements-footer">
+          {!confirm && (
+            <div className="work-actions requirement-add" role="group" aria-label="新增交付要求">
+              {purposes.map((p) => (
+                <button type="button" key={p} disabled={busy} onClick={() => add(p)}>
+                  <PlusOutlined aria-hidden="true" /> {{ main: '主图', detail: '详情模块', video: '视频' }[p]}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="work-actions requirements-save">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (!confirm) return onClose();
+                setRemoved(undefined);
+                setError('');
+              }}
+            >
+              {confirm ? '返回修改' : '取消'}
+            </button>
+            <button type="submit" className="work-primary" disabled={busy}>
+              {confirm ? '确认保存' : '核对并保存'}
+            </button>
+          </div>
         </div>
       </form>
     </Modal>

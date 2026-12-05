@@ -76,7 +76,7 @@
 .workspace .delivery-toolbar-actions .work-primary:disabled {
   opacity: 1;
   border-color: var(--work-line);
-  background: #eef0ec;
+  background: var(--color-surface);
   color: var(--work-muted);
 }
 
@@ -88,7 +88,7 @@
 }
 
 .delivery-summary strong {
-  color: #426634;
+  color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -99,7 +99,7 @@
 }
 
 .delivery-summary input {
-  accent-color: #50763f;
+  accent-color: var(--color-focus);
 }
 
 .delivery-product > header {
@@ -146,24 +146,24 @@
 .delivery-badge {
   border-radius: 4px;
   padding: 2px 6px;
-  background: #eff1ed;
-  color: #566256;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
   font-size: 11px;
 }
 
 .delivery-badge[data-state='ready'] {
-  background: #e9f2e1;
-  color: #426634;
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 .delivery-badge[data-state='waiting'] {
-  background: #f5f0df;
-  color: #695728;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .delivery-badge[data-state='issue'] {
-  background: #f7ede9;
-  color: #844d3f;
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
 }
 
 .workspace button.delivery-picked {
@@ -177,14 +177,14 @@
   background: transparent;
   text-align: start;
 }
-.workspace button.delivery-picked:hover { background: #f2f5f1; }
+.workspace button.delivery-picked:hover { background: var(--color-surface-hover); }
 .delivery-picked-preview {
   display: grid;
   place-items: center;
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: 5px;
-  background: #eef0ee;
+  background: var(--color-surface);
 }
 .delivery-picked-preview img {
   width: 100%;
@@ -209,10 +209,10 @@
   min-height: 40px;
   padding: 0 10px;
   border-radius: 6px;
-  color: #426634;
+  color: var(--color-text-secondary);
   text-decoration: none;
 }
-.delivery-position-actions a:hover { background: #f3f7ee; }
+.delivery-position-actions a:hover { background: var(--color-surface-hover); }
 
 .delivery-position-actions {
   grid-row: 4;

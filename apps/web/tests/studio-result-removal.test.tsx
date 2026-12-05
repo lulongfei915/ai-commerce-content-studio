@@ -31,7 +31,8 @@ const failed = {
 
 async function removeResult(label: string) {
   const card = screen.getByText(label, { exact: true }).closest('article')!;
-  await act(async () => fireEvent.click(within(card).getByRole('button', { name: '删除结果' })));
+  fireEvent.click(within(card).getByRole('button', { name: '更多操作' }));
+  await act(async () => fireEvent.click(screen.getByRole('menuitem', { name: '删除结果' })));
 }
 
 function advanceTime(ms: number) {
@@ -45,8 +46,7 @@ test('removes one successful result and restores it without affecting its siblin
   const sibling = { ...image, version_id: 'sibling', label: '备选成品' };
   render(<StudioResults taskId="task" scope="mine" session={session} refresh={refresh}
     results={[image, sibling, failed]} />);
-  const card = screen.getByText('棚拍成品').closest('article')!;
-  fireEvent.click(within(card).getByRole('button', { name: '删除结果' }));
+  await removeResult('棚拍成品');
 
   await waitFor(() => expect(screen.queryByText('棚拍成品')).not.toBeInTheDocument());
   expect(screen.getByText('备选成品')).toBeVisible();
@@ -176,13 +176,18 @@ test.each([
 });
 
 test('shows deletion on failed outputs and explains protected results', () => {
-  const review = { ...image, version_id: 'review', removal: 'under_review' } as const;
-  const adopted = { ...image, version_id: 'delivery', removal: 'adopted' } as const;
+  const review = { ...image, version_id: 'review', label: '审核成品', removal: 'under_review' } as const;
+  const adopted = { ...image, version_id: 'delivery', label: '交付成品', removal: 'adopted' } as const;
   const colleague: TaskResult = { ...image, version_id: 'colleague', removal: null };
   render(<StudioResults taskId="task" scope="team" session={session} refresh={vi.fn()}
     results={[failed, review, adopted, colleague]} />);
-  expect(screen.getByRole('button', { name: '删除结果' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '更多操作' }));
+  expect(screen.getByRole('menuitem', { name: '删除结果' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '更多操作' }));
+  fireEvent.click(screen.getByRole('button', { name: '查看 审核成品' }));
   expect(screen.getByText('已送审，暂不可删除')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+  fireEvent.click(screen.getByRole('button', { name: '查看 交付成品' }));
   expect(screen.getByText('解除采用后可删除')).toBeVisible();
 });
 
@@ -191,7 +196,7 @@ test('keeps the card when a result enters review before deletion', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ detail: 'result_under_review' }, { status: 409 }));
   render(<StudioResults taskId="task" scope="mine" session={session} refresh={refresh}
     results={[image]} />);
-  fireEvent.click(screen.getByRole('button', { name: '删除结果' }));
+  await removeResult(image.label);
   expect(await screen.findByRole('alert')).toHaveTextContent('作品已送审，暂不可删除。');
   expect(screen.getByText('棚拍成品')).toBeVisible();
   expect(screen.queryByRole('button', { name: '撤销' })).not.toBeInTheDocument();

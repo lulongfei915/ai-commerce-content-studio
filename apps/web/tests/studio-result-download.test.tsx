@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 import type { Session } from '../src/features/auth/session';
 import { StudioResults } from '../src/features/tasks/StudioResults';
@@ -18,11 +18,15 @@ const image = {
   removal: 'allowed', downloadable: true,
 } as const;
 
-test('places the original image download before deletion for a completed candidate', () => {
+test('places download and deletion inside the result menu', () => {
   render(<StudioResults taskId="task" scope="mine" session={session} results={[image]} />);
   const card = within(screen.getByRole('article'));
-  const download = card.getByRole('link', { name: '下载原图' });
-  const remove = card.getByRole('button', { name: '删除结果' });
+  expect(card.queryByRole('link', { name: '下载原图' })).not.toBeInTheDocument();
+  expect(card.queryByRole('button', { name: '删除结果' })).not.toBeInTheDocument();
+  fireEvent.click(card.getByRole('button', { name: '更多操作' }));
+  const menu = within(screen.getByRole('menu'));
+  const download = menu.getByRole('link', { name: '下载原图' });
+  const remove = menu.getByRole('menuitem', { name: '删除结果' });
   expect(download).toHaveAttribute('download');
   expect(download).toHaveAttribute('href',
     '/api/v1/tasks/task/results/draft-image/download?file_version=2&source_version=3');
@@ -32,8 +36,34 @@ test('places the original image download before deletion for a completed candida
 test('keeps the download available when the version is protected from deletion', () => {
   const protectedImage = { ...image, removal: 'under_review' } as const;
   render(<StudioResults taskId="task" scope="mine" session={session} results={[protectedImage]} />);
-  expect(screen.getByRole('link', { name: '下载原图' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: '删除结果' })).not.toBeInTheDocument();
+  const more = screen.getByRole('button', { name: '更多操作' });
+  fireEvent.click(more);
+  expect(more).toHaveAttribute('aria-expanded', 'true');
+  expect(within(screen.getByRole('menu')).getByRole('link', { name: '下载原图' })).toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: '删除结果' })).not.toBeInTheDocument();
+});
+
+test('opens the same full image and original download from both preview controls', () => {
+  render(<StudioResults taskId="task" scope="mine" session={session}
+    results={[{ ...image, submitter_name: '运营同学' }]} />);
+  const card = within(screen.getByRole('article'));
+  expect(card.getByText('待选版')).toBeVisible();
+  expect(card.queryByText('运营同学')).not.toBeInTheDocument();
+  expect(card.queryByText('V3')).not.toBeInTheDocument();
+  for (const name of ['查看 棚拍成品', '预览']) {
+    const trigger = card.getByRole('button', { name });
+    fireEvent.click(trigger);
+    const dialog = within(screen.getByRole('dialog', { name: '棚拍成品' }));
+    expect(dialog.getByRole('img', { name: image.label })).toHaveAttribute(
+      'src', expect.stringContaining('detailed=true'),
+    );
+    expect(dialog.getByRole('link', { name: '下载原图' })).toHaveAttribute('href',
+      '/api/v1/tasks/task/results/draft-image/download?file_version=2&source_version=3');
+    expect(dialog.getByText('运营同学')).toBeVisible();
+    expect(dialog.getByText('V3')).toBeVisible();
+    fireEvent.click(dialog.getByRole('button', { name: '关闭' }));
+    expect(trigger).toHaveFocus();
+  }
 });
 
 test('hides download for a colleague image and a saving output', () => {
@@ -45,5 +75,6 @@ test('hides download for a colleague image and a saving output', () => {
   };
   render(<StudioResults taskId="task" scope="team" session={session} results={[colleague, saving]} />);
   expect(screen.getAllByRole('article')).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: '更多操作' })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: '下载原图' })).not.toBeInTheDocument();
 });
