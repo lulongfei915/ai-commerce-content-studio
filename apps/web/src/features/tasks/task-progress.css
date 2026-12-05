@@ -97,9 +97,63 @@
   background: #eef2ed;
 }
 
-.task-progress-head th:first-child { width: 28%; }
+.task-progress-head th:first-child { width: 32%; }
 .task-progress-table th[scope='row'] { font-weight: 400; }
-.task-progress-table h3 { margin: 0 0 4px; font-size: 14px; }
+.task-progress-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 3px 4px;
+}
+.task-progress-title, .task-progress-product {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.task-progress-title h3 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.task-progress-title h3, .task-progress-ellipsis, .task-progress-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-progress-product, .task-progress-status {
+  font-size: 12px;
+  line-height: 17px;
+}
+.task-progress-product-count { flex-shrink: 0; font-weight: 600; }
+.task-progress-status { flex: 0 0 auto; max-width: 40%; }
+.workspace .task-progress-details-trigger {
+  grid-area: 1 / 2 / span 2 / 3;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--work-muted);
+}
+.workspace .task-progress-details-trigger:is(:hover, :focus-visible, [aria-expanded='true']) {
+  background: #e7f1df;
+  color: #365c2c;
+}
+.task-progress-details {
+  width: min(320px, calc(100vw - 56px));
+  max-height: min(340px, 55vh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.task-progress-details ul {
+  margin: 8px 0 0;
+  padding-inline-start: 20px;
+}
+.task-progress-details li + li { margin-top: 4px; }
 .task-progress-action { text-align: right; }
 .task-progress-table .task-progress-empty { grid-column: 1 / -1; padding: 0; }
 .task-progress-empty .task-empty { border: 0; }
@@ -127,6 +181,8 @@
 
   .task-progress-table tbody :is(th, td) { width: auto; padding: 0; border: 0; }
   .task-progress-table tbody th { grid-column: 1 / -1; }
+  .task-progress-identity { grid-template-columns: minmax(0, 1fr) 40px; }
+  .workspace .task-progress-details-trigger { min-height: 40px; }
   .task-progress-label { display: block; color: var(--work-muted); font-size: 12px; }
   .task-progress-action { grid-column: 1 / -1; }
   .task-progress-buttons { grid-template-columns: max-content 40px; }

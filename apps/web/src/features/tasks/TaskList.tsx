@@ -5,6 +5,7 @@ import { useSearchPage } from '../../shared/ui/useSearchPage';
 import { listArchivedTasks, listTasks, purposeLabel, type TaskLifecycleAction } from './api';
 import { TaskEmpty } from './TaskEmpty';
 import { TaskLifecycleActions } from './TaskLifecycleActions';
+import { TaskListIdentity } from './TaskListIdentity';
 import './task-progress.css';
 
 const columns = ['制作内容', '制作中', '待审核', '已批准', '交付配齐'];
@@ -101,14 +102,10 @@ export function TaskList({
       ? products.filter(({ name, sku }) =>
         name.toLocaleLowerCase().includes(query) || sku.toLocaleLowerCase().includes(query))
       : [];
-    const visible = [...matched, ...products.filter((product) => !matched.includes(product))].slice(0, 2);
-    const productName = ({ name, sku }: { name: string; sku: string }) => `${name} · ${sku}`;
-    const productSummary = visible.length > 0 && (
-      <span title={products.map(productName).join(' / ')}>
-        {visible.map(productName).join(' / ')}
-        {products.length > visible.length ? ` 等 ${products.length} 件` : ''}
-      </span>
-    );
+    const ordered = matched.length
+      ? [...matched, ...products.filter((product) => !matched.includes(product))]
+      : products;
+    const productLabel = ({ name, sku }: { name: string; sku: string }) => `${name} · ${sku}`;
     const status = task.status === 'archived' ? '已归档' : task.status === 'draft' ? '草稿' : task.status;
     const contents = task.contents?.map((purpose) => purposeLabel[purpose]).join('、');
     const progress = task.progress;
@@ -126,11 +123,7 @@ export function TaskList({
       return (
         <tr key={task.id} role="row">
           <th scope="row" role="rowheader">
-            <h3>{task.name}</h3>
-            <div className="task-list-meta work-muted">
-              {productSummary}
-              <span>{status}</span>
-            </div>
+            <TaskListIdentity name={task.name} status={status} products={ordered.map(productLabel)} />
           </th>
           {columns.map((label, index) => (
             <td key={label} role="cell">
@@ -155,6 +148,13 @@ export function TaskList({
       );
     }
 
+    const visible = ordered.slice(0, 2);
+    const productSummary = visible.length > 0 && (
+      <span title={products.map(productLabel).join(' / ')}>
+        {visible.map(productLabel).join(' / ')}
+        {products.length > visible.length ? ` 等 ${products.length} 件` : ''}
+      </span>
+    );
     return (
       <article key={task.id} className="work-card work-row task-list-row">
         <div>
