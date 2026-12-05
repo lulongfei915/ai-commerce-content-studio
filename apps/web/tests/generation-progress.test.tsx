@@ -38,7 +38,7 @@ test.each([
   };
   render(<BatchList task={{ id: 'task', name: '咖啡杯', status: 'draft', version: 1, products: [], positions: [] }}
     items={[draft]} rows={[execution(status)]} selection={draft.id} results={[]}
-    busy={false} canCreate={false} onOpen={() => {}} onCopy={() => {}}
+    busy={false} canCreate={false} onOpen={() => {}} onRecord={() => {}} onCopy={() => {}}
     onImport={() => {}} onRemove={() => {}} />);
   expect(screen.getByText(label)).toBeVisible();
 });

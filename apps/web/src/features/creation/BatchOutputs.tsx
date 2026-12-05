@@ -6,7 +6,6 @@ import { statusLabel } from '../canvas/status';
 import { purposeLabel, type Task } from '../tasks/api';
 import { type Draft } from './api';
 import { AssetDetailDrawer } from '../tasks/AssetDetailDrawer';
-import { BatchExecutionRecord } from './BatchExecutionRecord';
 import { resultPreview, type TaskResult } from './results';
 import type { BatchExecution } from './useBatchProgress';
 import {
@@ -28,12 +27,11 @@ export function BatchOutputs({
   onAction: (path: string) => void;
 }) {
   const [selected, setSelected] = useState<TaskResult>();
-  const [showRecord, setShowRecord] = useState(false);
   const job = row.execution;
   const product = task.products.find((item) => item.id === draft.product_id);
   const byOutput = new Map(results?.filter((asset) => asset.execution_id === job.id)
     .map((asset) => [asset.version_id, asset]));
-  const archived = job.outputs.filter(({ status }) => archivedImageStatuses.has(status));
+  const archived = job.outputs.filter(({ status, deleted }) => !deleted && archivedImageStatuses.has(status));
   const missing = archived.filter(({ id }) => !byOutput.has(id)).map(({ id }) => id).join(',');
   const canControl = canControlExecution(session, job);
   const media = job.media === 'image' ? '图片' : '视频';
@@ -105,12 +103,6 @@ export function BatchOutputs({
           取消未发出
         </button>
       )}
-      <button type="button" className="batch-plain" onClick={() => setShowRecord(true)}>
-        <ClockCircleOutlined aria-hidden="true" /> 输入与执行记录
-      </button>
-      {showRecord && <BatchExecutionRecord sku={product?.sku}
-        path={`/tasks/${task.id}/batches/${job.media}/executions/${job.id}/record`}
-        onClose={() => setShowRecord(false)} />}
       {selected && <AssetDetailDrawer item={selected} task={task} session={session}
         positionId={draft.batch_position_id ?? undefined} showVersionTools={job.media === 'image'}
         refresh={refreshResults} onClose={() => setSelected(undefined)} />}

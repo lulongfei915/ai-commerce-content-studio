@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
+import type { components } from '../src/shared/api/generated';
 import { BatchCreation } from '../src/features/creation/BatchCreation';
 import { defaults, type Draft } from '../src/features/creation/api';
 import type { BatchExecution } from '../src/features/creation/useBatchProgress';
@@ -29,7 +30,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup(issues: { field: string; code: string }[] = [], item = draft, rows: BatchExecution[] = []) {
+function setup(
+  issues: { field: string; code: string }[] = [],
+  item = draft,
+  rows: BatchExecution[] = [],
+  record?: () => Response,
+  viewer = session,
+) {
   const restore = vi.fn(() => Response.json({
     ...item, version: 2, parameters: defaults, batch_overrides: ['prompt'],
   }));
@@ -43,6 +50,7 @@ function setup(issues: { field: string; code: string }[] = [], item = draft, row
     if (url.includes('/creations?entry=')) return Response.json([]);
     if (url.endsWith('/batches/image')) return Response.json({ ...defaults, prompt: '公共提示词', version: 1 });
     if (url.endsWith('/batches/image/executions')) return Response.json(rows);
+    if (url.endsWith('/batches/image/executions/job/record') && record) return record();
     if (url.endsWith('/readiness')) return readiness();
     if (url.endsWith('/restore')) {
       expect(JSON.parse(String(init?.body))).toEqual({ expected_version: item.version, field: 'parameters' });
@@ -50,7 +58,7 @@ function setup(issues: { field: string; code: string }[] = [], item = draft, row
     }
     return Response.json([]);
   });
-  render(<BatchCreation task={task} session={session} categories={[]} onDirty={() => {}}
+  render(<BatchCreation task={task} session={viewer} categories={[]} onDirty={() => {}}
     resultsError={false} refreshResults={() => {}} />);
   return { readiness, restore };
 }
@@ -64,6 +72,7 @@ test('shows a short reference label in both the batch row and its result heading
       outputs: [{
         id: 'output', status: 'queued', fee_state: 'reserved',
         error: null, provider_id: null, reserved_cents: 0, actual_cents: null,
+        deleted: false,
       }],
     },
   }]);
@@ -86,8 +95,72 @@ test('keeps successful checks silent and moves configuration import to the row m
   expect(within(editor as HTMLElement).queryByLabelText('更多操作')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '第 01 项更多操作' }));
   await waitFor(() => expect(screen.getByRole('menuitem', { name: '复制生成项' })).toBeVisible());
+  expect(screen.queryByRole('menuitem', { name: '查看生成信息' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('menuitem', { name: '导入已有配置' }));
   expect(await screen.findByText('暂无同用途的来源草稿')).toBeVisible();
+});
+
+const submitted: BatchExecution = {
+  item_id: draft.id,
+  execution: {
+    id: 'job', media: 'image', submitted_by: session.user_id,
+    outputs: [{
+      id: 'output', status: 'pending_selection', fee_state: 'unverified',
+      error: null, provider_id: null, reserved_cents: 0, actual_cents: null, deleted: false,
+    }],
+  },
+};
+const reference: Draft['references'][number] = {
+  id: 'ref-id', kind: 'upload', source_id: 'file', file_id: 'file', file_version: 1,
+  source_version: 1, usage: 'product', origin: 'independent', label: '杯身实拍', media: 'image',
+};
+const snapshot: components['schemas']['BatchExecutionRecord'] = {
+  execution: submitted.execution,
+  submitted_at: '2026-12-01T02:06:15Z',
+  inputs: {
+    draft: { ...draft, prompt: '白底，[[ref:ref-id]]', references: [reference] },
+    product_fact_version: 1,
+    product_photos: [{ file_id: reference.file_id, version: 1 }],
+    references: [reference],
+  },
+};
+
+test('shows the submitted inputs from the row menu without exposing execution details by default', async () => {
+  const record = vi.fn(() => Response.json(snapshot));
+  setup([], { ...draft, prompt: '当前清单提示词' }, [submitted], record);
+  await screen.findByRole('heading', { name: '01 · 当前清单提示词' });
+  expect(screen.queryByRole('button', { name: '输入与执行记录' })).not.toBeInTheDocument();
+  expect(record).not.toHaveBeenCalled();
+  const menu = screen.getByRole('button', { name: '第 01 项更多操作' });
+  fireEvent.click(menu);
+  await waitFor(() => expect(screen.getByRole('menuitem', { name: '复制生成项' })).toBeVisible());
+  fireEvent.click(await screen.findByRole('menuitem', { name: '查看生成信息' }));
+  const info = within(screen.getByRole('dialog', { name: '生成信息' }));
+  expect(await info.findByText('白底，「参考 1」')).toBeVisible();
+  expect(info.getByText('参考 1 · 杯身实拍')).toBeVisible();
+  expect(info.getByRole('list', { name: '提交时的素材' }).querySelector('img'))
+    .toHaveAttribute('src', expect.stringContaining('/creations/draft/references/ref-id/preview'));
+  expect(info.getAllByRole('listitem')).toHaveLength(1);
+  expect(info.getByText('job')).not.toBeVisible();
+  expect(info.queryByText('待选版')).not.toBeInTheDocument();
+  fireEvent.click(info.getByText('排查信息'));
+  expect(info.getByText('job')).toBeVisible();
+  fireEvent.click(info.getByRole('button', { name: '关闭' }));
+  expect(menu).toHaveFocus();
+});
+
+test('allows a view-only member to retry loading submitted information', async () => {
+  const record = vi.fn(() => Response.json(snapshot))
+    .mockReturnValueOnce(new Response(null, { status: 503 }));
+  setup([], draft, [submitted], record, { ...session, permissions: ['view'] });
+  fireEvent.click(await screen.findByRole('button', { name: '第 01 项更多操作' }));
+  expect(screen.queryByRole('menuitem', { name: '复制生成项' })).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('menuitem', { name: '查看生成信息' }));
+  const info = within(screen.getByRole('dialog', { name: '生成信息' }));
+  expect(await info.findByRole('alert')).toHaveTextContent('生成信息未加载');
+  fireEvent.click(info.getByRole('button', { name: '重试' }));
+  expect(await info.findByText('白底，「参考 1」')).toBeVisible();
+  expect(record).toHaveBeenCalledTimes(2);
 });
 
 test('reports readiness problems and offers public settings for parameter overrides', async () => {

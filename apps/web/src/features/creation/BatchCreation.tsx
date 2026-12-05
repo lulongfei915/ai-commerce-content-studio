@@ -9,6 +9,7 @@ import type { Draft, DraftEdits } from './api';
 import { BatchEditor } from './BatchEditor';
 import { BatchReadiness, BatchSubmit } from './BatchProgress';
 import { BatchOutputs } from './BatchOutputs';
+import { BatchExecutionRecord } from './BatchExecutionRecord';
 import { useBatchProgress, type BatchConfig, type BatchExecution } from './useBatchProgress';
 import { BatchPanel } from './BatchPanel';
 import { BatchPublicFields } from './BatchPublicFields';
@@ -47,6 +48,7 @@ export function BatchCreation({
   const [edits, setEdits] = useState<DraftEdits>();
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<'edit' | 'scope' | 'reuse' | 'outputs' | 'public'>();
+  const [record, setRecord] = useState<{ path: string; product?: Task['products'][number] }>();
   const [config, setConfig] = useState<BatchConfig>();
   const [publicEdits, setPublicEdits] = useState<BatchConfig>();
   const [invalid, setInvalid] = useState<string>();
@@ -386,6 +388,10 @@ export function BatchCreation({
             selection={panel && panel !== 'public' ? selection : undefined}
             invalid={invalid} busy={busy} canCreate={canCreate}
             onOpen={(item, trigger, row) => navigate(() => openItem(item, row ? 'outputs' : 'edit', trigger))}
+            onRecord={({ execution }, product) => setRecord({
+              path: `${batchPath}/executions/${execution.id}/record`,
+              product,
+            })}
             onImport={(item, trigger) => navigate(() => openItem(item, 'reuse', trigger))}
             onCopy={(item, trigger) => void copy(item, trigger)} onRemove={(item) => void remove(item)} />
         ) : !error && <p role="status">正在读取批量清单…</p>}
@@ -466,6 +472,8 @@ export function BatchCreation({
           {submitError.replace(/^[\w.]+ · /, '')}
         </p>}
         disabled={busy || panel === 'public'} onSubmit={() => void submit()} />}
+      {record && <BatchExecutionRecord path={record.path} product={record.product}
+        onClose={() => setRecord(undefined)} />}
     </section>
   );
 }

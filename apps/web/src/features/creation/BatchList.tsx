@@ -1,6 +1,6 @@
 import { useRef, useState, type MouseEventHandler } from 'react';
 import {
-  CopyOutlined, DeleteOutlined, EllipsisOutlined, ImportOutlined, PictureOutlined, PlusOutlined, RightOutlined,
+  CopyOutlined, DeleteOutlined, EllipsisOutlined, ImportOutlined, InfoCircleOutlined, PictureOutlined, PlusOutlined, RightOutlined,
   SettingOutlined,
 } from '@ant-design/icons';
 import { Dropdown } from 'antd';
@@ -81,11 +81,13 @@ function BatchRowThumbnail({ result, photo, number, disabled, onOpen }: {
   );
 }
 
-function BatchRowMenu({ number, product, submitted, disabled, onCopy, onImport, onRemove }: {
+function BatchRowMenu({ number, product, submitted, disabled, canCreate, onRecord, onCopy, onImport, onRemove }: {
   number: string;
   product: string;
   submitted: boolean;
   disabled: boolean;
+  canCreate: boolean;
+  onRecord: () => void;
   onCopy: (trigger: HTMLButtonElement) => void;
   onImport: (trigger: HTMLButtonElement) => void;
   onRemove: () => void;
@@ -98,18 +100,20 @@ function BatchRowMenu({ number, product, submitted, disabled, onCopy, onImport, 
       open={open && !disabled} onOpenChange={setOpen}
       menu={{
         items: [
-          { key: 'copy', label: '复制生成项', icon: <CopyOutlined aria-hidden="true" /> },
-          ...(submitted ? [] : [
+          ...(submitted ? [{ key: 'record', label: '查看生成信息', icon: <InfoCircleOutlined aria-hidden="true" /> }] : []),
+          ...(canCreate ? [{ key: 'copy', label: '复制生成项', icon: <CopyOutlined aria-hidden="true" /> }] : []),
+          ...(canCreate && !submitted ? [
             { key: 'import', label: '导入已有配置', icon: <ImportOutlined aria-hidden="true" /> },
             { key: 'remove', label: '删除此项', icon: <DeleteOutlined aria-hidden="true" />, danger: true },
-          ]),
+          ] : []),
         ],
         onClick: ({ key }) => {
           setOpen(false);
           const button = trigger.current;
           if (!button) return;
           button.focus({ preventScroll: true });
-          if (key === 'copy') onCopy(button);
+          if (key === 'record') onRecord();
+          else if (key === 'copy') onCopy(button);
           else if (key === 'import') onImport(button);
           else if (window.confirm(`删除第 ${number} 项「${product}」？`)) onRemove();
         },
@@ -144,7 +148,7 @@ function BatchItemStatus({ row, invalid }: { row?: BatchExecution; invalid: bool
 }
 
 export function BatchList({ task, items, rows, results, selection, invalid, busy, canCreate,
-  onOpen, onCopy, onImport, onRemove }: {
+  onOpen, onRecord, onCopy, onImport, onRemove }: {
   task: Task;
   items: Draft[];
   rows?: BatchExecution[];
@@ -154,6 +158,7 @@ export function BatchList({ task, items, rows, results, selection, invalid, busy
   busy: boolean;
   canCreate: boolean;
   onOpen: (item: Draft, trigger: HTMLButtonElement, row?: BatchExecution) => void;
+  onRecord: (row: BatchExecution, product?: Task['products'][number]) => void;
   onCopy: (item: Draft, trigger: HTMLButtonElement) => void;
   onImport: (item: Draft, trigger: HTMLButtonElement) => void;
   onRemove: (item: Draft) => void;
@@ -208,8 +213,9 @@ export function BatchList({ task, items, rows, results, selection, invalid, busy
                 onClick={(event) => onOpen(item, event.currentTarget, row)}>
                 {row ? '结果' : '编辑'} <RightOutlined aria-hidden="true" />
               </button>}
-              {canCreate && <BatchRowMenu number={number} product={product?.name ?? item.product_id}
-                submitted={Boolean(row)} disabled={busy || !rows}
+              {(canCreate || row) && <BatchRowMenu number={number} product={product?.name ?? item.product_id}
+                submitted={Boolean(row)} disabled={busy || !rows} canCreate={canCreate}
+                onRecord={() => { if (row) onRecord(row, product); }}
                 onCopy={(trigger) => onCopy(item, trigger)}
                 onImport={(trigger) => onImport(item, trigger)} onRemove={() => onRemove(item)} />}
             </div>

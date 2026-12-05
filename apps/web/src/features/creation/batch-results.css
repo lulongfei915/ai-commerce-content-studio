@@ -74,3 +74,14 @@
 .batch-record dt { color: var(--work-muted); }
 .batch-record dd { margin: 0; }
 .batch-record-prompt { white-space: pre-wrap; }
+.batch-record-materials {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.batch-record-materials li { display: flex; align-items: center; gap: 8px; }
+.batch-record-materials small { display: block; color: var(--work-muted); }
+.batch-record-diagnostics { border-top: 1px solid var(--work-line); padding-top: 10px; }
+.batch-record-diagnostics summary { width: fit-content; cursor: pointer; }

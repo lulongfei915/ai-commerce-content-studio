@@ -231,9 +231,18 @@ try {
   });
   await page.route('**/products/*/photos/source-photo/preview', (route) =>
     route.fulfill({ contentType: 'image/jpeg', body: samplePhoto }));
+  const submittedReference = {
+    id: 'snapshot-ref', kind: 'upload', origin: 'independent', usage: 'product',
+    source_id: 'source-photo', file_id: 'source-photo', file_version: 1, source_version: 1,
+    label: '商品正面', media: 'image',
+  };
+  await page.route('**/references/snapshot-ref/preview', (route) =>
+    route.fulfill({ contentType: 'image/jpeg', body: samplePhoto }));
   await page.route(`**/batches/image/executions/${job.id}/record`, (route) => route.fulfill({
     json: { execution: job, submitted_at: new Date().toISOString(), inputs: {
-      draft: { ...submitted, prompt: '提交时的提示词' }, product_photos: [], references: [],
+      draft: { ...submitted, prompt: '提交时的提示词 [[ref:snapshot-ref]]', references: [submittedReference] },
+      product_fact_version: 1, product_photos: [{ file_id: 'source-photo', version: 1 }],
+      references: [submittedReference],
     } },
   }));
   await page.route('**/assets/already-saved', (route) => route.fulfill({ json: results[0] }));
@@ -261,10 +270,25 @@ try {
   });
   await reloadBatch();
   const submittedRow = rows.filter({ hasText: '有失败' });
-  await submittedRow.getByRole('button', { name: /更多操作/ }).click();
-  await expect(page.getByRole('menuitem', { name: '复制生成项' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: '删除此项' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  const submittedMenu = submittedRow.getByRole('button', { name: /更多操作/ });
+  const record = page.getByRole('dialog', { name: '生成信息' });
+  async function verifyGenerationInfo(screenshot) {
+    await submittedMenu.click();
+    await expect(page.getByRole('menuitem', { name: '复制生成项' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: '删除此项' })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: '查看生成信息' }).click();
+    await expect(record.getByText('提交时的提示词 「参考 1」', { exact: true })).toBeVisible();
+    await expect(record.getByText('参考 1 · 商品正面', { exact: true })).toBeVisible();
+    await expect.poll(() => record.locator('img').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(record.getByText(job.id, { exact: true })).toBeHidden();
+    await page.screenshot({ path: resolve(output, screenshot) });
+    await record.getByText('排查信息').click();
+    await expect(record.getByText(job.id, { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(record).toHaveCount(0);
+    await expect(submittedMenu).toBeFocused();
+  }
+  await verifyGenerationInfo('batch-generation-info-1280x600.png');
   const resultThumb = submittedRow.getByRole('button', { name: /查看第 .+ 项生成结果/ });
   await expect(resultThumb.locator('img')).toHaveAttribute('src', /\/already-saved\/preview/);
   await expect(rows.filter({ hasText: '未提交' }).first().locator('.batch-product-thumb img'))
@@ -274,11 +298,7 @@ try {
   await expect(publicPanel.getByText(sku.name, { exact: false })).toBeVisible();
   await expect(publicPanel.getByRole('button', { name: '预览与审核' })).toHaveCount(1);
   await expect(publicPanel.getByRole('img', { name: 'unrelated' })).toHaveCount(0);
-  await publicPanel.getByRole('button', { name: '输入与执行记录' }).click();
-  const record = page.getByRole('dialog', { name: '生成项 · 输入与执行记录' });
-  await expect(record.getByText('提交时的提示词', { exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(publicPanel.getByRole('button', { name: '输入与执行记录' })).toBeFocused();
+  await expect(publicPanel.getByRole('button', { name: /输入与执行记录|查看生成信息/ })).toHaveCount(0);
   const thumbnail = publicPanel.getByRole('button', { name: '预览第 1 份图片' });
   const assetDrawer = page.getByRole('dialog', { name: '素材详情' });
   await thumbnail.click();
@@ -295,6 +315,9 @@ try {
   expect(retryCalls).toBe(1);
   await page.screenshot({ path: resolve(output, 'batch-output-cards-1280x600.png') });
   await page.setViewportSize({ width: 390, height: 600 });
+  await drawer.getByRole('button', { name: '关闭', exact: true }).click();
+  await verifyGenerationInfo('batch-generation-info-390x600.png');
+  await resultThumb.click();
   const detail = drawer.getByRole('button', { name: '预览与审核' }).first();
   await detail.click();
   await expect(assetDrawer.getByRole('group', { name: '生成成果' })).toBeVisible();
