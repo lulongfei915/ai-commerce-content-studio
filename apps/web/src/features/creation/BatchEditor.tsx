@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { DownOutlined, FileTextOutlined, RightOutlined, ThunderboltOutlined, UndoOutlined } from '@ant-design/icons';
 
 import { apiFetch, apiWrite } from '../../shared/api/client';
@@ -35,7 +35,7 @@ type Suggestion = components['schemas']['AssistanceView'];
 type PromptCard = components['schemas']['Card'];
 
 export function BatchEditor({ draft, product, categories, token, purpose, busy, edits, onEdit,
-  onSaved, onBusy, onScope, restoreParameters, readiness, task, canPlayVideo }: {
+  onSaved, onBusy, onScope, restoreParameters, readiness, promptError, task, canPlayVideo }: {
   draft: Draft;
   product: Product;
   categories: Category[];
@@ -49,6 +49,7 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
   onScope: () => void;
   restoreParameters?: (version: number) => Promise<Draft>;
   readiness?: ReactNode;
+  promptError?: string;
   task: Task;
   canPlayVideo: boolean;
 }) {
@@ -68,12 +69,12 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
   const [issue, setIssue] = useState('');
   const [undo, setUndo] = useState<string>();
   const [suggestion, setSuggestion] = useState<Suggestion>();
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [inspirationOpen, setInspirationOpen] = useState(false);
   const [cards, setCards] = useState<PromptCard[]>();
   const [cardsFailed, setCardsFailed] = useState(false);
   const upload = useRef<HTMLInputElement>(null);
+  const promptErrorId = useId();
   const path = `/creations/${draft.id}/assistances`;
-  const inherited = !draft.batch_overrides?.includes('prompt') && value.prompt === original.prompt;
 
   useEffect(() => {
     const request = new AbortController();
@@ -124,14 +125,14 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
     void apiFetch<PromptCard[]>('/prompt-cards').then(setCards).catch(() => setCardsFailed(true));
   }
 
-  function cardOptions(close?: () => void) {
+  function cardOptions(close: () => void) {
     if (cardsFailed) return <button type="button" className="batch-plain" disabled={busy}
       onClick={loadCards}>加载失败，重试</button>;
     if (!cards) return <span role="status">正在加载快捷词…</span>;
     const matching = cards.filter((card) => (card.media ?? 'image') === (isVideo ? 'video' : 'image'));
     return matching.length ? matching.map((card) => (
       <button key={card.id} type="button" className="batch-plain"
-        disabled={busy} onClick={() => { append(card.prompt); close?.(); }}>{card.title}</button>
+        disabled={busy} onClick={() => { append(card.prompt); close(); }}>{card.title}</button>
     )) : <small>暂无快捷词</small>;
   }
 
@@ -174,27 +175,23 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
         <RightOutlined />
       </button>
       <div className="batch-composer">
-        <div className="studio-material-row">
+        <SelectedQuickMaterials draft={draft} references={draft.references} label={materialLabel}
+          disabled={busy}
+          remove={(ref) => void run(async () => {
+            onSaved(await removeReference(await prepare(), token, ref.id));
+          })}
+          updateUsage={(ref, usage) => void run(async () => {
+            onSaved(await draftWrite(await prepare(), token, `/references/${ref.id}`, { usage }, 'PATCH'));
+          })} />
+        <CanvasPromptField variant="batch" prompt={value.prompt} video={isVideo} busy={busy}
+          errorId={promptError ? promptErrorId : undefined}
+          references={draft.references} preview={(ref) => referencePreview(draft, ref)}
+          onChange={(prompt) => edit({ ...value, prompt })} />
+        {promptError && <p id={promptErrorId} role="alert" className="work-error batch-readiness">{promptError}</p>}
+        <div className="batch-parameter-bar batch-image-tools">
           <QuickMaterialMenu disabled={busy} onCases={() => openMaterials('cases')}
             onPhotos={() => openMaterials('photos')} onResults={() => openMaterials('results')}
             onUpload={() => upload.current?.click()} />
-          <SelectedQuickMaterials draft={draft} references={draft.references} label={materialLabel}
-            disabled={busy}
-            remove={(ref) => void run(async () => {
-              onSaved(await removeReference(await prepare(), token, ref.id));
-            })}
-            updateUsage={(ref, usage) => void run(async () => {
-              onSaved(await draftWrite(await prepare(), token, `/references/${ref.id}`, { usage }, 'PATCH'));
-            })} />
-        </div>
-        <div className="batch-composer-heading">
-          <span>提示词</span>
-          <small>{inherited ? '沿用公共默认' : '已单独调整'}</small>
-        </div>
-        <CanvasPromptField variant="batch" prompt={value.prompt} video={isVideo} busy={busy}
-          references={draft.references} preview={(ref) => referencePreview(draft, ref)}
-          onChange={(prompt) => edit({ ...value, prompt })} />
-        <div className="batch-parameter-bar batch-image-tools">
           <QuickParameters value={value} onChange={edit} disabled={busy} anchored
             hasFirstFrame={draft.references.some((ref) => ref.usage === 'first_frame')} />
           <button type="button" className="batch-plain" disabled={busy || !value.prompt.trim()}
@@ -230,14 +227,21 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
           <button key={label} type="button" className="batch-plain batch-preset" disabled={busy}
             onClick={() => append(text)}>{label}</button>
         ))}
-        <button type="button" className="batch-plain" disabled={busy}
-          onClick={() => openMaterials('cases')}>更多灵感 <RightOutlined aria-hidden="true" /></button>
-        <QuickParameterPopover label="快捷词" width="compact" anchored
-          open={shortcutsOpen && !busy} disabled={busy} onOpen={(open) => {
-            setShortcutsOpen(open);
+        <QuickParameterPopover label="更多灵感" width="compact" anchored
+          open={inspirationOpen && !busy} disabled={busy} onOpen={(open) => {
+            setInspirationOpen(open);
             if (open && !cards && !cardsFailed) loadCards();
-          }} triggerContent={<>快捷词 <DownOutlined aria-hidden="true" /></>}>
-          {cardOptions}
+          }} triggerContent={<>更多灵感 <DownOutlined aria-hidden="true" /></>}>
+          {(close) => <>
+            <button type="button" className="batch-plain" onClick={() => {
+              close();
+              openMaterials('cases');
+            }}>浏览案例灵感 <RightOutlined aria-hidden="true" /></button>
+            <div className="batch-inspiration-cards" role="group" aria-label="快捷词">
+              <strong>快捷词</strong>
+              {cardOptions(close)}
+            </div>
+          </>}
         </QuickParameterPopover>
         {undo !== undefined && <button type="button" className="batch-plain batch-icon" title="撤销追加提示词"
           aria-label="撤销追加提示词" disabled={busy} onClick={() => {

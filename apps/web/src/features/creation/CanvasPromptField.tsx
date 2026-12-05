@@ -61,7 +61,7 @@ export function DraftPromptField({ text, prompt, busy, onChange }: PromptFieldPr
 
 export function CanvasPromptField({
   control, prompt, video, busy, references, materials = [], preview, onChange, onAttach,
-  variant = 'canvas', referenceLabel, audio = false,
+  variant = 'canvas', referenceLabel, audio = false, errorId,
 }: PromptFieldProps & {
   control?: RefObject<CanvasPromptHandle>;
   video: boolean;
@@ -72,6 +72,7 @@ export function CanvasPromptField({
   variant?: keyof typeof mentionLabels;
   referenceLabel?: (ref: Reference) => string;
   audio?: boolean;
+  errorId?: string;
 }) {
   const id = useId();
   const popup = useRef<HTMLDivElement>(null);
@@ -115,6 +116,7 @@ export function CanvasPromptField({
       'aria-multiline': 'true',
       ...(!audio ? { 'aria-autocomplete': 'list' } : {}),
       'aria-readonly': String(busy || pending),
+      ...(errorId ? { 'aria-invalid': 'true', 'aria-describedby': errorId } : {}),
       ...(open ? { 'aria-controls': id } : {}),
       ...(open && active >= 0 ? { 'aria-activedescendant': `${id}-${active}` } : {}),
       'data-placeholder': prompt ? '' : placeholder,

@@ -225,14 +225,6 @@
   background: #fcfdfc;
 }
 .batch-composer:has(.canvas-prompt-editor:focus) { border-color: var(--work-focus); }
-.batch-composer-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.batch-composer-heading { padding-inline: 4px; font-size: 11px; }
 .batch-composer .canvas-prompt-editor {
   width: 100%;
   height: 98px;
@@ -243,7 +235,7 @@
   overscroll-behavior: contain;
   line-height: 1.65;
 }
-.batch-composer .studio-material-row {
+.batch-composer .studio-materials {
   --studio-material-size: 50px;
   margin: 0 0 5px;
 }
@@ -278,6 +270,13 @@
   overflow-wrap: anywhere;
 }
 .batch-shortcuts.batch-image-tools .quick-parameter-popover small { padding: 8px; }
+.batch-inspiration-cards {
+  display: grid;
+  gap: 3px;
+  padding-top: 4px;
+  border-top: 1px solid #e8ece8;
+}
+.batch-inspiration-cards strong, .batch-inspiration-cards [role='status'] { padding: 4px 8px; }
 .batch-image-tools .template-options { gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .batch-image-tools .template-options p { margin: 0; }
 .batch-image-tools .template-options .work-card { padding: 8px; gap: 8px; }
@@ -289,6 +288,16 @@
 }
 .batch-editor-actions:empty { display: none; }
 .batch-public-form textarea { width: 100%; }
+.batch-prompt-sources summary { cursor: pointer; }
+.batch-prompt-sources ul { padding-inline-start: 0; }
+.batch-prompt-sources li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+}
+.batch-prompt-sources small { flex: none; color: var(--batch-muted); }
 .batch-error { margin: 0 0 6px; }
 .studio-dialog.batch-drawer {
   inset: 0 0 0 auto;

@@ -14,9 +14,11 @@ export function BatchReadiness({ draft, hidden }: { draft: Draft; hidden: boolea
       .catch(() => {}); // Submission runs the authoritative check.
     return () => request.abort();
   }, [draft]);
-  if (hidden || !issues?.length) return null;
+  const messages = new Set(issues?.filter(({ code }) => code !== 'prompt_required')
+    .map((issue) => issueText(issue, false)));
+  if (hidden || !messages.size) return null;
   return <div role="status" className="work-error batch-readiness">
-    {[...new Set(issues.map((issue) => issueText(issue, false)))].map((message) => (
+    {[...messages].map((message) => (
       <p key={message}>{message}</p>
     ))}
   </div>;
@@ -38,7 +40,7 @@ export function BatchSubmit({ pending, total, image, disabled, issue, onSubmit }
           {new Set(pending.map((item) => item.product_id)).size} 个 SKU · 待提交 {pending.length} 项 · 共 {total} {unit}
         </strong>
         <button type="button" className="work-primary" disabled={disabled || !pending.length} onClick={onSubmit}>
-          <ThunderboltOutlined /> 生成 {total} {unit}{image ? '图片' : '视频'} <ArrowRightOutlined />
+          <ThunderboltOutlined aria-hidden="true" /> 生成 {total} {unit}{image ? '图片' : '视频'} <ArrowRightOutlined aria-hidden="true" />
         </button>
       </footer>
     </div>

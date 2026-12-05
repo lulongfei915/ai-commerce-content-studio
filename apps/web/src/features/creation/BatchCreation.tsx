@@ -12,7 +12,7 @@ import { BatchOutputs } from './BatchOutputs';
 import { BatchExecutionRecord } from './BatchExecutionRecord';
 import { useBatchProgress, type BatchConfig, type BatchExecution } from './useBatchProgress';
 import { BatchPanel } from './BatchPanel';
-import { BatchPublicFields } from './BatchPublicFields';
+import { BatchPublicSettings } from './BatchPublicFields';
 import { BatchItemScope } from './BatchItemScope';
 import { BatchList, BatchListHeader } from './BatchList';
 import { BatchTabs, type BatchMedia } from './BatchTabs';
@@ -52,7 +52,7 @@ export function BatchCreation({
   const [config, setConfig] = useState<BatchConfig>();
   const [publicEdits, setPublicEdits] = useState<BatchConfig>();
   const [invalid, setInvalid] = useState<string>();
-  const [submitError, setSubmitError] = useState('');
+  const [submitError, setSubmitError] = useState<{ message: string; code?: string }>();
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -138,8 +138,10 @@ export function BatchCreation({
   }, [busy, invalid, panel, selection]);
 
   function save(updated: Draft) {
-    if (invalid === updated.id) setSubmitError('');
-    setInvalid((previous) => previous === updated.id ? undefined : previous);
+    if (invalid === updated.id && (submitError?.code !== 'prompt_required' || updated.prompt.trim())) {
+      setSubmitError(undefined);
+      setInvalid(undefined);
+    }
     setItems((current) => {
       const previous = current ?? [];
       return previous.some((item) => item.id === updated.id)
@@ -224,7 +226,7 @@ export function BatchCreation({
     if (busy || !pending.length || !progress.rows) return;
     setBusy(true);
     setError('');
-    setSubmitError('');
+    setSubmitError(undefined);
     setInvalid(undefined);
     try {
       const saved = await preserveEdits();
@@ -241,7 +243,7 @@ export function BatchCreation({
         openItem(pending.find((item) => item.id === selection) ?? pending[0], 'outputs');
       } else dismiss();
     } catch (cause) {
-      setSubmitError(actionError(cause));
+      setSubmitError({ message: actionError(cause), code: cause instanceof ApiError ? cause.code : undefined });
       if (cause instanceof ApiError && cause.itemId) {
         setInvalid(cause.itemId);
         const invalidItem = pending.find((item) => item.id === cause.itemId);
@@ -322,7 +324,7 @@ export function BatchCreation({
       const index = current.indexOf(item);
       const next = current[index + 1] ?? current[index - 1];
       setItems((previous) => previous?.filter((entry) => entry.id !== item.id));
-      if (invalid === item.id) setSubmitError('');
+      if (invalid === item.id) setSubmitError(undefined);
       setInvalid((previous) => previous === item.id ? undefined : previous);
       if (selection === item.id) {
         setSelection('');
@@ -343,7 +345,9 @@ export function BatchCreation({
 
   const itemTitle = draft ? batchItemTitle(draft, current.indexOf(draft)) : '';
   const invalidIndex = current.findIndex((item) => item.id === invalid);
-  const editorSubmitError = panel === 'edit' && invalid === selection && Boolean(draft) ? submitError : '';
+  const editorSubmitError = panel === 'edit' && invalid === selection && draft ? submitError : undefined;
+  const submitMessage = submitError?.message.replace(/^[\w.]+ · /, '');
+  const promptRequired = editorSubmitError?.code === 'prompt_required';
   const subview = panel === 'scope' ? '商品与用途'
     : panel === 'reuse' ? '导入已有配置' : panel === 'outputs' ? '生成结果' : undefined;
   const panelTitle = panel === 'public' ? '公共设置' : itemTitle;
@@ -369,7 +373,7 @@ export function BatchCreation({
           setPanel(undefined);
           setPublicEdits(undefined);
           setInvalid(undefined);
-          setSubmitError('');
+          setSubmitError(undefined);
           setMedia(next);
           setError('');
         });
@@ -412,7 +416,13 @@ export function BatchCreation({
             categories={categories}
             token={token}
             edits={edits}
-            onEdit={setEdits}
+            onEdit={(next) => {
+              setEdits(next);
+              if (promptRequired && (next?.prompt ?? draft.prompt).trim()) {
+                setSubmitError(undefined);
+                setInvalid(undefined);
+              }
+            }}
             onSaved={save}
             onBusy={setBusy}
             busy={busy}
@@ -421,8 +431,9 @@ export function BatchCreation({
             restoreParameters={(expected_version) => apiWrite<Draft>(`${batchPath}/items/${draft.id}/restore`, token, {
               expected_version, field: 'parameters',
             })}
-            readiness={editorSubmitError && !edits
-              ? <p role="alert" className="work-error batch-readiness">{editorSubmitError.replace(/^[\w.]+ · /, '')}</p>
+            promptError={promptRequired && !(edits?.prompt ?? draft.prompt).trim() ? submitMessage : undefined}
+            readiness={editorSubmitError && !promptRequired && !edits
+              ? <p role="alert" className="work-error batch-readiness">{submitMessage}</p>
               : <BatchReadiness key={draft.version} draft={draft} hidden={Boolean(edits)} />}
             task={task}
             canPlayVideo={session.permissions.includes('download')}
@@ -430,13 +441,9 @@ export function BatchCreation({
         </div>
       )}
       {panel === 'public' && config && (
-          <form className="work-form batch-public-form" onSubmit={(event) => { event.preventDefault(); void savePublic(); }}>
-            <p className="work-muted">公共设置只更新未提交项中沿用默认的字段。</p>
-            <BatchPublicFields config={publicEdits ?? config} image={media === 'image'} busy={busy} onChange={setPublicEdits} />
-            <div className="work-actions">
-              <button type="submit" className="work-primary" disabled={busy || !publicEdits}>应用到继承项</button>
-            </div>
-          </form>
+        <BatchPublicSettings config={publicEdits ?? config} image={media === 'image'} busy={busy}
+          dirty={Boolean(publicEdits)} onChange={setPublicEdits} onSubmit={() => void savePublic()}
+          pending={pending.map((item) => ({ item, index: current.indexOf(item) }))} />
       )}
       {panel === 'reuse' && draft && (
           <ReuseConfiguration
@@ -469,7 +476,7 @@ export function BatchCreation({
       {canCreate && <BatchSubmit pending={pending} total={total} image={media === 'image'}
         issue={submitError && !editorSubmitError && <p role="alert" className="work-error batch-error">
           {invalidIndex >= 0 && `${batchItemTitle(current[invalidIndex], invalidIndex)}：`}
-          {submitError.replace(/^[\w.]+ · /, '')}
+          {submitMessage}
         </p>}
         disabled={busy || panel === 'public'} onSubmit={() => void submit()} />}
       {record && <BatchExecutionRecord path={record.path} product={record.product}

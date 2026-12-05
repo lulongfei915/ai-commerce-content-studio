@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
-import { defaults, loadCapabilities, type Capabilities } from './api';
+import { defaults, loadCapabilities, type Capabilities, type Draft } from './api';
+import { batchItemTitle } from './batch-labels';
 import type { BatchConfig } from './useBatchProgress';
 
-export function BatchPublicFields({ config, image, busy, onChange }: {
+export function BatchPublicSettings({ config, image, busy, dirty, pending, onChange, onSubmit }: {
   config: BatchConfig;
   image: boolean;
   busy: boolean;
+  dirty: boolean;
+  pending: { item: Draft; index: number }[];
   onChange: (config: BatchConfig) => void;
+  onSubmit: () => void;
 }) {
   const [sizes, setSizes] = useState<Capabilities['sizes']>();
   useEffect(() => {
@@ -17,7 +21,11 @@ export function BatchPublicFields({ config, image, busy, onChange }: {
   }, [image]);
 
   return (
-    <>
+    <form className="work-form batch-public-form" onSubmit={(event) => {
+      event.preventDefault();
+      onSubmit();
+    }}>
+      <p className="work-muted">公共设置只更新未提交项中沿用默认的字段。</p>
       <label>
         公共提示词
         <textarea rows={5} value={config.prompt} maxLength={6000} disabled={busy}
@@ -49,6 +57,18 @@ export function BatchPublicFields({ config, image, busy, onChange }: {
           disabled={busy}
           onChange={(event) => onChange({ ...config, count: Number(event.target.value) })} />
       </label>
-    </>
+      {pending.length > 0 && <details className="batch-prompt-sources">
+        <summary>查看各项提示词来源</summary>
+        <ul>
+          {pending.map(({ item, index }) => <li key={item.id}>
+            <span>{batchItemTitle(item, index)}</span>
+            <small>{(item.batch_overrides?.includes('prompt') ?? true) ? '已单独调整' : '沿用公共默认'}</small>
+          </li>)}
+        </ul>
+      </details>}
+      <div className="work-actions">
+        <button type="submit" className="work-primary" disabled={busy || !dirty}>应用到继承项</button>
+      </div>
+    </form>
   );
 }

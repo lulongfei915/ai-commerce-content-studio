@@ -163,11 +163,13 @@ test('allows a view-only member to retry loading submitted information', async (
   expect(record).toHaveBeenCalledTimes(2);
 });
 
-test('reports readiness problems and offers public settings for parameter overrides', async () => {
-  const { restore } = setup([{ field: 'prompt', code: 'prompt_required' }]);
-  expect(await screen.findByText('请填写提示词。')).toBeVisible();
+test('keeps a new blank prompt quiet and offers public settings for parameter overrides', async () => {
+  const { readiness, restore } = setup([{ field: 'prompt', code: 'prompt_required' }], { ...draft, prompt: '' });
+  const prompt = await screen.findByRole('textbox', { name: '提示词' }, { timeout: 10000 });
+  await waitFor(() => expect(readiness).toHaveBeenCalled());
   fireEvent.click(screen.getByRole('button', { name: '使用公共设置' }));
   await waitFor(() => expect(restore).toHaveBeenCalled());
   await waitFor(() => expect(screen.queryByRole('button', { name: '使用公共设置' })).not.toBeInTheDocument());
-  expect(screen.getByRole('textbox', { name: '提示词' })).toHaveTextContent('白底');
+  expect(prompt.textContent).toBe('');
+  expect(screen.queryByText('请填写提示词。')).not.toBeInTheDocument();
 });

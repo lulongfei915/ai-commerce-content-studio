@@ -28,7 +28,7 @@ export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onRes
   return (
     <Dropdown
       trigger={['click']}
-      placement={quick ? 'topLeft' : 'bottomLeft'}
+      placement={canvas ? 'bottomLeft' : 'topLeft'}
       autoFocus
       disabled={disabled}
       open={expanded}
@@ -59,7 +59,7 @@ export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onRes
       <button
         ref={trigger}
         type="button"
-        className={canvas ? undefined : `studio-reference${quick ? ' studio-reference-quick' : ''}`}
+        className={canvas ? undefined : 'studio-reference'}
         aria-label={label}
         title="添加素材"
         aria-haspopup="menu"

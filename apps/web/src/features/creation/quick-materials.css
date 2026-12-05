@@ -1,26 +1,19 @@
-.studio-material-row {
-  --studio-material-size: 56px;
-  display: flex;
-  align-items: start;
-  gap: 6px;
-  min-width: 0;
-  margin-bottom: 6px;
-}
-:is(.workspace, .studio-dialog) .studio-reference {
+:is(.workspace .studio-toolbar, .workspace .batch-parameter-bar, .studio-dialog .batch-parameter-bar) .studio-reference {
   display: grid;
   place-items: center;
   flex: none;
-  width: var(--studio-material-size);
-  height: var(--studio-material-size);
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
   padding: 0;
-  border: 1px solid #e0e7df;
+  border: 1px solid transparent;
   border-radius: 6px;
-  background: #f0f4ef;
+  background: transparent;
   color: #4a6842;
 }
-:is(.workspace, .studio-dialog) .studio-reference:is([aria-expanded='true'], :hover:enabled) {
+:is(.workspace .studio-toolbar, .workspace .batch-parameter-bar, .studio-dialog .batch-parameter-bar)
+  .studio-reference:is([aria-expanded='true'], :hover:enabled) {
   background: #e5eee1;
-  border-color: #b6c8b1;
 }
 .studio-reference .anticon {
   font-size: 16px;
@@ -30,17 +23,16 @@
   min-height: 36px;
   padding-left: 36px;
 }
-.workspace .studio-toolbar .studio-reference-quick {
+.workspace .studio-toolbar .studio-reference {
   position: absolute;
   bottom: 2px;
   left: 0;
-  width: 32px;
-  height: 32px;
-  border-color: transparent;
-  background: transparent;
 }
-.workspace .studio-toolbar .studio-reference-quick:is([aria-expanded='true'], :hover:enabled) {
-  background: #e5eee1;
+@media (pointer: coarse) {
+  :is(.workspace, .studio-dialog) .batch-parameter-bar .studio-reference {
+    width: 44px;
+    height: 44px;
+  }
 }
 .studio-material-menu .ant-dropdown-menu {
   min-width: 156px;
