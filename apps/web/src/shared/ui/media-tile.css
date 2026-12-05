@@ -1,0 +1,97 @@
+.media-tile {
+  position: relative;
+}
+
+.media-tile-caption {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+  padding: 20px 10px 9px;
+  background: linear-gradient(transparent, rgb(0 0 0 / 88%) 68%);
+  color: #fff;
+  pointer-events: none;
+}
+
+.media-tile-caption :is(h3, .media-tile-subtitle) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-tile-caption h3 {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.workspace .media-tile-caption .media-tile-subtitle {
+  color: #e4e4e7;
+  font-size: 11px;
+}
+
+.workspace .media-tile-actions {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+}
+
+.workspace .media-tile-actions button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-media-text);
+  font-size: 14px;
+}
+
+.media-tile-actions button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 26px;
+  height: 26px;
+  margin: auto;
+  border-radius: 5px;
+  background: rgb(18 18 18 / 72%);
+  pointer-events: none;
+}
+
+.media-tile-actions button > .anticon {
+  position: relative;
+}
+
+.media-tile-actions button:is(:hover, :focus-visible, [aria-expanded='true'])::before {
+  background: var(--color-media-hover);
+}
+
+.workspace .media-tile-actions button:focus-visible {
+  outline: 2px solid var(--color-media-text);
+  outline-offset: -3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .media-tile:not(:hover, :has(:focus-visible)) .media-tile-actions:not(:has([aria-expanded='true'])) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .workspace .media-tile-actions button {
+    width: 40px;
+    height: 40px;
+  }
+}

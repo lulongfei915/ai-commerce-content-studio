@@ -13,18 +13,20 @@ type Props = {
   dismissOnBackdrop?: boolean;
   viewport?: boolean;
   header?: ReactNode;
+  returnFocusTo?: HTMLElement;
 };
 
 export function Modal({
-  title, children, onClose, busy = false, className = '', dismissOnBackdrop, viewport = false, header,
+  title, children, onClose, busy = false, className = '', dismissOnBackdrop, viewport = false, header, returnFocusTo,
 }: Props) {
   const container = useContext(ModalContainer);
   const ref = useRef<HTMLDialogElement>(null);
+  const focusTarget = useRef(returnFocusTo);
   const label = useId();
   const bounds = container?.getBoundingClientRect();
   useLayoutEffect(() => {
     const dialog = ref.current;
-    const trigger = document.activeElement;
+    const trigger = focusTarget.current ?? document.activeElement;
     if (!dialog) return;
     dialog.showModal();
     dialog.querySelector<HTMLElement>('[data-initial-focus]')?.focus();

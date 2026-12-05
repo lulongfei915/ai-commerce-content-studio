@@ -60,9 +60,9 @@
     padding: 4px;
     border: 1px solid var(--work-line);
     border-radius: 8px;
-    background-color: var(--work-surface);
+    background-color: var(--color-surface-overlay);
     color: var(--work-text);
-    box-shadow: 0 8px 24px #101b1424;
+    box-shadow: 0 8px 24px var(--color-shadow);
   }
 
   :where(.workspace, .studio-dialog) select:not([multiple], [size]) option {
@@ -78,11 +78,12 @@
   }
 
   :where(.workspace, .studio-dialog) select:not([multiple], [size]) option:enabled:hover {
-    background-color: color-mix(in srgb, var(--work-focus) 10%, var(--work-surface));
+    background-color: var(--color-surface-hover);
   }
 
   :where(.workspace, .studio-dialog) select:not([multiple], [size]) option:checked {
-    background-color: color-mix(in srgb, var(--work-focus) 17%, var(--work-surface));
+    background-color: var(--color-accent-selected);
+    color: var(--color-focus);
   }
 
   :where(.workspace, .studio-dialog) select:not([multiple], [size]) option:focus-visible {

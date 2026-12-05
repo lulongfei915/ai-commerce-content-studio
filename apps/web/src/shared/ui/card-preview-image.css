@@ -1,0 +1,10 @@
+.card-preview-placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}

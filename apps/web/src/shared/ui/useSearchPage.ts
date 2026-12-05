@@ -8,7 +8,8 @@ export type SearchLoader<T> = (
 
 export function useSearchPage<T>(load: SearchLoader<T>, revision = 0) {
   const [query, setQuery] = useState('');
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [cursors, setCursors] = useState<string[]>([]);
+  const cursor = cursors.at(-1) ?? null;
   const [items, setItems] = useState<T[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -45,18 +46,25 @@ export function useSearchPage<T>(load: SearchLoader<T>, revision = 0) {
       setError(false);
       setNext(null);
       setItems([]);
-      setCursor(null);
+      setCursors([]);
       setQuery(term);
     },
     more() {
+      if (!next) return;
       setLoading(true);
       setError(false);
-      setCursor(next);
+      setCursors((current) => [...current, next]);
+    },
+    previous() {
+      if (!cursor) return;
+      setLoading(true);
+      setError(false);
+      setCursors((current) => current.slice(0, -1));
     },
     first() {
       setLoading(true);
       setError(false);
-      setCursor(null);
+      setCursors([]);
     },
     hasPrevious: cursor !== null,
     reload() {
@@ -64,7 +72,7 @@ export function useSearchPage<T>(load: SearchLoader<T>, revision = 0) {
       setError(false);
       setNext(null);
       setItems([]);
-      setCursor(null);
+      setCursors([]);
       setRetry((value) => value + 1);
     },
   };
