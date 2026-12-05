@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   ArrowRightOutlined,
@@ -24,6 +24,9 @@ type Props = {
   onSave: (product: Product, start: boolean) => void;
 };
 
+type ErrorField = 'name' | 'sku' | 'confirmed';
+type FieldErrors = Partial<Record<ErrorField, string>>;
+
 export function ProductEditor({ categories, product, token, inSetup, onClose, onSave }: Props) {
   const [category, setCategory] = useState<Category['id']>(product?.category ?? categories[0].id);
   const originalSpecification = specificationText(
@@ -37,6 +40,10 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  const pendingFocus = useRef<ErrorField | null>(null);
+  const errorId = useId();
   const [preview, setPreview] = useState<{ url: string; name: string } | null>(null);
   const [removed, setRemoved] = useState<
     { index: number; photo: Product['photos'][number] } | { index: number; file: File } | null
@@ -45,6 +52,72 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
   const [failed, setFailed] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const count = existingPhotos.length + files.length;
+  const value = specification.trim();
+  const filled: Facts =
+    product && value === originalSpecification.trim()
+      ? product.facts
+      : value
+        ? { [specificationKey]: { value, evidence: '录入人已核对商品信息' } }
+        : {};
+  const needsConfirmation = count > 0 || Object.keys(filled).length > 0;
+
+  useLayoutEffect(() => {
+    const field = pendingFocus.current;
+    if (busy || !field || !fieldErrors[field]) return;
+    pendingFocus.current = null;
+    const input = formRef.current?.elements.namedItem(field);
+    if (input instanceof HTMLInputElement) input.focus();
+  }, [busy, fieldErrors]);
+
+  function showFieldErrors(errors: FieldErrors, first: ErrorField) {
+    pendingFocus.current = first;
+    setFieldErrors(errors);
+  }
+
+  function clearFieldError(field: ErrorField) {
+    setFieldErrors((current) => (current[field] ? { ...current, [field]: undefined } : current));
+  }
+
+  function fieldErrorProps(field: ErrorField) {
+    const invalid = Boolean(fieldErrors[field]) && (field !== 'confirmed' || needsConfirmation);
+    return {
+      'aria-invalid': invalid || undefined,
+      'aria-describedby': invalid ? `${errorId}-${field}` : undefined,
+    };
+  }
+
+  function renderFieldError(field: ErrorField) {
+    if (!fieldErrorProps(field)['aria-invalid']) return null;
+    return (
+      <p className="product-field-error" id={`${errorId}-${field}`}>
+        {fieldErrors[field]}
+      </p>
+    );
+  }
+
+  function renderRequiredField(field: 'name' | 'sku', label: string, maxLength: number, placeholder: string) {
+    return (
+      <div className="product-field">
+        <label>
+          <span>
+            {label}
+            <span className="product-required-mark" aria-hidden="true" />
+          </span>
+          <input
+            name={field}
+            required
+            maxLength={maxLength}
+            placeholder={placeholder}
+            {...fieldErrorProps(field)}
+            onChange={(event) => {
+              if (event.target.value.trim()) clearFieldError(field);
+            }}
+          />
+        </label>
+        {renderFieldError(field)}
+      </div>
+    );
+  }
 
   function addFiles(next: File[]) {
     if (busy || !next.length) return;
@@ -88,24 +161,21 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
     const form = new FormData(event.currentTarget);
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const start = submitter?.getAttribute('value') === 'start';
-    const value = specification.trim();
-    const filled: Facts =
-      product && value === originalSpecification.trim()
-        ? product.facts
-        : value
-          ? { [specificationKey]: { value, evidence: '录入人已核对商品信息' } }
-          : {};
-    if ((Object.keys(filled).length || count) && !confirmed) {
-      setError('请核对并确认已填写的事实和实拍。');
-      return;
-    }
     const name = String(form.get('name') ?? '').trim();
     const sku = String(form.get('sku') ?? '').trim();
+    setError('');
     if (!product && (!name || !sku)) {
-      setError('请填写商品名称和 SKU。');
+      const errors: FieldErrors = {};
+      if (!name) errors.name = '请输入商品名称';
+      if (!sku) errors.sku = '请输入 SKU 编码';
+      showFieldErrors(errors, !name ? 'name' : 'sku');
       return;
     }
-    setError('');
+    if (needsConfirmation && !confirmed) {
+      showFieldErrors({ confirmed: '请核对并确认已填写的事实和实拍。' }, 'confirmed');
+      return;
+    }
+    setFieldErrors({});
     setBusy(true);
     setFailed(null);
     try {
@@ -135,8 +205,8 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
         : await createProduct({ name, sku, category, facts: filled, photo_ids }, token);
       onSave(saved, start);
     } catch (cause) {
-      if (cause instanceof ApiError && cause.code === 'product_sku_duplicate')
-        setError('此 SKU 已存在，请返回并选择已有商品。');
+      if (!product && cause instanceof ApiError && cause.code === 'product_sku_duplicate')
+        showFieldErrors({ sku: '此 SKU 已存在，请修改编码或选择已有商品。' }, 'sku');
       else if (cause instanceof ApiError && cause.code === 'version_conflict')
         setError('资料已被更新。请关闭并重新打开，再核对已保存的内容。');
       else if (cause instanceof ApiError && cause.status === 422)
@@ -155,7 +225,9 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
   return (
     <Modal title={product ? '编辑商品资料' : '添加新商品'} onClose={onClose} busy={busy}>
       <form
+        ref={formRef}
         className="product-editor"
+        noValidate
         onSubmit={(event) => {
           void save(event);
         }}
@@ -253,19 +325,9 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
                 )}
               </div>
             </section>
-            {!product && (
-              <label>
-                商品名称
-                <input name="name" required maxLength={80} placeholder="例如：轻行低帮运动鞋" />
-              </label>
-            )}
+            {!product && renderRequiredField('name', '商品名称', 80, '例如：轻行低帮运动鞋')}
             <div className="product-field-row">
-              {!product && (
-                <label>
-                  SKU 编码
-                  <input name="sku" required maxLength={60} placeholder="例如 NEW-001" />
-                </label>
-              )}
+              {!product && renderRequiredField('sku', 'SKU 编码', 60, '例如 NEW-001')}
               <label>
                 商品品类
                 <select
@@ -297,14 +359,22 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
                 }}
               />
             </label>
-            <label className="work-check">
-              <input
-                type="checkbox"
-                checked={confirmed}
-                onChange={(event) => setConfirmed(event.target.checked)}
-              />
-              我已核对实拍和上述商品信息
-            </label>
+            <div className="product-field product-confirmation">
+              <label className="work-check">
+                <input
+                  name="confirmed"
+                  type="checkbox"
+                  checked={confirmed}
+                  {...fieldErrorProps('confirmed')}
+                  onChange={(event) => {
+                    setConfirmed(event.target.checked);
+                    if (event.target.checked) clearFieldError('confirmed');
+                  }}
+                />
+                我已核对实拍和上述商品信息
+              </label>
+              {renderFieldError('confirmed')}
+            </div>
           </fieldset>
         </div>
         {error && (

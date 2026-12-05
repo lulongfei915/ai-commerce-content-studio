@@ -1,18 +1,11 @@
 import { useState } from 'react';
-import {
-  ArrowRightOutlined,
-  PictureOutlined,
-  PlusOutlined,
-  RightOutlined,
-  SafetyCertificateOutlined,
-} from '@ant-design/icons';
+import { ArrowRightOutlined, PictureOutlined, PlusOutlined } from '@ant-design/icons';
 import { SearchBar } from '../../shared/ui/SearchBar';
 import { useSearchPage } from '../../shared/ui/useSearchPage';
 import { listProducts } from './api';
 import type { Category, Product } from './api';
 import { photoPreviewUrl } from './preview';
 import { ProductDetails } from './ProductDetails';
-import { specificationText } from './specification';
 import './products.css';
 
 type Props = {
@@ -63,67 +56,40 @@ export function ProductCatalog({
         <p className="work-muted">暂无符合条件的商品。</p>
       )}
       <div className="products-grid">
-        {page.items.map((product) => {
-          const category = categories.find((item) => item.id === product.category);
-          const summary = specificationText(product, category).replace(/\s*\n\s*/g, ' · ');
-          const confirmed = Boolean(summary && product.photos.length);
-          return (
-            <article className="product-card" key={product.id}>
-              <button
-                type="button"
-                className="product-cover"
-                aria-label={`查看 ${product.name}`}
-                onClick={() => setDetails(product)}
-              >
-                {product.photos[0] ? (
-                  <img
-                    loading="lazy"
-                    src={photoPreviewUrl(product.id, product.photos[0].file_id)}
-                    alt="商品实拍"
-                  />
-                ) : (
-                  <span>
-                    <PictureOutlined aria-hidden="true" /> 暂无实拍
-                  </span>
-                )}
-              </button>
-              <div className="product-card-body">
-                <div className="product-card-title">
-                  <h3 title={product.name}>{product.name}</h3>
-                  <span className="product-status" data-confirmed={confirmed}>
-                    {confirmed && <SafetyCertificateOutlined aria-hidden="true" />}
-                    {confirmed ? '已确认' : '待完善'}
-                  </span>
-                </div>
-                <div className="product-identity">
-                  <span>{product.sku}</span>
-                  <span>{category?.label ?? product.category}</span>
-                </div>
-                <p className="product-card-summary" title={summary}>
-                  {summary || '尚未填写规格'}
-                </p>
-                <div className="product-card-actions">
-                  <button
-                    type="button"
-                    className="product-view"
-                    onClick={() => setDetails(product)}
-                  >
-                    查看资料 <RightOutlined aria-hidden="true" />
-                  </button>
-                  {canCreate && (
-                    <button
-                      type="button"
-                      className="product-start"
-                      onClick={() => onStart(product)}
-                    >
-                      用此商品制作 <ArrowRightOutlined aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
+        {page.items.map((product) => (
+          <article className="product-card" key={product.id}>
+            <button
+              type="button"
+              className="product-cover"
+              aria-label={`查看资料：${product.name}`}
+              title="查看资料"
+              onClick={() => setDetails(product)}
+            >
+              {product.photos[0] ? (
+                <img
+                  loading="lazy"
+                  src={photoPreviewUrl(product.id, product.photos[0].file_id)}
+                  alt="商品实拍"
+                />
+              ) : (
+                <span>
+                  <PictureOutlined aria-hidden="true" /> 暂无实拍
+                </span>
+              )}
+            </button>
+            <div className="product-card-body">
+              <div className="product-card-identity">
+                <h3 title={product.name}>{product.name}</h3>
+                <small title={product.sku}>{product.sku}</small>
               </div>
-            </article>
-          );
-        })}
+              {canCreate && (
+                <button type="button" className="product-start" onClick={() => onStart(product)}>
+                  用此商品制作 <ArrowRightOutlined aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </article>
+        ))}
       </div>
       <div className="work-actions">
         {page.hasPrevious && (

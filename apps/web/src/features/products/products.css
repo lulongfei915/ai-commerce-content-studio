@@ -27,11 +27,12 @@
 }
 .products-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(0, min(252px, 100%)));
   gap: 18px;
-  align-items: start;
 }
 .product-card {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   border: 1px solid var(--work-line);
   border-radius: 8px;
@@ -40,9 +41,12 @@
 }
 .workspace .product-cover {
   display: grid;
+  flex: none;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   width: 100%;
-  height: clamp(180px, calc(100dvh - 385px), 220px);
+  min-height: 0;
+  aspect-ratio: 4 / 3;
   padding: 0;
   border: 0;
   border-bottom: 1px solid var(--work-line);
@@ -57,28 +61,32 @@
   min-height: 0;
   object-fit: contain;
 }
+.workspace .product-cover:focus-visible {
+  outline-offset: -2px;
+}
 .product-card-body {
   display: grid;
-  gap: 6px;
-  padding: 12px;
-  font-size: 12px;
-}
-.product-card-title {
-  display: flex;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.product-card-identity {
+  display: grid;
+  gap: 3px;
   min-width: 0;
 }
-.product-card-title h3,
-.product-card-summary {
-  min-width: 0;
+.product-card-identity > * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.product-card-title h3 {
+.product-card-identity h3 {
   font-size: 14px;
+}
+.product-card-identity small {
+  font-size: 11px;
 }
 .product-status {
   display: inline-flex;
@@ -95,47 +103,15 @@
   background: #eaf2e4;
   color: #426b31;
 }
-.workspace .product-card-summary {
-  color: var(--work-muted);
-}
-.product-identity {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  color: var(--work-muted);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-.product-identity > :last-child {
-  padding-left: 8px;
-  border-left: 1px solid var(--work-line);
-}
-.workspace .product-view {
-  padding-inline: 0;
-  border-color: transparent;
-  background: transparent;
-  color: #53634e;
-}
-.workspace .product-view:hover {
-  color: #304b27;
-}
-.product-card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding-top: 5px;
-}
-.workspace .product-card-actions button {
-  min-height: 34px;
-  font-size: 11px;
-}
 .workspace .product-start {
+  min-height: 34px;
+  padding-inline: 8px;
   border-color: #dce6d4;
   background: #f2f6ed;
   color: #405536;
+  font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
 }
 .workspace .product-start:hover {
   background: #e4efd9;
@@ -191,6 +167,32 @@
 .product-fields input:not([type='checkbox'], [type='file']) {
   min-height: 36px;
   color: var(--work-text);
+}
+.product-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.product-required-mark,
+.product-field-error {
+  color: var(--work-error, #a1392f);
+}
+.product-required-mark::before {
+  content: '*';
+  margin-inline-start: 4px;
+  font-weight: 700;
+}
+.product-field-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.product-fields input[aria-invalid='true'] {
+  border-color: var(--work-error, #a1392f);
+  outline-color: var(--work-error, #a1392f);
+}
+.product-confirmation .product-field-error {
+  padding-inline-start: 25px;
 }
 .product-fields select {
   --select-height: 36px;
@@ -343,6 +345,7 @@
 }
 .product-field-row {
   display: grid;
+  align-items: start;
   grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
   gap: 12px;
 }
@@ -538,7 +541,7 @@
   .products-heading h2 {
     font-size: 22px;
   }
-  .workspace .product-card-actions button {
+  .workspace .product-start {
     min-height: 40px;
   }
   .studio-dialog:has(> :is(.product-editor, .product-details)) > header,
@@ -554,6 +557,9 @@
   }
 }
 @media (max-width: 460px) {
+  .products-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .new-product-photos ul {
     grid-template-columns: repeat(auto-fill, minmax(min(84px, 100%), 1fr));
     gap: 8px;

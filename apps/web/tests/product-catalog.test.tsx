@@ -21,8 +21,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('shows confirmed specifications on the card and lets users view and edit the full record', async () => {
+test('keeps the card brief and opens the full editable record from the photo', async () => {
   const onEdit = vi.fn();
+  const onStart = vi.fn();
   const draft: Product = { ...product, id: 'draft', facts: {}, photos: [], name: '商品草稿' };
   vi.stubGlobal(
     'fetch',
@@ -40,24 +41,29 @@ test('shows confirmed specifications on the card and lets users view and edit th
       revision={0}
       onCreate={vi.fn()}
       onEdit={onEdit}
-      onStart={vi.fn()}
+      onStart={onStart}
     />,
   );
 
-  expect(await screen.findByText('米白 · 36–44 码')).toBeVisible();
-  expect(screen.getByText('已确认')).toBeVisible();
-  expect(screen.getByText('待完善')).toBeVisible();
-  expect(screen.queryByRole('button', { name: '编辑资料' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getAllByRole('button', { name: '查看资料' })[0]);
+  const [card, draftCard] = await screen.findAllByRole('article');
+  expect(within(card).getByRole('heading', { name: product.name })).toBeVisible();
+  expect(within(card).getByText(product.sku)).toBeVisible();
+  expect(card).not.toHaveTextContent(/鞋服|米白|已确认/);
+  expect(draftCard).not.toHaveTextContent(/待完善|尚未填写规格/);
+  expect(within(card).getAllByRole('button')).toHaveLength(2);
+  fireEvent.click(within(card).getByRole('button', { name: '用此商品制作' }));
+  expect(onStart).toHaveBeenCalledWith(product);
+  fireEvent.click(within(card).getByRole('button', { name: `查看资料：${product.name}` }));
   const details = screen.getByRole('dialog', { name: '商品资料' });
   expect(within(details).getByText('商品事实已确认')).toBeVisible();
+  expect(within(details).getByText('鞋服')).toBeVisible();
   expect(within(details).getByText('确认规格')).toBeVisible();
   expect(within(details).getByText('录入人已核对商品信息')).toBeVisible();
   expect(within(details).queryByText('商品颜色')).not.toBeInTheDocument();
   fireEvent.click(within(details).getByRole('button', { name: '编辑资料' }));
   expect(onEdit).toHaveBeenCalledWith(product);
 
-  fireEvent.click(screen.getAllByRole('button', { name: '查看资料' })[1]);
+  fireEvent.click(within(draftCard).getByRole('button', { name: `查看资料：${draft.name}` }));
   const draftDetails = screen.getByRole('dialog', { name: '商品资料' });
   expect(within(draftDetails).getByText('商品资料待完善')).toBeVisible();
   expect(within(draftDetails).queryByText(/作为生成与人工审核的依据/)).not.toBeInTheDocument();
