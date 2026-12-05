@@ -6,26 +6,37 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.products.schemas import ResourceId, WriteSchema
+from app.shared.config import Settings
 
 from .models import CanvasAudioNode, CanvasAudioRun
 
-MODEL = "doubao-seed-audio-1-5-261128"
+MODEL_V1 = "seed-audio-1.0"
+MODEL_V15 = "doubao-seed-audio-1-5-261128"
+AudioModel = Literal["seed-audio-1.0", "doubao-seed-audio-1-5-261128"]
 ACTIVE = ("queued", "generating", "saving")
 AudioRate = Annotated[int, Field(ge=-50, le=100, strict=True)]
 
 
+def audio_api_key(settings: Settings, model: AudioModel) -> str:
+    secret = settings.seed_audio_1_0_api_key if model == MODEL_V1 else settings.ark_api_key
+    return secret.get_secret_value().strip() if secret else ""
+
+
 class AudioParameters(WriteSchema):
+    model: AudioModel = MODEL_V15
     output_format: Literal["wav", "mp3", "ogg_opus"] = "wav"
-    sample_rate: Literal[8000, 16000, 24000, 32000, 44100, 48000] = 44100
+    sample_rate: Literal[8000, 16000, 24000, 32000, 40000, 44100, 48000] = 44100
     speech_rate: AudioRate = 0
     loudness_rate: AudioRate = 0
     pitch_rate: int = Field(default=0, ge=-12, le=12, strict=True)
     watermark: bool = False
 
     @model_validator(mode="after")
-    def opus_rate(self) -> "AudioParameters":
+    def compatible_sample_rate(self) -> "AudioParameters":
         if self.output_format == "ogg_opus" and self.sample_rate != 48000:
             raise ValueError("OGG Opus requires 48000 Hz")
+        if self.sample_rate == 40000 and (self.model != MODEL_V1 or self.output_format != "wav"):
+            raise ValueError("40000 Hz requires Seed Audio 1.0 and WAV")
         return self
 
 

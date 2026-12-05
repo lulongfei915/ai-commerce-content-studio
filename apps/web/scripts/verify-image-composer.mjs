@@ -225,13 +225,20 @@ try {
       if (audioOnly && path === '/tasks/t/canvas/audio/audio/runs' && method === 'POST') {
         const input = req.postDataJSON();
         assert.equal(input.expected_version, audio.version);
-        assert.equal(input.parameters.sample_rate, 48000);
+        assert.equal(input.parameters.model, audioRunCount === 0 ? 'seed-audio-1.0' : 'doubao-seed-audio-1-5-261128');
+        assert.equal(input.parameters.sample_rate, audioRunCount === 0 ? 40000 : 44100);
         assert.ok(input.idempotency_key);
         const run = { id: `audio-run-${++audioRunCount}`, status: 'saved', playable: true,
           error: null, updated_at: new Date().toISOString(), submitted_by: 'user' };
         audio = { ...audio, prompt: input.prompt, parameters: input.parameters,
           version: audio.version + 1, runs: [run, ...audio.runs] };
         return ok(run);
+      }
+      if (audioOnly && path === '/tasks/t/canvas/audio/audio' && method === 'PUT') {
+        const input = req.postDataJSON();
+        assert.equal(input.expected_version, audio.version);
+        audio = { ...audio, prompt: input.prompt, parameters: input.parameters, version: audio.version + 1 };
+        return ok(audio);
       }
       if (audioOnly && path.endsWith('/content')) {
         const wav = Buffer.alloc(44 + 48000 * 2);
@@ -591,27 +598,54 @@ try {
       const composer = page.getByRole('dialog', { name: '音频生成', exact: true });
       const prompt = composer.getByRole('textbox', { name: '提示词' });
       await expect(prompt).toHaveAttribute('data-placeholder', /完整台词/);
-      await expect(composer.getByText('Seed Audio 1.5')).toBeVisible();
-      await composer.getByRole('combobox', { name: '音频格式' }).selectOption('ogg_opus');
+      const settings = composer.getByRole('group', { name: '生成设置' });
+      const model = settings.getByRole('combobox', { name: '音频模型' });
+      await expect(model).toHaveValue('doubao-seed-audio-1-5-261128');
+      await expect(settings.getByRole('combobox').first()).toHaveAccessibleName('音频模型');
+      await expect(composer.getByText('高级参数', { exact: true })).toHaveCount(0);
+      await expect(composer.getByRole('button', { name: '保存草稿' })).toHaveCount(0);
+      const format = composer.getByRole('combobox', { name: '音频格式' });
+      await format.selectOption('ogg_opus');
       const sampling = composer.getByRole('combobox', { name: '采样率' });
       await expect(sampling).toHaveValue('48000');
       await expect(sampling).toBeDisabled();
-      await composer.getByRole('combobox', { name: '音频格式' }).selectOption('wav');
+      await format.selectOption('wav');
       const generate = composer.getByRole('button', { name: '生成音频' });
       await expect(generate).toBeDisabled();
+      const longPrompt = '台'.repeat(3001);
+      await prompt.fill(longPrompt);
+      await model.selectOption('seed-audio-1.0');
+      await expect(prompt).toHaveText(longPrompt);
+      await expect(composer.getByRole('alert')).toContainText('3,000');
+      await expect(generate).toBeDisabled();
+      await sampling.selectOption('40000');
+      await format.selectOption('mp3');
+      await expect(sampling).toHaveValue('44100');
+      await format.selectOption('wav');
+      await sampling.selectOption('40000');
       await prompt.fill('旁白说：欢迎体验这款新品。');
+      await page.keyboard.press('Escape');
+      await expect(composer).toHaveCount(0);
+      await page.locator('.react-flow__node[data-id="creation:audio"]').click();
+      await expect(model).toHaveValue('seed-audio-1.0');
+      await expect(prompt).toHaveText('旁白说：欢迎体验这款新品。');
+      await expect(model).toBeInViewport({ ratio: 1 });
       await expect(generate).toBeInViewport({ ratio: 1 });
       await page.screenshot({ path: resolve(artifacts, `audio-composer-${width}.png`) });
       await generate.click();
-      const player = page.locator('audio[aria-label="生成音频"]');
+      const audioNode = page.locator('.react-flow__node[data-id="creation:audio"]');
+      const player = audioNode.locator('audio');
       await expect(player).toHaveAttribute('src', /audio-run-1/);
+      await expect(audioNode.getByRole('link', { name: '下载音频' })).toHaveAttribute('href', /audio-run-1\/content\?download=true/);
+      await model.selectOption('doubao-seed-audio-1-5-261128');
+      await expect(sampling).toHaveValue('44100');
       await prompt.fill('旁白说：今天介绍第二款。');
       await generate.click();
       await expect(player).toHaveAttribute('src', /audio-run-2/);
       await page.keyboard.press('Escape');
       await page.getByRole('button', { name: '上一条音频' }).click();
       await expect(player).toHaveAttribute('src', /audio-run-1/);
-      await player.evaluate((element) => element.play());
+      await audioNode.getByRole('button', { name: '播放', exact: true }).click();
       await expect.poll(() => player.evaluate((element) => element.currentTime)).toBeGreaterThan(0);
       await reloadTask();
       await expect(player).toHaveAttribute('src', /audio-run-2/);

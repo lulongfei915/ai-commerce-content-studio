@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     max_video_bytes: int = Field(default=100 * 1024 * 1024, gt=0)
     log_level: str = "INFO"
     ark_api_key: SecretStr | None = None
+    seed_audio_1_0_api_key: SecretStr | None = None
     ark_base_url: str = "https://ark.cn-beijing.volces.com/api/v3"
     ark_image_model: str = "doubao-seedream-5-5-261028"
     ark_video_model: str = DEFAULT_ARK_VIDEO_MODEL

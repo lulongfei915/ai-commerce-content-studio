@@ -11,7 +11,7 @@ Seed Audio 1.5 是火山方舟的多模态音频生成模型。它可以根据�
 | 输出时长 | 生成或翻配单次最多 6 分钟。分轨单条最多 6 分钟，合计最多 36 分钟 |
 | 支持语种 | 生成支持 21 个语种。视频翻配支持中文或英文源视频，目标语种共 30 个 |
 
-Seed Audio 1.5 使用方舟 Content Generation API。Seed Audio 1.0 使用 OpenSpeech 接口。实时对话可使用豆包语音合成 2.0 的双向流式接口。参见 [1.0 迁移指南](https://ark.volcengine.com/region:cn-beijing/docs/migrate-from-seed-audio-1-0)和[双向流式语音合成 WebSocket](https://docs.volcengine.com/docs/6561/2550782?lang=zh)。
+Seed Audio 1.5 使用方舟 Content Generation API。Seed Audio 1.0 使用 OpenSpeech 接口。实时对话可使用豆包语音合成 2.0 的双向流式接口。[Seed Audio 1.0 至 1.5 迁移指南](Seed-Audio-1.0-至-1.5-迁移指南.md) · [双向流式语音合成 WebSocket](https://docs.volcengine.com/docs/6561/2550782?lang=zh)
 
 ## 快速上手
 

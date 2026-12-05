@@ -19,13 +19,14 @@ from app.shared.studio_errors import check_version
 
 from .audio import (
     ACTIVE,
-    MODEL,
+    MODEL_V1,
     AudioNodeCreate,
     AudioNodeEdit,
     AudioNodeView,
     AudioParameters,
     AudioRunView,
     AudioSubmit,
+    audio_api_key,
     node_view,
     run_view,
 )
@@ -116,24 +117,30 @@ def submit_audio(
         CanvasAudioRun.node_id == node.id, CanvasAudioRun.request_key == data.idempotency_key,
     ))
     if previous:
+        previous_parameters = AudioParameters.model_validate(previous.snapshot["parameters"])
         if (previous.user_id != identity.user.id or previous.snapshot["prompt"] != data.prompt
-                or previous.snapshot["parameters"] != data.parameters.model_dump()):
+                or previous.snapshot["model"] != data.parameters.model
+                or previous_parameters != data.parameters):
             raise HTTPException(409, "idempotency_conflict")
         return run_view(previous)
     if not data.prompt:
         raise HTTPException(422, "audio_prompt_required")
+    if data.parameters.model == MODEL_V1 and len(data.prompt) > 3000:
+        raise HTTPException(422, "audio_prompt_too_long")
     check_version(node.version, data.expected_version)
     if active_run(db, node):
         raise HTTPException(409, "audio_run_active")
     settings = get_settings()
     require_paid_calls(settings)
-    if not settings.ark_api_key or not settings.ark_api_key.get_secret_value().strip():
+    if not audio_api_key(settings, data.parameters.model):
         raise HTTPException(503, "audio_provider_not_configured")
     node.prompt, node.parameters = data.prompt, data.parameters.model_dump()
     node.version += 1
     run = CanvasAudioRun(
         node_id=node.id, user_id=identity.user.id, request_key=data.idempotency_key,
-        snapshot={"model": MODEL, "prompt": node.prompt, "parameters": node.parameters},
+        snapshot={
+            "model": data.parameters.model, "prompt": node.prompt, "parameters": node.parameters,
+        },
         status="queued",
     )
     db.add(run)

@@ -120,16 +120,13 @@
   flex: 0 0 auto;
   padding: 0 var(--composer-inline) 8px;
 }
-.canvas-audio-parameters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  padding-block: 8px;
+.canvas-audio-composer .composer-writing-surface {
+  padding-inline-end: calc(var(--composer-inline) + var(--composer-close-size) + 5px);
 }
-.canvas-audio-parameters input[type='number'] {
-  inline-size: 64px;
-  margin-inline-start: 4px;
+.canvas-audio-composer .canvas-composer-parameters select {
+  --select-height: 33px;
+  --select-padding: 8px;
+  font-size: 12px;
 }
 .composer-prompt-actions {
   margin-inline-end: calc(var(--composer-close-size) + 5px);

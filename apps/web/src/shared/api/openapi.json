@@ -6727,6 +6727,15 @@
       },
       "AudioParameters": {
         "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "seed-audio-1.0",
+              "doubao-seed-audio-1-5-261128"
+            ],
+            "title": "Model",
+            "default": "doubao-seed-audio-1-5-261128"
+          },
           "output_format": {
             "type": "string",
             "enum": [
@@ -6744,6 +6753,7 @@
               16000,
               24000,
               32000,
+              40000,
               44100,
               48000
             ],

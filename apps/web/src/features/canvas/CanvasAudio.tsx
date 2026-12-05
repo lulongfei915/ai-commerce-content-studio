@@ -1,5 +1,5 @@
 import { DownloadOutlined, LeftOutlined, RightOutlined, ThunderboltFilled } from '@ant-design/icons';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { apiWrite } from '../../shared/api/client';
 import { actionError } from '../creation/api';
 import { CanvasPromptField } from '../creation/CanvasPromptField';
@@ -9,7 +9,10 @@ import { CanvasAudioPlayer } from './CanvasAudioPlayer';
 import { statusLabel } from './status';
 
 const active = new Set(['queued', 'generating', 'saving']);
-const samples = [8000, 16000, 24000, 32000, 44100, 48000] as const;
+const defaultModel = 'doubao-seed-audio-1-5-261128';
+const legacyModel = 'seed-audio-1.0';
+const models = { [defaultModel]: 'Seed Audio 1.5', [legacyModel]: 'Seed Audio 1.0' };
+const samples = [8000, 16000, 24000, 32000, 40000, 44100, 48000] as const;
 const formats = { wav: 'WAV', mp3: 'MP3', ogg_opus: 'OGG Opus' };
 const errors: Record<string, string> = {
   invalid_request: '请求不符合模型要求，请检查是否填写了完整台词',
@@ -21,18 +24,25 @@ const errors: Record<string, string> = {
   invalid_audio: '返回的音频文件无法通过校验',
   saving_failed: '音频保存失败，可重试保存',
 };
-const rateFields = [
-  { key: 'speech_rate', label: '语速', min: -50, max: 100 },
-  { key: 'loudness_rate', label: '音量', min: -50, max: 100 },
-  { key: 'pitch_rate', label: '音调', min: -12, max: 12 },
-] as const;
 const noReferences: [] = [];
+
+function sampleRates({ model, output_format }: AudioParameters): readonly AudioParameters['sample_rate'][] {
+  if (output_format === 'ogg_opus') return [48000];
+  return samples.filter((rate) => rate !== 40000 || (model === legacyModel && output_format === 'wav'));
+}
 
 export type AudioValues = { prompt: string; parameters: AudioParameters };
 export function audioValues(node: AudioNode): AudioValues {
   return {
     prompt: node.prompt,
-    parameters: node.parameters,
+    parameters: {
+      ...node.parameters,
+      model: node.parameters.model ?? defaultModel,
+      speech_rate: 0,
+      loudness_rate: 0,
+      pitch_rate: 0,
+      watermark: false,
+    },
   };
 }
 
@@ -48,9 +58,12 @@ export function CanvasAudioEditor({ node, task, token, busy, values, onChange, o
 }) {
   const [error, setError] = useState('');
   const [pending, setPending] = useState<AudioRun>();
+  const limitErrorId = useId();
   const request = useRef<{ fingerprint: string; key: string }>();
   const current = [pending, ...node.runs].find((run) => run && active.has(run.status));
   const { parameters } = values;
+  const prompt = values.prompt.trim();
+  const tooLong = parameters.model === legacyModel && [...prompt].length > 3000;
   const disabled = busy || Boolean(pending && !node.runs.some(({ id }) => id === pending.id));
   async function refresh() {
     await onRefresh();
@@ -58,24 +71,20 @@ export function CanvasAudioEditor({ node, task, token, busy, values, onChange, o
     onChange();
     request.current = undefined;
   }
-  const write = async (submit: boolean) => {
+  const submit = async () => {
     if (disabled) return;
     onBusy(true);
     setError('');
     try {
       const inputs: AudioEdit = { expected_version: node.version, ...values };
       const path = audioPath(task, node.id);
-      if (submit) {
-        const fingerprint = JSON.stringify(inputs);
-        if (request.current?.fingerprint !== fingerprint)
-          request.current = { fingerprint, key: crypto.randomUUID() };
-        const run = await apiWrite<AudioRun>(`${path}/runs`, token, {
-          ...inputs, idempotency_key: request.current.key,
-        });
-        setPending(run);
-      } else {
-        await apiWrite(path, token, inputs, 'PUT');
-      }
+      const fingerprint = JSON.stringify(inputs);
+      if (request.current?.fingerprint !== fingerprint)
+        request.current = { fingerprint, key: crypto.randomUUID() };
+      const run = await apiWrite<AudioRun>(`${path}/runs`, token, {
+        ...inputs, idempotency_key: request.current.key,
+      });
+      setPending(run);
       await refresh();
     } catch (cause) {
       setError(actionError(cause));
@@ -85,51 +94,50 @@ export function CanvasAudioEditor({ node, task, token, busy, values, onChange, o
   };
   function parameter<K extends keyof AudioParameters>(key: K, value: AudioParameters[K]) {
     const next = { ...parameters, [key]: value };
-    if (next.output_format === 'ogg_opus') next.sample_rate = 48000;
+    const rates = sampleRates(next);
+    if (!rates.includes(next.sample_rate)) {
+      next.sample_rate = next.output_format === 'ogg_opus' ? 48000 : 44100;
+    }
     onChange({ ...values, parameters: next });
   }
   const status = current ? statusLabel[current.status] : '生成音频';
   return (
     <form className="canvas-composer canvas-audio-composer" data-media="audio" onSubmit={(event) => {
       event.preventDefault();
-      if (current || !values.prompt.trim()) return;
+      if (current || !prompt || tooLong) return;
       if (node.runs[0]?.status === 'unknown' &&
         !window.confirm('上一次调用结果待核实。继续会提交新的模型任务，可能再次计费。')) return;
-      void write(true);
+      void submit();
     }}>
       <div className="composer-writing-surface">
-        <div className="composer-prompt-actions"><strong>Seed Audio 1.5</strong></div>
         <CanvasPromptField prompt={values.prompt} busy={disabled} onChange={(prompt) => onChange({ ...values, prompt })}
-          audio video={false} references={noReferences} />
-        <details>
-          <summary>高级参数</summary>
-          <div className="canvas-audio-parameters">
-            {rateFields.map(({ key, label, min, max }) => <label key={key}>{label}
-              <input type="number" min={min} max={max} step={1} required disabled={disabled}
-                value={parameters[key]} onChange={(event) => parameter(key, event.currentTarget.valueAsNumber || 0)} />
-            </label>)}
-            <label><input type="checkbox" checked={parameters.watermark} disabled={disabled}
-              onChange={(event) => parameter('watermark', event.currentTarget.checked)} /> 音频标识</label>
-          </div>
-        </details>
+          audio video={false} references={noReferences} errorId={tooLong ? limitErrorId : undefined} />
+        {tooLong && <p id={limitErrorId} className="work-error" role="alert">Seed Audio 1.0 的提示词最多为 3,000 字符。</p>}
         {error && <p className="work-error" role="alert">{error}</p>}
         {error && pending && <button type="button" onClick={() => {
           void refresh().then(() => setError(''), (cause: unknown) => setError(actionError(cause)));
         }}>重新同步状态</button>}
       </div>
       <footer className="composer-bar" role="group" aria-label="生成设置">
-        <select aria-label="音频格式" value={parameters.output_format} disabled={disabled}
-          onChange={(event) => parameter('output_format', event.currentTarget.value as AudioParameters['output_format'])}>
-          {Object.entries(formats).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-        <select aria-label="采样率" value={parameters.sample_rate} disabled={disabled || parameters.output_format === 'ogg_opus'}
-          onChange={(event) => parameter('sample_rate', Number(event.currentTarget.value) as AudioParameters['sample_rate'])}>
-          {samples.map((value) => <option key={value} value={value}>{value / 1000} kHz</option>)}
-        </select>
-        <button type="button" disabled={disabled} onClick={() => void write(false)}>保存草稿</button>
-        <button type="submit" className="image-generate" disabled={disabled || !!current || !values.prompt.trim()}>
-          <ThunderboltFilled aria-hidden="true" /> {status}
-        </button>
+        <div className="canvas-composer-parameters">
+          <select aria-label="音频模型" value={parameters.model} disabled={disabled}
+            onChange={(event) => parameter('model', event.currentTarget.value as AudioParameters['model'])}>
+            {Object.entries(models).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          <select aria-label="音频格式" value={parameters.output_format} disabled={disabled}
+            onChange={(event) => parameter('output_format', event.currentTarget.value as AudioParameters['output_format'])}>
+            {Object.entries(formats).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          <select aria-label="采样率" value={parameters.sample_rate} disabled={disabled || parameters.output_format === 'ogg_opus'}
+            onChange={(event) => parameter('sample_rate', Number(event.currentTarget.value) as AudioParameters['sample_rate'])}>
+            {sampleRates(parameters).map((value) => <option key={value} value={value}>{value / 1000} kHz</option>)}
+          </select>
+        </div>
+        <div className="composer-submit-actions">
+          <button type="submit" className="image-generate" disabled={disabled || !!current || !prompt || tooLong}>
+            <ThunderboltFilled aria-hidden="true" /> {status}
+          </button>
+        </div>
       </footer>
     </form>
   );

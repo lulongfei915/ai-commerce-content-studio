@@ -1820,6 +1820,12 @@ export interface components {
         /** AudioParameters */
         AudioParameters: {
             /**
+             * Model
+             * @default doubao-seed-audio-1-5-261128
+             * @enum {string}
+             */
+            model: "seed-audio-1.0" | "doubao-seed-audio-1-5-261128";
+            /**
              * Output Format
              * @default wav
              * @enum {string}
@@ -1830,7 +1836,7 @@ export interface components {
              * @default 44100
              * @enum {integer}
              */
-            sample_rate: 8000 | 16000 | 24000 | 32000 | 44100 | 48000;
+            sample_rate: 8000 | 16000 | 24000 | 32000 | 40000 | 44100 | 48000;
             /**
              * Speech Rate
              * @default 0

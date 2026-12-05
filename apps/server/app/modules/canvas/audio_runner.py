@@ -20,7 +20,7 @@ from app.shared.config import Settings
 from app.shared.entitlements import PaidCallBlocked, check_provider_send, paid_call_block
 from app.shared.generation_timing import generation_stage
 
-from .audio import ACTIVE
+from .audio import ACTIVE, MODEL_V1, audio_api_key
 from .models import CanvasAudioNode, CanvasAudioRun
 
 FORMATS = {
@@ -29,6 +29,7 @@ FORMATS = {
     "ogg_opus": ("ogg", "ogg", "audio/ogg"),
 }
 AUDIO_TIMEOUT = 900
+OPEN_SPEECH_CREATE = "https://openspeech.bytedance.com/api/v3/tts/create"
 
 
 class AudioResult(BaseModel):
@@ -44,24 +45,38 @@ class AudioResponse(BaseModel):
 
 
 def generate(settings: Settings, snapshot: dict[str, Any]) -> str:
-    key = settings.ark_api_key.get_secret_value().strip() if settings.ark_api_key else ""
+    model = snapshot["model"]
+    key = audio_api_key(settings, model)
     params = snapshot["parameters"]
-    response = httpx.post(
-        f"{settings.ark_base_url.rstrip('/')}/contents/generations",
-        headers={"Authorization": f"Bearer {key}"},
-        json={
-            "model": snapshot["model"],
+    rate_fields = ("sample_rate", "speech_rate", "loudness_rate", "pitch_rate")
+    audio_config = {field: params[field] for field in rate_fields}
+    if model == MODEL_V1:
+        endpoint = OPEN_SPEECH_CREATE
+        headers = {"X-Api-Key": key}
+        payload = {
+            "model": model,
+            "text_prompt": snapshot["prompt"],
+            "audio_config": {**audio_config, "format": params["output_format"]},
+            "watermark": {"aigc_watermark": params["watermark"]},
+        }
+    else:
+        endpoint = f"{settings.ark_base_url.rstrip('/')}/contents/generations"
+        headers = {"Authorization": f"Bearer {key}"}
+        payload = {
+            "model": model,
             "content": [{"type": "text", "text": snapshot["prompt"]}],
             "output_format": params["output_format"],
             "watermark": params["watermark"],
-            "audio_config": {
-                k: params[k] for k in ("sample_rate", "speech_rate", "loudness_rate", "pitch_rate")
-            },
-        },
-        timeout=httpx.Timeout(AUDIO_TIMEOUT, connect=10),
+            "audio_config": audio_config,
+        }
+    response = httpx.post(
+        endpoint, headers=headers, json=payload, timeout=httpx.Timeout(AUDIO_TIMEOUT, connect=10),
     )
     response.raise_for_status()
-    url = AudioResponse.model_validate_json(response.content).content.audios[0].url
+    if model == MODEL_V1:
+        url = AudioResult.model_validate_json(response.content).url
+    else:
+        url = AudioResponse.model_validate_json(response.content).content.audios[0].url
     if url.scheme != "https" or url.username or url.password:
         raise ValueError("invalid_result_url")
     return str(url)
