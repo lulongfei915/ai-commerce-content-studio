@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.modules.identity.domain import STUDIO_ROLES, STUDIO_SLUG, Role
+from app.modules.identity.domain import STUDIO_ROLES, STUDIO_SLUG
 from app.modules.identity.models import Membership, Tenant, User
 from app.modules.identity.schemas import Credentials
 from app.modules.identity.service import hash_password
@@ -38,7 +38,7 @@ def create_account(db: Session, credentials: Credentials, role: str) -> None:
         tenant_id=tenant.id,
         user_id=user.id,
         role=account_role,
-        download_allowed=account_role == Role.ADMIN,
+        download_allowed=True,
     ))
     db.commit()
 

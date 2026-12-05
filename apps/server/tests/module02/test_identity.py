@@ -46,7 +46,7 @@ def test_account_creation_rejects_five_character_password(db: Session) -> None:
         create_account(db, Credentials(account="my_studio", password="s3Vq8"), "operator")
 
 
-def test_operator_shares_studio_without_review_or_delivery_permission(
+def test_operator_can_download_in_shared_studio_without_review_or_manage_permission(
     client: TestClient, db: Session
 ) -> None:
     from app.entrypoints.create_account import create_account
@@ -63,12 +63,20 @@ def test_operator_shares_studio_without_review_or_delivery_permission(
     )
     assert lead["tenant"] == member["tenant"]
     assert lead["role"] == "admin" and {"create", "review"} <= set(lead["permissions"])
-    assert member["role"] == "designer" and set(member["permissions"]) == {"create", "view"}
+    assert member["role"] == "designer" and set(member["permissions"]) == {
+        "create", "view", "download",
+    }
     assert client.get("/api/v1/reviews").status_code == 403
     assert client.post(
         "/api/v1/assets/any/review", json={"version": 1, "decision": "approved"},
         headers={"X-CSRF-Token": member["csrf_token"]},
     ).status_code == 403
+    assert client.get("/api/v1/company/members").status_code == 403
+    client.post(
+        "/api/v1/sessions", json={"account": "team_lead", "password": PASSWORD}, headers=headers,
+    )
+    members = client.get("/api/v1/company/members").json()
+    assert next(row for row in members if row["id"] == member["user_id"])["download_allowed"]
 
 
 def test_session_is_scoped_to_active_membership(client: TestClient, db: Session) -> None:

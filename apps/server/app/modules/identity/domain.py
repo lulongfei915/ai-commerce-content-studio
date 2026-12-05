@@ -38,6 +38,6 @@ def permissions(
         if role == Role.ADMIN:
             return _GRANTS[Role.ADMIN]
         if role == Role.DESIGNER:
-            return frozenset({Permission.VIEW, Permission.CREATE})
+            return frozenset({Permission.VIEW, Permission.CREATE, Permission.DOWNLOAD})
         return frozenset()
     return _GRANTS[role] if download_allowed else _GRANTS[role] - {Permission.DOWNLOAD}

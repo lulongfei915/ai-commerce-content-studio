@@ -40,6 +40,7 @@ def test_shared_studio_operator_needs_supervisor_review(
         json={"product_ids": [product["id"]], "contents": ["main", second_media]},
     ).json()
     db.get(Tenant, "alpha").slug = "studio"
+    db.get(Membership, ("alpha", "dina")).download_allowed = False
     db.commit()
     settings = get_settings()
     monkeypatch.setattr(settings, "image_budget_cents", 50)
@@ -90,6 +91,7 @@ def test_shared_studio_operator_needs_supervisor_review(
                     p["product_id"] == product["id"] and p["purpose"] == "main")
     detail = next(p["id"] for p in task["positions"] if p["purpose"] == second_media)
     task_review = f"{API}/tasks/{task['id']}/review-submission"
+    package_url = f"{API}/tasks/{task['id']}/delivery-package"
     operator = {"X-CSRF-Token": login(client, "dina", "studio")}
     output = generate(operator, position, "operator")
     spare = generate(operator, None, "spare")
@@ -109,6 +111,7 @@ def test_shared_studio_operator_needs_supervisor_review(
     assert submitted.status_code == 201, submitted.text
     submission = submitted.json()
     assert submission["status"] == "pending_review"
+    assert client.get(package_url).status_code == 409
     assert client.put(
         f"{API}/tasks/{task['id']}/requirements", headers=operator,
         json={"expected_version": task["version"], "rows": [
@@ -130,7 +133,7 @@ def test_shared_studio_operator_needs_supervisor_review(
     assert client.post(review, headers=lead_headers, json=decision).status_code == 200
     adoption = f"{API}/delivery-positions/{position}/adoption"
     assert client.get(adoption).json() is None
-    assert client.get(f"{API}/tasks/{task['id']}/delivery-package").status_code == 409
+    assert client.get(package_url).status_code == 409
     assert client.post(
         f"{API}/assets/{second.id}/review", headers=lead_headers,
         json={"version": 1, "decision": "rejected", "reason": "需要重新制作"},
@@ -154,8 +157,14 @@ def test_shared_studio_operator_needs_supervisor_review(
     )
     assert approved.status_code == 200, approved.text
     assert approved.json()["status"] == "approved"
-    assert client.get(adoption).json()["version_id"] == output.id
-    package = client.get(f"{API}/tasks/{task['id']}/delivery-package")
+    login(client, "dina", "studio")
+    receipt = client.get(adoption).json()
+    assert receipt["version_id"] == output.id
+    single = client.get(receipt["download"])
+    assert single.status_code == 200, single.text
+    assert single.headers["Content-Disposition"].startswith("attachment;")
+    assert single.content == png.getvalue()
+    package = client.get(package_url)
     assert package.status_code == 200, package.text
     with ZipFile(BytesIO(package.content)) as archive:
         manifest = json.loads(archive.read("manifest.json"))
@@ -163,6 +172,7 @@ def test_shared_studio_operator_needs_supervisor_review(
         if second_media == "video":
             video_file = next(row["file"] for row in manifest if row["purpose"] == "video")
             assert archive.read(video_file) == video
+    lead_headers["X-CSRF-Token"] = login(client, company="studio")
     own = generate(lead_headers, None, "supervisor")
     assert own.status == "approved"
     assert db.get(ImageStep, own.id).decision["automatic"] is True
@@ -174,7 +184,9 @@ def test_shared_studio_operator_needs_supervisor_review(
         f"{API}/assets/{replacement.id}/revoke", headers=lead_headers,
         json={"version": 1, "reason": "需要更换"},
     ).status_code == 200
-    assert client.get(client.get(adoption).json()["download"]).status_code == 409
+    login(client, "dina", "studio")
+    assert client.get(receipt["download"]).status_code == 409
+    assert client.get(package_url).status_code == 409
 
 
 def test_worker_archives_once_and_delivery_checks_approval(

@@ -8,7 +8,7 @@ from app.modules.products.models import Product
 from app.modules.tasks.models import Task
 from app.shared.studio_errors import check_version
 
-from .domain import STUDIO_ROLES, Permission, Role
+from .domain import STUDIO_ROLES, Permission, Role, permissions
 from .models import CompanyRecord, LoginSession, Membership, Tenant, User
 from .security import ActiveIdentity, Database, WriteIdentity, require_permission
 from .service import Identity
@@ -90,7 +90,12 @@ def members(identity: ActiveIdentity, db: Database) -> list[MemberView]:
             email=u.email,
             role=Role(m.role),
             active=m.active and u.active,
-            download_allowed=m.role == Role.ADMIN if identity.shared_studio else m.download_allowed,
+            download_allowed=(
+                Permission.DOWNLOAD in permissions(
+                    Role(m.role), m.download_allowed, shared_studio=True,
+                )
+                if identity.shared_studio else m.download_allowed
+            ),
             version=m.version,
             tasks=counts.get(m.user_id, 0),
         )
@@ -140,9 +145,7 @@ def edit(user_id: str, data: MemberEdit, identity: WriteIdentity, db: Database) 
     if data.role != Role.ADMIN:
         protect_admin(db, m)
     m.role = data.role.value
-    m.download_allowed = (
-        data.role == Role.ADMIN if identity.shared_studio else data.download_allowed
-    )
+    m.download_allowed = identity.shared_studio or data.download_allowed
     m.version += 1
     email = db.scalar(select(User.email).where(User.id == user_id))
     record(db, identity, "调整成员权限", f"{email} · {m.role}")

@@ -89,8 +89,8 @@ export function SidebarAccount({
           <li>
             <strong>{canAdopt || canDownload ? '交付素材' : '查看交付进度'}</strong>
             <p>在「资产与交付 → 本次交付」，按 SKU 查看配齐进度。
-              {sharedStudio ? ' 交付清单全部通过后，运营主管可导出交付包。'
-                : canDownload ? ' 有已采用的版本即可导出交付包。' : ''}</p>
+              {canDownload && (sharedStudio ? ' 交付清单全部通过后，可下载单件或导出交付包。'
+                : ' 有已采用的版本即可导出交付包。')}</p>
           </li>
         </ol>
       </Modal>
