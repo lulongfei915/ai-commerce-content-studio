@@ -5,6 +5,7 @@ import { actionError } from '../creation/api';
 import { CanvasPromptField } from '../creation/CanvasPromptField';
 import '../creation/canvas-composer.css';
 import { audioContent, audioPath, type AudioEdit, type AudioNode, type AudioParameters, type AudioRun } from './api';
+import { CanvasAudioPlayer } from './CanvasAudioPlayer';
 import { statusLabel } from './status';
 
 const active = new Set(['queued', 'generating', 'saving']);
@@ -134,8 +135,9 @@ export function CanvasAudioEditor({ node, task, token, busy, values, onChange, o
   );
 }
 
-export function CanvasAudioResults({ node, task, token, user, manage, editable, play, download, onRefresh }: {
+export function CanvasAudioResults({ node, task, token, user, manage, editable, play, download, label, onRefresh }: {
   node: AudioNode;
+  label: string;
   task: string;
   token: string;
   user: string;
@@ -170,15 +172,14 @@ export function CanvasAudioResults({ node, task, token, user, manage, editable, 
   }
   return <div className="canvas-video-results canvas-audio-results nodrag nopan nowheel"
     onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
-    <span role="status" className="image-output-status" data-status={latest.status}>
+    {result && play && <CanvasAudioPlayer key={result.id} label={label} src={audioContent(task, node.id, result.id)} />}
+    {(!result || !play || latest.status !== 'saved') && <span role="status" className="image-output-status" data-status={latest.status}>
       {(latest.error && errors[latest.error]) || statusLabel[latest.status] || latest.status}
-    </span>
+    </span>}
     {canControl && action && <button type="button" disabled={busy} onClick={() => void run()}>
       {action === 'retry' ? '重试保存' : '取消排队'}
     </button>}
     {error && <span role="alert" className="work-error">{error}</span>}
-    {result && play && <audio key={result.id} controls preload="none" aria-label="生成音频"
-      src={audioContent(task, node.id, result.id)} />}
     {result && (runs.length > 1 || download) && <div className="canvas-video-version">
       {runs.length > 1 && <>
         <button type="button" aria-label="上一条音频" title="上一条音频"

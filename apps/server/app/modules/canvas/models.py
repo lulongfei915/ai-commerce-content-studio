@@ -17,6 +17,7 @@ class CanvasLayout(Base):
     tenant_id: Mapped[str] = mapped_column(String(36), primary_key=True)
     task_id: Mapped[str] = mapped_column(String(36), primary_key=True)
     positions: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    node_edits: Mapped[dict[str, dict[str, str]] | None] = mapped_column(JSON)
     version: Mapped[int]
 
 

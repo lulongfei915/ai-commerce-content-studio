@@ -16,16 +16,18 @@ import { CanvasNodeList } from './CanvasNodeList';
 import { attachCanvasReference, referenceCandidates } from './referenceCandidates';
 import type { CanvasProps } from './CanvasPage';
 import { nodePreview } from './api';
-import type { Canvas, CanvasNode } from './api';
+import type { Canvas, CanvasNode, NodeAction } from './api';
 import type { FlowNode } from './graph';
 
 export function CanvasPanelContent({
   panel,
   nodeListId,
   stage,
-  sku,
   canvas,
   boardNodes,
+  listedNodes,
+  nodeActionsReady,
+  onNodeAction,
   downloads,
   task,
   categories,
@@ -51,9 +53,11 @@ export function CanvasPanelContent({
   panel: PanelState;
   nodeListId: string;
   stage: HTMLElement;
-  sku: string;
   canvas: Canvas;
   boardNodes: FlowNode[];
+  listedNodes: FlowNode[];
+  nodeActionsReady: boolean;
+  onNodeAction: (node: FlowNode, action: NodeAction) => Promise<void>;
   downloads?: ReadonlyMap<string, string>;
   addPosition: (id: string, position?: XYPosition) => void;
   onClose: () => void;
@@ -84,7 +88,6 @@ export function CanvasPanelContent({
     [canvas, draft, panel.kind],
   );
   const product = task.products.find((item) => item.id === draft?.product_id);
-  const boardIds = new Set(boardNodes.map(({ id }) => id));
   const title = {
     photos: '选择商品实拍',
     cases: '从案例灵感选取',
@@ -171,29 +174,16 @@ export function CanvasPanelContent({
       )}
       {panel.kind === 'results' && (
         <CanvasNodeList
-          task={task}
-          sku={sku}
+          taskId={task.id}
+          nodes={listedNodes}
+          audioNodes={canvas.audio_nodes ?? []}
           busy={busy}
           session={session}
-          downloads={downloads}
+          editable={task.status !== 'archived' && session.permissions.includes('create')}
+          actionsReady={nodeActionsReady}
           onBusy={onBusy}
-          onLocate={(result) => onLocate(`result:${result.version_id}`)}
-          shownVersions={
-            new Set(
-              canvas.nodes.filter((item) => item.kind === 'result' && (
-                boardIds.has(item.id) ||
-                (item.source_creation_id && boardIds.has(`creation:${item.source_creation_id}`))
-              )).map(({ source_id }) => source_id),
-            )
-          }
-          onReference={
-            session.permissions.includes('create')
-              ? (result) => {
-                  addPosition(`result:${result.version_id}`, panel.position);
-                  onClose();
-                }
-              : undefined
-          }
+          onLocate={onLocate}
+          onAction={onNodeAction}
         />
       )}
       {panel.kind === 'restore' && (

@@ -1569,6 +1569,279 @@
         }
       }
     },
+    "/api/v1/tasks/{task_id}/canvas/nodes/{node_id}/copy": {
+      "post": {
+        "tags": [
+          "画布"
+        ],
+        "summary": "Copy Node",
+        "operationId": "copy_node_api_v1_tasks__task_id__canvas_nodes__node_id__copy_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "node_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(creation|upload|case|result|copy):[^:]{1,36}$",
+              "title": "Node Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/canvas/nodes/{node_id}": {
+      "patch": {
+        "tags": [
+          "画布"
+        ],
+        "summary": "Rename Node",
+        "operationId": "rename_node_api_v1_tasks__task_id__canvas_nodes__node_id__patch",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "node_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(creation|upload|case|result|copy):[^:]{1,36}$",
+              "title": "Node Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "画布"
+        ],
+        "summary": "Remove Node",
+        "operationId": "remove_node_api_v1_tasks__task_id__canvas_nodes__node_id__delete",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "node_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(creation|upload|case|result|copy):[^:]{1,36}$",
+              "title": "Node Id"
+            }
+          },
+          {
+            "name": "expected_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "title": "Expected Version"
+            }
+          },
+          {
+            "name": "x",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 10000000,
+              "minimum": -10000000,
+              "title": "X"
+            }
+          },
+          {
+            "name": "y",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 10000000,
+              "minimum": -10000000,
+              "title": "Y"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/canvas/nodes/{node_id}/download": {
+      "get": {
+        "tags": [
+          "画布"
+        ],
+        "summary": "Download Node",
+        "operationId": "download_node_api_v1_tasks__task_id__canvas_nodes__node_id__download_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "node_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(creation|upload|case|result|copy):[^:]{1,36}$",
+              "title": "Node Id"
+            }
+          },
+          {
+            "name": "output_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Output Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 36
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{task_id}/canvas": {
       "get": {
         "tags": [
@@ -6524,6 +6797,17 @@
             "type": "string",
             "title": "Label"
           },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
           "media": {
             "type": "string",
             "enum": [
@@ -7105,6 +7389,61 @@
           "evidence"
         ],
         "title": "ConfirmedFact"
+      },
+      "CopyRequest": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "maximum": 10000000.0,
+            "minimum": -10000000.0,
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "maximum": 10000000.0,
+            "minimum": -10000000.0,
+            "title": "Y"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "output_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "expected_version"
+        ],
+        "title": "CopyRequest"
+      },
+      "CopyResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "CopyResponse"
       },
       "CreationCreate": {
         "properties": {
@@ -8038,6 +8377,28 @@
         ],
         "title": "MemberView"
       },
+      "NameRequest": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version",
+          "name"
+        ],
+        "title": "NameRequest"
+      },
       "NodePosition": {
         "properties": {
           "x": {
@@ -8054,7 +8415,7 @@
           },
           "id": {
             "type": "string",
-            "pattern": "^(creation|upload|case|result):[^:]{1,36}$",
+            "pattern": "^(creation|upload|case|result|copy):[^:]{1,36}$",
             "title": "Id"
           },
           "hidden": {

@@ -485,6 +485,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/canvas/nodes/{node_id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copy Node */
+        post: operations["copy_node_api_v1_tasks__task_id__canvas_nodes__node_id__copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/canvas/nodes/{node_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Node */
+        delete: operations["remove_node_api_v1_tasks__task_id__canvas_nodes__node_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename Node */
+        patch: operations["rename_node_api_v1_tasks__task_id__canvas_nodes__node_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/canvas/nodes/{node_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Node */
+        get: operations["download_node_api_v1_tasks__task_id__canvas_nodes__node_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/canvas": {
         parameters: {
             query?: never;
@@ -1837,6 +1889,8 @@ export interface components {
             source_id: string;
             /** Label */
             label: string;
+            /** Display Name */
+            display_name?: string | null;
             /**
              * Media
              * @enum {string}
@@ -2003,6 +2057,22 @@ export interface components {
             value: string;
             /** Evidence */
             evidence: string;
+        };
+        /** CopyRequest */
+        CopyRequest: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Expected Version */
+            expected_version: number;
+            /** Output Id */
+            output_id?: string | null;
+        };
+        /** CopyResponse */
+        CopyResponse: {
+            /** Id */
+            id: string;
         };
         /** CreationCreate */
         CreationCreate: {
@@ -2325,6 +2395,13 @@ export interface components {
             version: number;
             /** Tasks */
             tasks: number;
+        };
+        /** NameRequest */
+        NameRequest: {
+            /** Expected Version */
+            expected_version: number;
+            /** Name */
+            name: string;
         };
         /** NodePosition */
         NodePosition: {
@@ -4295,6 +4372,143 @@ export interface operations {
                 task_id: string;
                 node_id: string;
                 run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    copy_node_api_v1_tasks__task_id__canvas_nodes__node_id__copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_node_api_v1_tasks__task_id__canvas_nodes__node_id__delete: {
+        parameters: {
+            query: {
+                expected_version: number;
+                x: number;
+                y: number;
+            };
+            header?: never;
+            path: {
+                task_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_node_api_v1_tasks__task_id__canvas_nodes__node_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_node_api_v1_tasks__task_id__canvas_nodes__node_id__download_get: {
+        parameters: {
+            query?: {
+                output_id?: string | null;
+                run_id?: string | null;
+            };
+            header?: never;
+            path: {
+                task_id: string;
+                node_id: string;
             };
             cookie?: never;
         };

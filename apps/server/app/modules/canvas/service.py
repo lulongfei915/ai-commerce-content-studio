@@ -36,8 +36,12 @@ def query_files(db: Session, tenant: str, ids: set[str]) -> dict[str, PrivateFil
     }
 
 
-def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> CanvasView:
+def project(
+    db: Session, task: Task, user_id: str, layout: LayoutView,
+    node_edits: dict[str, dict[str, str]] | None = None,
+) -> CanvasView:
     tenant, task_id = task.tenant_id, task.id
+    edits = node_edits or {}
     personal = db.get(CanvasViewport, (tenant, task_id, user_id))
     creations = [
         view(item)
@@ -84,8 +88,13 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
         and output.status in {"queued", "running", "generating", "saving"}
     }
     explicit = {point.id for point in layout.positions} | references.keys()
-    case_ids = {key.split(":", 1)[1] for key in explicit if key.startswith("case:")}
-    upload_ids = {key.split(":", 1)[1] for key in explicit if key.startswith("upload:")}
+    sources = {
+        edit["source"] for key, edit in edits.items() if key in explicit and "source" in edit
+    }
+    resolved = explicit | sources
+    lookup_only = {key for key in sources - explicit if key.startswith(("upload:", "case:"))}
+    case_ids = {key.split(":", 1)[1] for key in resolved if key.startswith("case:")}
+    upload_ids = {key.split(":", 1)[1] for key in resolved if key.startswith("upload:")}
     cases = (
         list(db.scalars(select(Case).where(Case.tenant_id == tenant, Case.id.in_(case_ids))))
         if case_ids
@@ -199,7 +208,9 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
             ):
                 continue
         elif owner.entry != "canvas" and node_id not in explicit:
-            continue
+            if node_id not in sources:
+                continue
+            lookup_only.add(node_id)
         result = result_view(output, owner, file)
         nodes.append(
             CanvasNode(
@@ -207,6 +218,7 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
                 kind="result",
                 source_id=output.id,
                 label=result.label,
+                display_name=result.display_name,
                 media=result.media,
                 product_id=result.product_id,
                 source_creation_id=owner.id if local and owner.entry == "canvas" else None,
@@ -247,10 +259,32 @@ def project(db: Session, task: Task, user_id: str, layout: LayoutView) -> Canvas
         )
         for node in audio
     )
+    by_id = {node.id: node for node in nodes}
+    for point in layout.positions:
+        edit = edits.get(point.id, {})
+        source = by_id.get(edit.get("source", ""))
+        if source and source.media == "image":
+            same_file = (
+                source.file_id == edit.get("file")
+                and str(source.file_version) == edit.get("version")
+            )
+            nodes.append(source.model_copy(update={
+                "id": point.id,
+                "kind": "result",
+                "source_id": point.id.split(":", 1)[1],
+                "source_creation_id": None,
+                "execution_id": None,
+                "display_name": edit.get("name"),
+                "previewable": source.previewable and same_file,
+                "referenceable": False,
+            }))
+    for node in nodes:
+        if name := edits.get(node.id, {}).get("name"):
+            node.display_name = name
     return CanvasView(
         layout=layout,
         viewport=ViewportView.model_validate(personal, from_attributes=True) if personal else None,
-        nodes=nodes,
+        nodes=[node for node in nodes if node.id not in lookup_only],
         edges=edges,
         creations=creations,
         audio_nodes=audio,
@@ -283,5 +317,6 @@ def check_positions(canvas: CanvasView, previous: LayoutView) -> None:
             reject("positions", "canvas_node_not_hideable")
     for identifier in added:
         node = nodes[identifier]
-        if node.kind == "result" and node.source_creation_id is None and not node.referenceable:
+        if (node.kind == "result" and not identifier.startswith("copy:")
+                and node.source_creation_id is None and not node.referenceable):
             reject("positions", "reference_not_ready")

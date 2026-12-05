@@ -33,7 +33,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function fixture(products = [cup], purposes: Draft['purpose'][] = ['detail']) {
+function fixture(products = [cup], purposes: Draft['purpose'][] = ['detail'], canvas = emptyCanvas) {
   const onCreate = vi.fn(async () => undefined);
   const positions = products.flatMap((product) => purposes.map((purpose) => ({
     id: `${product.id}:${purpose}`, product_id: product.id, purpose,
@@ -50,7 +50,7 @@ function fixture(products = [cup], purposes: Draft['purpose'][] = ['detail']) {
           role: 'designer', permissions: ['view', 'create'], csrf_token: 'csrf-test',
         }}
         active="" drafts={[]} edits={{}} busy={busy} onBusy={setBusy}
-        canvas={emptyCanvas} reload={async () => emptyCanvas} onReferenceSaved={noop} onReady={noop}
+        canvas={canvas} reload={async () => canvas} onReferenceSaved={noop} onReady={noop}
         onSaved={noop} onSelect={noop} onEdit={noop} onDiscard={noop}
         onSpatialDirty={noop} onCreate={onCreate}
       />
@@ -113,15 +113,17 @@ test('the add menu groups the same material sources as quick creation', async ()
 });
 
 test('the independent node list toggles without changing the hand tool mode', async () => {
-  const result = {
-    task_id: 'task', product_id: 'cup', asset_id: 'asset', version_id: 'output', version: 1,
-    creation_id: 'draft', execution_id: 'job', purpose: 'detail', media: 'image', status: 'approved',
-    label: 'opaque.png', file_id: 'output', file_version: 1, previewable: true, referenceable: true,
-    node_list_editable: true,
+  const result: Canvas['nodes'][number] = {
+    id: 'result:output', kind: 'result', source_id: 'output', product_id: 'cup',
+    media: 'image', status: 'candidate', label: 'opaque.png',
+    file_id: 'output', file_version: 1, previewable: true, referenceable: true,
   };
-  vi.stubGlobal('fetch', async (input: string) =>
-    Response.json(input.includes('/results?') ? [result] : emptyCanvas));
-  fixture();
+  fixture([cup, bottle], ['detail'], { ...emptyCanvas, nodes: [
+    result,
+    { ...result, id: 'result:other', product_id: 'bottle' },
+    { id: 'creation:audio', kind: 'creation', source_id: 'audio', media: 'audio',
+      label: '音频生成', status: 'draft', product_id: 'cup', previewable: false, referenceable: false },
+  ] });
   const tools = within(await screen.findByLabelText('画布工具'));
   const hand = tools.getByRole('button', { name: '抓手工具' });
   fireEvent.click(hand);
@@ -129,18 +131,27 @@ test('the independent node list toggles without changing the hand tool mode', as
   const list = screen.getByRole('button', { name: '节点列表' });
   expect(list).toHaveAttribute('aria-expanded', 'false');
   fireEvent.pointerOver(list, { pointerType: 'mouse' });
-  const dialog = await screen.findByRole('dialog', { name: '节点列表' });
+  await screen.findByRole('dialog', { name: '节点列表' });
+  fireEvent.click(list);
+  const dialog = screen.getByRole('dialog', { name: '节点列表' });
   const panel = within(dialog);
   expect(panel.queryByLabelText('作品预览')).not.toBeInTheDocument();
-  const row = await panel.findByRole('button', { name: /001.*详情素材.*V1/ });
+  expect(panel.getAllByRole('listitem').map((item) => item.dataset.nodeId))
+    .toEqual(['result:output', 'creation:audio']);
+  const row = await panel.findByRole('button', { name: /图片1/ });
   fireEvent.pointerOver(row, { pointerType: 'mouse' });
-  expect(panel.getByRole('img', { name: '001 · 详情素材 · V1' })).toHaveAttribute('src', expect.stringContaining('detailed=true'));
+  expect(panel.getByRole('img', { name: '图片1' })).toHaveAttribute('src', expect.stringContaining('detailed=true'));
+  expect(panel.queryByRole('button', { name: '引用到画布' })).not.toBeInTheDocument();
+  fireEvent.pointerOut(row.closest('li')!, { relatedTarget: dialog });
+  expect(panel.queryByRole('group', { name: '作品预览' })).not.toBeInTheDocument();
+  fireEvent.pointerOver(row, { pointerType: 'mouse' });
   const actions = within(row.closest('li')!).getByRole('group', { name: '作品操作' });
   expect(within(actions).getByRole('button', { name: '定位到画布' })).toBeInTheDocument();
   expect(within(panel.getByRole('group', { name: '作品预览' })).queryByRole('button', { name: '更多操作' })).not.toBeInTheDocument();
   expect(panel.queryByRole('menu')).not.toBeInTheDocument();
   fireEvent.click(within(actions).getByRole('button', { name: '更多操作' }));
   expect(await panel.findByRole('menu')).toHaveTextContent(/重命名.*复制.*下载.*删除/);
+  expect(panel.getAllByRole('menuitem').every((item) => item.getAttribute('aria-disabled') !== 'true')).toBe(true);
   expect(panel.queryByRole('group', { name: '作品预览' })).not.toBeInTheDocument();
   expect(list).toHaveAttribute('aria-expanded', 'true');
   expect(list).toHaveAttribute('aria-controls', dialog.id);

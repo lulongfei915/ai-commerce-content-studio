@@ -1,0 +1,83 @@
+from io import BytesIO
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app.main import app
+from app.modules.assets.models import PrivateFile
+from app.modules.assets.routes import get_storage
+from app.modules.creation.models import CreationOutput
+
+from ..module02.conftest import login
+from ..module03.test_production_setup import API, photo
+from .test_canvas import create_draft, setup_task
+
+
+def test_canvas_image_copy_is_shared_and_independent(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers, product, _, task = setup_task(client, db)
+    draft = create_draft(client, headers, task, product)
+    photo(db, "candidate-file", "alpha", "alice")
+    file = db.get(PrivateFile, "candidate-file")
+    assert file is not None
+    file.width, file.height = 32, 32
+    db.add(CreationOutput(
+        id="candidate", creation_id=draft["id"], execution_id="candidate-job",
+        output_index=0, version=1, status="candidate",
+        file_id="candidate-file", file_version=2,
+    ))
+    db.commit()
+    base = f"{API}/tasks/{task['id']}/canvas"
+    collaborator = {"X-CSRF-Token": login(client, "denied")}
+    copied = client.post(
+        f"{base}/nodes/creation:{draft['id']}/copy", headers=collaborator,
+        json={"expected_version": 0, "x": 42, "y": 64, "output_id": "candidate"},
+    )
+    assert copied.status_code == 201, copied.text
+    clone = copied.json()["id"]
+    assert clone != "result:candidate"
+    canvas = client.get(base).json()
+    assert canvas["layout"]["positions"] == [{"id": clone, "x": 42, "y": 64}]
+    copied_node = next(node for node in canvas["nodes"] if node["id"] == clone)
+    assert copied_node["file_id"] == "candidate-file"
+    assert all(edge["source"] != clone and edge["target"] != clone for edge in canvas["edges"])
+
+    body = b"x" * 1200
+
+    class Storage:
+        def read(self, key: str, byte_range: tuple[int, int] | None) -> BytesIO:
+            assert key == "sample-candidate-file"
+            return BytesIO(body if byte_range is None else body[byte_range[0]:byte_range[1] + 1])
+
+    monkeypatch.setitem(app.dependency_overrides, get_storage, Storage)
+    download = client.get(f"{base}/nodes/{clone}/download")
+    assert download.status_code == 200, download.text
+    assert download.headers["content-disposition"].startswith("attachment;")
+    assert download.content == body
+    login(client, "vern")
+    assert client.get(f"{base}/nodes/{clone}/download").status_code == 403
+
+    original = {"X-CSRF-Token": login(client)}
+    path = f"{base}/nodes/{clone}"
+    assert client.patch(
+        path, headers=original, json={"expected_version": 0, "name": "stale"},
+    ).status_code == 409
+    assert client.patch(
+        path, headers=original, json={"expected_version": 1, "name": "副本主图"},
+    ).status_code == 204
+    nodes = {node["id"]: node for node in client.get(base).json()["nodes"]}
+    assert nodes[clone]["display_name"] == "副本主图"
+    assert not nodes["result:candidate"]["display_name"]
+    removed = client.delete(f"{path}?expected_version=2&x=42&y=64", headers=original)
+    assert removed.status_code == 204
+    assert not any(node["id"] == clone for node in client.get(base).json()["nodes"])
+    assert db.get(PrivateFile, "candidate-file") is not None
+    assert db.get(CreationOutput, "candidate") is not None
+
+    outsider = {"X-CSRF-Token": login(client, "bob", "beta")}
+    assert client.post(
+        f"{base}/nodes/result:candidate/copy", headers=outsider,
+        json={"expected_version": 3, "x": 0, "y": 0},
+    ).status_code == 404

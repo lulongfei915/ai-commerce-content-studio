@@ -56,5 +56,5 @@ export function useVersionedSave<T>(
     setState('saved');
   }, []);
 
-  return { value, state, save, reset, retry: flush };
+  return { value, state, save, reset, retry: flush, get version() { return version.current; } };
 }

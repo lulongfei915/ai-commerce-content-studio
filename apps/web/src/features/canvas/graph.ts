@@ -17,6 +17,8 @@ export type FlowNode = Node<CanvasNode & {
   linkedReference?: boolean;
   imageResults?: { node: CanvasNode; preview: string }[];
   videoResults?: { node: CanvasNode; preview?: string }[];
+  selectedOutput?: { id: string; anchor?: string };
+  onSelectOutput?: (id: string, anchor?: string) => void;
   canPlayVideo?: boolean;
   videoActions?: {
     preview?: (node: CanvasNode) => void;
@@ -69,7 +71,7 @@ export function projectNodes(
     if (node.kind !== 'result' || node.media !== 'image' ||
       !node.source_creation_id || !imageOwners.has(node.source_creation_id)) continue;
     if (!explicitlyShown.has(node.id)) inlineIds.add(node.id);
-    if (!node.previewable || !node.file_version) continue;
+    if (positions.get(node.id)?.hidden || !node.previewable || !node.file_version) continue;
     const results = imageResults.get(node.source_creation_id) ?? [];
     results.push({
       node,
@@ -94,6 +96,8 @@ export function projectNodes(
     [...new Set([...positions.keys(), ...imageIds])].filter((id) => imageIds.has(id))
       .map((id, index) => [id, `图片${index + 1}`]),
   );
+  const audioLabels = new Map(canvas.nodes.filter((node) => node.media === 'audio')
+    .map(({ id }, index) => [id, `音频节点 ${index + 1}`]));
   return visible.map((node) => {
     const sku = products.get(node.product_id ?? '');
     return {
@@ -103,6 +107,7 @@ export function projectNodes(
       ariaLabel: sku ? `${node.label} · ${sku}` : node.label,
       data: {
         ...node,
+        label: audioLabels.get(node.id) ?? node.label,
         sku,
         imageLabel: imageLabels.get(node.id),
         imageResults: node.kind === 'creation' ? imageResults.get(node.source_id) : undefined,
@@ -144,6 +149,24 @@ export function defaultPositions(
     positions[node.id] = { x: parent.x + index * 235, y: parent.y + 175 };
   }
   return positions;
+}
+
+export function inlineMediaSelection(data: FlowNode['data']) {
+  const results = (data.media === 'video' ? data.videoResults : data.imageResults) ?? [];
+  const execution = data.imageJob?.id;
+  const anchor = data.media === 'video' ? results[0]?.node.id : execution;
+  const selected = data.selectedOutput?.anchor === anchor
+    ? results.findIndex(({ node }) => node.id === data.selectedOutput?.id) : -1;
+  const latest = data.media === 'image' && execution
+    ? results.findIndex(({ node }) => node.execution_id === execution) : -1;
+  const index = selected >= 0 ? selected : Math.max(0, latest);
+  return {
+    result: results[index], index, count: results.length,
+    change: (offset: number) => {
+      const next = results[(index + offset + results.length) % results.length];
+      if (next) data.onSelectOutput?.(next.node.id, anchor);
+    },
+  };
 }
 
 export function movePositions(current: Positions, updates: Positions): Positions {

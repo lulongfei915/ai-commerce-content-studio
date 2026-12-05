@@ -1,0 +1,111 @@
+.canvas-audio-player {
+  display: grid;
+  gap: 7px;
+  color: #aaa9a8;
+}
+.canvas-audio-player audio {
+  display: none;
+}
+.canvas-audio-player-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 0 1px;
+  font-size: 12px;
+}
+.canvas-audio-player-heading b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.canvas-audio-player-heading > span:last-child {
+  color: #a09f9d;
+  font-variant-numeric: tabular-nums;
+}
+.canvas-audio-player-body {
+  display: grid;
+  gap: 5px;
+  padding: 8px;
+  border: 1px solid #393938;
+  border-radius: 8px;
+  background: #20201f;
+}
+.canvas-audio-waveform {
+  position: relative;
+  height: 52px;
+  border-radius: 7px;
+  background: #292928;
+}
+.canvas-audio-waveform-bars {
+  position: absolute;
+  inset: 4px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.canvas-audio-waveform-bars > span {
+  width: 1.5px;
+  min-height: 2px;
+  border-radius: 2px;
+  background: #747471;
+}
+.canvas-audio-waveform-bars > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #ef624d;
+}
+.canvas-audio-waveform input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.canvas-audio-waveform:focus-within {
+  outline: 1px solid #e1ded9;
+}
+.canvas-audio-player-controls {
+  display: grid;
+  grid-template-columns: 1fr 24px 1fr;
+  align-items: center;
+  padding-inline: 8px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.canvas-audio-player-controls > span:last-child {
+  justify-self: end;
+}
+.workspace .canvas-audio-player-controls button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #f2f1ef;
+  font-size: 12px;
+}
+.workspace .canvas-audio-player-controls button:is(:hover, :focus-visible) {
+  background: #434340;
+}
+.canvas-node:has(.canvas-audio-player) {
+  width: 220px;
+  border-color: transparent;
+  background: transparent;
+}
+.canvas-node:has(.canvas-audio-player) > :is(.canvas-node-heading, .canvas-node-meta) {
+  display: none;
+}
+.canvas-audio-results:has(.canvas-audio-player) {
+  padding: 0;
+}

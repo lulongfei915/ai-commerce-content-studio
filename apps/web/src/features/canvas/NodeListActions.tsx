@@ -1,48 +1,44 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { EllipsisOutlined } from '@ant-design/icons';
 import { Dropdown } from 'antd';
-import { apiWrite } from '../../shared/api/client';
-import { canPreviewVideo, type Session } from '../auth/session';
 import { actionError } from '../creation/api';
-import { resultPreview, type TaskResult } from '../creation/results';
+import type { NodeAction } from './api';
 
 export function NodeListActions({
-  result, session, download, busy, onBusy, onChange, locate, menuOpen, onMenuOpenChange,
+  label, editable, actionsReady, busy, onBusy, canCopy, download, outputId,
+  onAction, locate, menuOpen, onMenuOpenChange,
 }: {
-  result: TaskResult;
-  session: Session;
-  download?: string;
+  label: string;
+  editable: boolean;
+  actionsReady: boolean;
   busy: boolean;
   onBusy: (value: boolean) => void;
-  onChange: (result: TaskResult | null) => void;
+  canCopy: boolean;
+  download?: string;
+  outputId?: string;
+  onAction: (action: NodeAction) => Promise<void>;
   locate: ReactNode;
   menuOpen: boolean;
   onMenuOpenChange: (open: boolean) => void;
 }) {
-  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
-  const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
-  const availableDownload = result.status === 'approved' ? download : undefined;
-  const mayCopy = result.previewable && Boolean(result.file_version) &&
-    (result.media === 'image' || canPreviewVideo(session));
-  const path = `/tasks/${encodeURIComponent(result.task_id)}/results/${encodeURIComponent(result.version_id)}/node-list`;
-  const downloadReason = !session.permissions.includes('download') ? '当前账号无下载权限'
-    : ['pending_review', 'candidate', 'needs_review'].includes(result.status) ? '待审核'
-    : result.status !== 'approved' ? '该版本未获批准'
-    : '等待交付采用及下载条件就绪';
+  const canEdit = editable && actionsReady && !busy;
+
   function closeMenu() {
     onMenuOpenChange(false);
-    menuTrigger.current?.focus({ preventScroll: true });
+    trigger.current?.focus({ preventScroll: true });
   }
 
-  async function run(operation: () => Promise<void>) {
+  async function run(action: NodeAction) {
+    if (!canEdit) return;
     setError('');
-    setFeedback('');
     onBusy(true);
     try {
-      await operation();
+      await onAction(action);
+      if (action.kind === 'rename') setEditing(false);
     } catch (cause) {
       setError(actionError(cause));
     } finally {
@@ -60,78 +56,60 @@ export function NodeListActions({
           closeMenu();
         }}>
         {locate}
-        <Dropdown
+        {editable && <Dropdown
           open={menuOpen}
           onOpenChange={(open) => { if (!open || !busy) onMenuOpenChange(open); }}
           trigger={['click']}
           placement="bottomRight"
           overlayClassName="studio-canvas-menu canvas-preview-menu canvas-node-list-menu"
-          getPopupContainer={(trigger) => trigger.closest<HTMLElement>('.canvas-panel-docked') ?? document.body}
+          getPopupContainer={(element) => element.closest<HTMLElement>('.canvas-panel-docked') ?? document.body}
           autoFocus
           menu={{
             items: [
-              { key: 'rename', label: '重命名', disabled: !result.node_list_editable,
-                title: result.node_list_editable ? undefined : '无重命名权限' },
-              { key: 'copy', label: '复制', disabled: !mayCopy,
-                title: mayCopy ? '复制预览链接' : '预览不可用' },
-              { key: 'download', label: '下载', disabled: !availableDownload,
-                title: availableDownload ? '下载采用版本' : downloadReason },
-              { key: 'delete', label: '删除', danger: true, disabled: !result.node_list_editable,
-                title: result.node_list_editable ? '从节点列表移除' : '无删除权限' },
+              { key: 'rename', label: '重命名', disabled: !canEdit },
+              { key: 'copy', label: '复制', disabled: !canEdit || !canCopy },
+              { key: 'download', label: '下载', disabled: busy || !download },
+              { key: 'delete', label: '删除', danger: true, disabled: !canEdit },
             ],
             onClick: ({ key }) => {
               closeMenu();
               if (key === 'rename') {
-                setName(result.display_name ?? '');
+                setName(label);
                 setEditing(true);
                 setError('');
               }
-              if (key === 'copy' && result.file_version) {
-                const preview = resultPreview(result.task_id, result.version_id, result.file_version, result.version) +
-                  (result.media === 'image' ? '&detailed=true' : '');
-                void run(async () => {
-                  await navigator.clipboard.writeText(new URL(preview, window.location.origin).href);
-                  setFeedback('已复制预览链接');
-                });
-              }
-              if (key === 'download' && availableDownload) {
+              if (key === 'copy') void run({ kind: 'copy', outputId });
+              if (key === 'download' && download) {
                 const link = document.createElement('a');
-                link.href = availableDownload;
-                link.download = '';
+                link.href = download;
+                document.body.append(link);
                 link.click();
+                link.remove();
               }
-              if (key === 'delete' && window.confirm('从节点列表移除此作品？已有画布引用和交付记录会保留。')) {
-                void run(async () => {
-                  await apiWrite<void>(path, session.csrf_token, undefined, 'DELETE');
-                  onChange(null);
-                });
+              if (key === 'delete' && window.confirm('从画布移除此节点及其连线？原始素材和生成记录会保留。')) {
+                void run({ kind: 'delete' });
               }
             },
           }}
         >
-          <button ref={menuTrigger} type="button" className="canvas-preview-more"
+          <button ref={trigger} type="button" className="canvas-preview-more"
             aria-label="更多操作" title="更多操作" aria-haspopup="menu" aria-expanded={menuOpen}
             aria-disabled={busy || undefined}>
             <EllipsisOutlined aria-hidden="true" />
           </button>
-        </Dropdown>
+        </Dropdown>}
       </div>
       {editing && (
         <form className="node-list-rename" onSubmit={(event) => {
           event.preventDefault();
-          if (!name.trim() || busy) return;
-          void run(async () => {
-            onChange(await apiWrite<TaskResult>(path, session.csrf_token, { name: name.trim() }, 'PATCH'));
-            setEditing(false);
-          });
+          if (name.trim()) void run({ kind: 'rename', name: name.trim() });
         }}>
-          <input autoFocus aria-label="作品名称" value={name} maxLength={120}
-            placeholder="作品名称" onChange={(event) => setName(event.target.value)} />
-          <button type="submit" disabled={busy || !name.trim()}>保存</button>
+          <input autoFocus aria-label="节点名称" value={name} maxLength={120}
+            onChange={(event) => setName(event.target.value)} />
+          <button type="submit" disabled={!canEdit || !name.trim()}>保存</button>
           <button type="button" disabled={busy} onClick={() => setEditing(false)}>取消</button>
         </form>
       )}
-      {feedback && <small className="canvas-node-list-feedback" role="status">{feedback}</small>}
       {error && <p className="work-error canvas-node-list-feedback" role="alert">{error}</p>}
     </>
   );

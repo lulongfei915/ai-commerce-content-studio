@@ -13,7 +13,7 @@ import { EyeOutlined, LinkOutlined, EditOutlined, DeleteOutlined, ApartmentOutli
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import '@xyflow/react/dist/style.css';
-import { apiWrite } from '../../shared/api/client';
+import { ApiError, apiWrite } from '../../shared/api/client';
 
 import { actionError, removeReference } from '../creation/api';
 import type { Draft } from '../creation/api';
@@ -27,7 +27,7 @@ import { CanvasPanelContent } from './CanvasPanelContent';
 import { CanvasReferenceMode } from './CanvasReferenceMode';
 import { AddChoices, CanvasTools, ToolButton, type AddKind } from './CanvasTools';
 import type { Canvas, CanvasNode, Positions, Viewport } from './api';
-import { audioPath, type AudioNode } from './api';
+import { audioPath, writeCanvasNode, type AudioNode, type NodeAction } from './api';
 import { CanvasAudioResults, type AudioValues } from './CanvasAudio';
 import { canHideResult, canvasNodeRemoval } from './canvasNodeRemoval';
 import {
@@ -92,6 +92,7 @@ function Board(props: BoardProps) {
   const [mediaPreview, setMediaPreview] = useState<CanvasNode>();
   const [error, setError] = useState('');
   const [audioEdits, setAudioEdits] = useState<Record<string, { values: AudioValues; version: number }>>({});
+  const [selectedOutputs, setSelectedOutputs] = useState<Record<string, NonNullable<FlowNode['data']['selectedOutput']>>>({});
   const audioNodes = canvas.audio_nodes ?? [];
   function editAudio(id: string, version: number, values?: AudioValues) {
     setAudioEdits((current) => {
@@ -274,6 +275,33 @@ function Board(props: BoardProps) {
     addPositions([id], requested);
   }
 
+  async function changeNode(node: FlowNode, action: NodeAction) {
+    const point = action.kind === 'copy' ? freePosition(
+      { x: node.position.x + 34, y: node.position.y + (node.measured?.height ?? 160) + 24 },
+      nodes,
+    ) : node.position;
+    const copied = await writeCanvasNode(task.id, node.id, token, layout.version, point, action)
+      .catch(async (cause: unknown) => {
+        if (!(cause instanceof ApiError) || cause.code !== 'version_conflict') throw cause;
+        const current = await reload();
+        layout.reset(current.layout.positions ?? [], current.layout.version ?? 0);
+        throw new Error('画布已同步其他成员的修改，请重试。');
+      });
+    const updated = await reload();
+    layout.reset(updated.layout.positions ?? [], updated.layout.version ?? 0);
+    if (copied) {
+      setFocused(copied.id);
+      setSelectedEdge('');
+      setRelations(false);
+      const zoom = flow.getZoom();
+      void flow.setCenter(point.x + 80, point.y + 70, { duration: 160, zoom }).then(() => saveCamera(flow.getViewport()));
+    } else if (action.kind === 'delete' && focused === node.id) {
+      setFocused('');
+      setSelectedEdge('');
+      setRelations(false);
+    }
+  }
+
   function imagePurposes(productId: string): ImagePurpose[] {
     const scoped = allImagePurposes.filter((purpose) =>
       task.positions.some((item) => item.product_id === productId && item.purpose === purpose));
@@ -406,9 +434,18 @@ function Board(props: BoardProps) {
     Boolean(focusedNode.previewable && focusedNode.file_version);
   const videoPreviewAllowed = canPreviewVideo(session);
   const interactiveNodes = executionNodes.map((node): FlowNode => {
+    if (node.data.kind === 'creation') {
+      const id = node.id;
+      node = { ...node, data: { ...node.data, selectedOutput: selectedOutputs[id],
+        onSelectOutput: (output, anchor) => setSelectedOutputs((current) => ({
+          ...current, [id]: { id: output, anchor },
+        })),
+      } };
+    }
     const audio = node.data.media === 'audio' ? audioNodes.find((item) => item.id === node.data.source_id) : undefined;
     if (audio?.runs.length) {
       node = { ...node, data: { ...node.data, audioResults: <CanvasAudioResults
+        label={node.data.display_name ?? node.data.label}
         node={audio} task={task.id} token={token} editable={editable && !busy && !pickingReference}
         user={session.user_id} manage={session.permissions.includes('manage')}
         play={videoPreviewAllowed} download={session.permissions.includes('download')}
@@ -489,8 +526,10 @@ function Board(props: BoardProps) {
         requestAnimationFrame(() => void camera('focus', id));
       })}
       stage={stage.current}
-      sku={sku}
       boardNodes={modelNodes}
+      listedNodes={interactiveNodes.filter(({ hidden }) => !hidden)}
+      nodeActionsReady={layout.state === 'saved'}
+      onNodeAction={changeNode}
       downloads={downloads}
       addPosition={addPosition}
       onClose={() => clearPanel()}
@@ -512,7 +551,6 @@ function Board(props: BoardProps) {
         const target = sourceId && !modelNodes.some((node) => node.id === id)
           ? `creation:${sourceId}` : id;
         setFocused(target);
-        setSku('');
         requestAnimationFrame(() => void camera('focus', target));
       })}
     />

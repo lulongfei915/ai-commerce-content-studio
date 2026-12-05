@@ -7,43 +7,13 @@ import {
 } from '@ant-design/icons';
 import { Dropdown, Tooltip } from 'antd';
 
-import type { FlowNode } from './graph';
+import { inlineMediaSelection, type FlowNode } from './graph';
 import { CanvasImageActivity } from './CanvasImageActivity';
 import { CanvasVideoResults } from './CanvasVideoResults';
 import { statusLabel } from './status';
 import { activeImageStatuses } from '../creation/useImageExecution';
 
 type MediaSize = { width: number; height: number };
-
-function useImageResults(data: FlowNode['data']) {
-  const results = data.imageResults ?? [];
-  const execution = data.imageJob?.id;
-  const [selection, setSelection] = useState<{ id: string; execution?: string }>();
-  const selected = selection?.execution === execution
-    ? results.findIndex(({ node }) => node.id === selection?.id) : -1;
-  const latest = execution ? results.findIndex(({ node }) => node.execution_id === execution) : -1;
-  const index = selected >= 0 ? selected : Math.max(0, latest);
-  function change(offset: number) {
-    const next = results[(index + offset + results.length) % results.length];
-    setSelection({ id: next.node.id, execution });
-  }
-
-  return { result: results[index], index, count: results.length, change };
-}
-
-function useVideoResults(data: FlowNode['data']) {
-  const [selection, setSelection] = useState<{ id: string; newest: string }>();
-  const results = data.videoResults ?? [];
-  const newest = results[0]?.node.id;
-  const selected = selection && selection.newest === newest
-    ? results.findIndex(({ node }) => node.id === selection.id) : -1;
-  const index = Math.max(0, selected);
-  function change(offset: number) {
-    const next = results[(index + offset + results.length) % results.length];
-    if (next && newest) setSelection({ id: next.node.id, newest });
-  }
-  return { result: results[index], index, count: results.length, change };
-}
 
 function originalSize(node: Pick<FlowNode['data'], 'width' | 'height'>, preview?: MediaSize) {
   const { width, height } = node;
@@ -95,7 +65,7 @@ function stop(event: MouseEvent) {
   event.stopPropagation();
 }
 
-function ImageResultControls({ index, count, change }: ReturnType<typeof useImageResults>) {
+function ImageResultControls({ index, count, change }: ReturnType<typeof inlineMediaSelection>) {
   if (count < 2) return null;
   return (
     <div className="canvas-inline-controls nodrag nopan" onClick={stop} onDoubleClick={stop}>
@@ -112,8 +82,7 @@ function ImageResultControls({ index, count, change }: ReturnType<typeof useImag
 
 export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodeProps<FlowNode>) {
   const { kind, media, label, sku, status, file_version, source_version, preview } = data;
-  const results = useImageResults(data);
-  const videos = useVideoResults(data);
+  const results = inlineMediaSelection(data);
   const [loaded, setLoaded] = useState<{ url: string; size: MediaSize }>();
   const imageDraft = kind === 'creation' && media === 'image';
   const videoDraft = kind === 'creation' && media === 'video';
@@ -128,9 +97,9 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
   const actions = data.imageActions;
   const imageDownload = image?.kind === 'result' && image.status === 'approved'
     ? actions?.downloads?.get(image.source_id) : undefined;
-  const video = media === 'video' ? (videoDraft ? videos.result?.node : data) : undefined;
+  const video = media === 'video' ? (videoDraft ? results.result?.node : data) : undefined;
   const videoActions = data.videoActions;
-  const videoUrl = data.canPlayVideo ? (videoDraft ? videos.result?.preview : video && preview) : undefined;
+  const videoUrl = data.canPlayVideo ? (videoDraft ? results.result?.preview : video && preview) : undefined;
   const showVideo = video && videoUrl && videoActions?.preview;
   const hideVideo = video && videoActions?.canHide?.(video) && videoActions.hide;
   const videoDetails = video && videoActions?.details;
@@ -149,7 +118,7 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
   const version = kind === 'result' ? source_version : file_version;
   const title = [inlineResult?.node.label ?? label, context, imageAsset ? state : ''].filter(Boolean).join(' · ');
   const imageClass = imageDraft ? ' canvas-image-node' : imageAsset ? ' canvas-image-asset' : '';
-  const displayLabel = imageUrl ? data.imageLabel ?? label : label;
+  const displayLabel = data.display_name ?? (imageUrl ? data.imageLabel ?? label : label);
   const metadata = [sku ?? (kind === 'case' ? '案例' : '素材'), data.purpose, version ? `V${version}` : '']
     .filter(Boolean).join(' · ');
   const nodeMenu = Boolean(data.nodeMenu || (image && actions) || videoDetails);
@@ -200,7 +169,7 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
         {inlineResult && <ImageResultControls {...results} />}
         {imageDraft && <CanvasImageActivity data={data} />}
       </div>}
-      {videoDraft && inlineMedia && <CanvasVideoResults data={data} metadata={metadata} results={videos} />}
+      {videoDraft && inlineMedia && <CanvasVideoResults data={data} metadata={metadata} results={results} />}
       {!imageDraft && !imageAsset && !(videoDraft && inlineMedia) && <div className="canvas-node-meta">
         <span>{metadata}</span>
         <span>{state}</span>

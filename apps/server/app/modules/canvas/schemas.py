@@ -8,7 +8,9 @@ from app.modules.products.schemas import WriteSchema
 
 from .audio import AudioNodeView
 
-NodeId = Annotated[str, StringConstraints(pattern=r"^(creation|upload|case|result):[^:]{1,36}$")]
+NodeId = Annotated[
+    str, StringConstraints(pattern=r"^(creation|upload|case|result|copy):[^:]{1,36}$")
+]
 Coordinate = Annotated[float, Field(ge=-10_000_000, le=10_000_000)]
 
 
@@ -49,6 +51,7 @@ class CanvasNode(BaseModel):
     kind: Literal["creation", "upload", "case", "result"]
     source_id: str
     label: str
+    display_name: str | None = None
     media: Literal["image", "video", "audio"]
     product_id: str | None = None
     source_creation_id: str | None = None

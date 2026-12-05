@@ -60,3 +60,34 @@ export function nodePreview(task: string, id: string, fileVersion: number, sourc
   if (sourceVersion) params.set('source_version', String(sourceVersion));
   return `${apiPrefix}${path(task)}/preview/${encodeURIComponent(id)}?${params}`;
 }
+
+const nodePath = (task: string, id: string) => `${path(task)}/nodes/${encodeURIComponent(id)}`;
+
+export type NodeAction =
+  | { kind: 'copy'; outputId?: string }
+  | { kind: 'rename'; name: string }
+  | { kind: 'delete' };
+
+export function writeCanvasNode(
+  task: string, id: string, token: string, version: number,
+  point: { x: number; y: number }, action: NodeAction,
+) {
+  const url = nodePath(task, id);
+  if (action.kind === 'copy') return apiWrite<{ id: string }>(`${url}/copy`, token, {
+    ...point, expected_version: version, output_id: action.outputId,
+  });
+  if (action.kind === 'rename') return apiWrite<void>(url, token, {
+    expected_version: version, name: action.name,
+  }, 'PATCH');
+  return apiWrite<void>(
+    `${url}?${new URLSearchParams({ expected_version: String(version), x: String(point.x), y: String(point.y) })}`,
+    token, undefined, 'DELETE',
+  );
+}
+
+export function canvasNodeDownload(task: string, id: string, outputId?: string, runId?: string) {
+  const params = new URLSearchParams();
+  if (outputId) params.set('output_id', outputId);
+  if (runId) params.set('run_id', runId);
+  return `${apiPrefix}${nodePath(task, id)}/download${params.size ? `?${params}` : ''}`;
+}

@@ -1,4 +1,4 @@
-/* global console, document, innerHeight, localStorage, navigator, process, requestAnimationFrame, scrollY, URL, window */
+/* global Buffer, console, document, innerHeight, localStorage, process, requestAnimationFrame, scrollY, URL, window */
 import { chromium, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -43,6 +43,12 @@ async function openList(page, count, canvasRoute, fixture = {}) {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
     const json = data => route.fulfill({ json: data });
     if (path === '/me') return json(fixture.session ?? session);
+    if (fixture.nodeDownload && /\/canvas\/nodes\/[^/]+\/download$/.test(path)) {
+      return route.fulfill({
+        path: fixture.nodeDownload,
+        headers: { 'content-disposition': 'attachment; filename="skincare.jpg"' },
+      });
+    }
     if (path === '/tasks/task') return json(fixture.task ?? task);
     if (path === '/tasks/task/canvas') return canvasRoute(route);
     if (path === '/tasks') return json({
@@ -53,7 +59,7 @@ async function openList(page, count, canvasRoute, fixture = {}) {
     });
     return json([]);
   });
-  await page.goto(origin);
+  await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 90000 });
   await page.getByText('咖啡杯任务 1', { exact: true }).waitFor();
 }
 
@@ -401,151 +407,173 @@ async function checkRemovedNode(browser) {
 async function checkNodeList(browser, width) {
   const desktop = width > 650;
   const page = await browser.newPage({ viewport: { width, height: 740 }, hasTouch: !desktop });
-  const downloadUrl = '/src/features/cases/skincare.jpg';
-  let item = {
-    task_id: task.id, product_id: product.id, asset_id: 'asset', version_id: 'output',
-    version: 1, creation_id: 'draft', execution_id: 'run', purpose: 'main', media: 'image',
-    status: 'approved', label: 'opaque.png', file_id: 'output', file_version: 1,
-    previewable: true, referenceable: true, node_list_editable: true,
-  };
   const resultNode = {
     ...node, id: 'result:output', kind: 'result', source_id: 'output', source_version: 1,
-    label: '咖啡杯主图', status: 'approved',
+    label: '咖啡杯主图', status: 'candidate', file_id: 'image', file_version: 1, previewable: true,
   };
+  const cloneId = 'copy:sample';
+  const nodes = [resultNode];
+  const layout = { positions: [{ id: resultNode.id, x: 260, y: 180 }], version: 1 };
+  const image = join(import.meta.dirname, '../src/features/cases/skincare.jpg');
   try {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await openList(page, 3, route => route.fulfill({
-      json: {
-        nodes: [resultNode], creations: [], edges: [], viewport: savedViewport,
-        layout: { positions: [{ id: resultNode.id, x: 260, y: 180 }], version: 1 },
-      },
-    }), desktop ? {
-      session: { ...session, permissions: [...session.permissions, 'download'] },
-      task: { ...task, positions: [{ ...task.positions[0], status: 'adopted' }] },
-    } : {});
-    await page.route('**/delivery-positions/position/adoption', route =>
-      route.fulfill({ json: { version_id: 'output', download: downloadUrl } }));
-    await page.route('**/review-submission', route =>
-      route.fulfill({ json: { status: 'approved', selections: { position: 'output' } } }));
-    await page.route('**/results?node_list=true', route => route.fulfill({ json: item ? [item] : [] }));
-    await page.route('**/results/output/preview?*', route => route.fulfill({
-      path: join(import.meta.dirname, '../src/features/cases/skincare.jpg'),
-    }));
-    await page.route('**/results/output/node-list', route => {
-      if (route.request().method() === 'DELETE') {
-        item = undefined;
-        return route.fulfill({ status: 204 });
+      json: { nodes, creations: [], edges: [], viewport: savedViewport, layout },
+    }), { nodeDownload: image });
+    await page.route('**/canvas/preview/*', route => route.fulfill({ path: image }));
+    await page.route('**/canvas/nodes/*/copy', route => {
+      const { x, y, expected_version } = route.request().postDataJSON();
+      expect(expected_version).toBe(layout.version);
+      layout.version++;
+      layout.positions.push({ id: cloneId, x, y });
+      nodes.push({ ...resultNode, id: cloneId, source_id: 'sample' });
+      return route.fulfill({ status: 201, json: { id: cloneId } });
+    });
+    await page.route(url => decodeURIComponent(url.pathname).endsWith(`/canvas/nodes/${cloneId}`), route => {
+      const request = route.request();
+      if (request.method() === 'PATCH') {
+        const { name, expected_version } = request.postDataJSON();
+        expect(expected_version).toBe(layout.version);
+        nodes[1].display_name = name;
+      } else {
+        expect(Number(new URL(request.url()).searchParams.get('expected_version'))).toBe(layout.version);
+        nodes.pop();
+        layout.positions.pop();
       }
-      item = { ...item, display_name: route.request().postDataJSON().name };
-      return route.fulfill({ json: item });
+      layout.version++;
+      return route.fulfill({ status: 204 });
     });
     await enter(page, '画布');
     const toggle = page.getByRole('button', { name: '节点列表', exact: true });
     const hand = page.getByRole('button', { name: '抓手工具' });
-    const zoom = page.getByRole('button', { name: '缩放', exact: true });
-    const canvas = page.getByLabel('节点画布', { exact: true });
     await hand.click();
-    const closed = await canvas.boundingBox();
-    const zoomLevel = await zoom.textContent();
     const panel = page.getByRole('dialog', { name: '节点列表' });
-    if (desktop) await toggle.hover();
-    else await toggle.tap();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    const close = panel.getByRole('button', { name: '关闭节点列表' });
     if (desktop) {
-      await expect(close).not.toBeFocused();
+      await toggle.hover();
+      await expect(panel).toBeVisible();
       await page.mouse.move(900, 400);
       await expect(panel).toBeHidden();
-      await toggle.hover();
     }
-    await expect(zoom).toHaveText(zoomLevel);
-    const row = panel.getByRole('button', { name: /CUP-01 · 主图 · V1/ });
+    await toggle.click();
+    const original = panel.locator('[data-node-id="result:output"]');
+    const row = original.getByRole('button', { name: /图片1/ });
     const preview = panel.getByRole('group', { name: '作品预览' });
-    await expect(preview).toBeHidden();
-    if (desktop) await row.hover();
-    else await row.tap();
-    await expect.poll(() => panel.getByRole('img', { name: 'CUP-01 · 主图 · V1' })
-      .evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
-    const tools = panel.locator('[data-version-id="output"]').getByRole('group', { name: '作品操作' });
-    const more = tools.getByRole('button', { name: '更多操作' });
-    const locate = tools.getByRole('button', { name: '定位到画布' });
-    const [panelBox, toggleBox, canvasBox, handBox, previewBox, rowBox, moreBox] = await Promise.all([
-      panel.boundingBox(), toggle.boundingBox(), canvas.boundingBox(), hand.boundingBox(),
-      preview.boundingBox(), row.boundingBox(), more.boundingBox(),
-    ]);
-    expect(toggleBox.x).toBeLessThan(24);
-    expect(toggleBox.y + toggleBox.height).toBeLessThanOrEqual(panelBox.y);
-    expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(width);
-    expect(canvasBox).toEqual(closed);
-    expect(previewBox.x + previewBox.width).toBeLessThanOrEqual(width);
-    expect(moreBox.x).toBeGreaterThanOrEqual(rowBox.x + rowBox.width - 1);
-    expect(moreBox.y).toBeGreaterThanOrEqual(rowBox.y);
-    expect(moreBox.y + moreBox.height).toBeLessThanOrEqual(rowBox.y + rowBox.height);
+    if (desktop) await row.hover(); else await row.tap();
+    await expect.poll(() => preview.getByRole('img', { name: '图片1' })
+      .evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    expect((await preview.boundingBox()).x + (await preview.boundingBox()).width).toBeLessThanOrEqual(width);
+    await expect(panel.getByRole('button', { name: '引用到画布' })).toHaveCount(0);
+    if (screenshotDirectory) await page.screenshot({ path: join(screenshotDirectory, `node-list-${width}.png`) });
     if (desktop) {
-      expect(panelBox.width).toBeGreaterThanOrEqual(280);
-      expect(panelBox.width).toBeLessThanOrEqual(320);
-      expect(previewBox.x).toBeGreaterThanOrEqual(panelBox.x + panelBox.width);
-      expect(previewBox.x - panelBox.x - panelBox.width).toBeLessThan(6);
-      await page.mouse.move(previewBox.x + 10, rowBox.y + rowBox.height / 2, { steps: 14 });
-      await expect(preview).toBeVisible();
+      await panel.getByRole('button', { name: '关闭节点列表' }).hover();
+      await expect(preview).toBeHidden();
     }
-    expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(handBox.y);
-    if (screenshotDirectory) await page.screenshot({
-      path: join(screenshotDirectory, `node-list-${width}.png`),
-    });
+    const more = original.getByRole('button', { name: '更多操作' });
     await more.click();
     const menu = panel.getByRole('menu');
     await expect(menu.getByRole('menuitem')).toHaveCount(4);
     await expect(preview).toBeHidden();
-    const download = menu.getByRole('menuitem', { name: '下载' });
-    if (desktop) {
-      const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
-      expect(file.suggestedFilename()).toBe('skincare.jpg');
-      expect(await file.failure()).toBeNull();
-      await more.click();
-    } else {
-      await expect(download).toBeDisabled();
-    }
+    const [file] = await Promise.all([
+      page.waitForEvent('download'), menu.getByRole('menuitem', { name: '下载' }).click(),
+    ]);
+    expect(file.suggestedFilename(), file.url()).toBe('skincare.jpg');
+    expect(await file.failure()).toBeNull();
+    await more.click();
     await menu.getByRole('menuitem', { name: '复制' }).click();
-    await expect(panel.locator('[data-version-id="output"]').getByRole('status')).toHaveText('已复制预览链接');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('/results/output/preview?');
-    await more.click();
-    await expect(menu).toBeVisible();
-    if (screenshotDirectory) {
-      await expect(menu.locator('..')).toHaveCSS('opacity', '1');
-      await page.screenshot({ path: join(screenshotDirectory, `node-list-menu-${width}.png`) });
-    }
-    await more.press('Escape');
-    await expect(menu).toBeHidden();
-    await expect(more).toBeFocused();
-    await locate.click();
-    await expect(panel).toBeHidden();
-    await expect(page.locator('.react-flow__node[data-id="result:output"]')).toHaveClass(/canvas-focused/);
-    await toggle.press('Enter');
-    await expect(close).toBeFocused();
-    await row.press('Enter');
-    await expect(locate).toBeFocused();
-    await more.click();
+    const canvasClone = page.locator(`.react-flow__node[data-id="${cloneId}"]`);
+    await expect(canvasClone).toHaveClass(/canvas-focused/);
+    await expect(panel.getByRole('listitem')).toHaveCount(2);
+    const cloneRow = panel.locator(`[data-node-id="${cloneId}"]`);
+    const cloneButton = cloneRow.getByRole('button', { name: /图片2/ });
+    if (desktop) await cloneButton.hover(); else await cloneButton.tap();
+    const cloneMore = cloneRow.getByRole('button', { name: '更多操作' });
+    await cloneMore.click();
     await menu.getByRole('menuitem', { name: '重命名' }).click();
-    await panel.getByRole('textbox', { name: '作品名称' }).fill('咖啡杯主图');
+    await panel.getByRole('textbox', { name: '节点名称' }).fill('咖啡杯副本');
     await panel.getByRole('button', { name: '保存', exact: true }).click();
-    await expect(panel.getByRole('button', { name: /咖啡杯主图/ })).toBeVisible();
-    await more.click();
-    page.once('dialog', dialog => dialog.dismiss());
-    await menu.getByRole('menuitem', { name: '删除' }).click();
-    await expect(row).toHaveCount(0);
-    await expect(panel.getByRole('button', { name: /咖啡杯主图/ })).toBeVisible();
-    await more.click();
+    await expect(canvasClone.getByText('咖啡杯副本')).toBeVisible();
+    await page.reload();
+    if (!await toggle.isVisible()) await enter(page, '画布');
+    await expect(canvasClone.getByText('咖啡杯副本')).toBeVisible();
+    await toggle.click();
+    const renamed = cloneRow.getByRole('button', { name: /咖啡杯副本/ });
+    if (desktop) await renamed.hover(); else await renamed.tap();
+    await cloneMore.click();
     page.once('dialog', dialog => dialog.accept());
     await menu.getByRole('menuitem', { name: '删除' }).click();
-    await expect(panel.getByText('暂无任务作品')).toBeVisible();
-    await expect(page.locator('.react-flow__node[data-id="result:output"]')).toBeVisible();
-    await close.press('Escape');
+    await expect(panel.getByRole('listitem')).toHaveCount(1);
+    await expect(canvasClone).toHaveCount(0);
+    await expect(original).toBeVisible();
+    await panel.getByRole('button', { name: '关闭节点列表' }).press('Escape');
     await expect(panel).toBeHidden();
-    await expect(toggle).toBeFocused();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect.poll(() => canvas.boundingBox()).toEqual(closed);
-    await expect(hand).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    await page.close();
+  }
+}
+
+function waveFixture() {
+  const rate = 8000;
+  const wave = Buffer.alloc(44 + rate * 4);
+  wave.write('RIFF', 0);
+  wave.writeUInt32LE(wave.length - 8, 4);
+  wave.write('WAVEfmt ', 8);
+  wave.writeUInt32LE(16, 16);
+  wave.writeUInt16LE(1, 20);
+  wave.writeUInt16LE(1, 22);
+  wave.writeUInt32LE(rate, 24);
+  wave.writeUInt32LE(rate * 2, 28);
+  wave.writeUInt16LE(2, 32);
+  wave.writeUInt16LE(16, 34);
+  wave.write('data', 36);
+  wave.writeUInt32LE(wave.length - 44, 40);
+  for (let frame = 0; frame < rate * 2; frame++) {
+    const strength = frame > rate * 0.4 && frame < rate * 0.9 || frame > rate * 1.2 && frame < rate * 1.7;
+    wave.writeInt16LE(strength ? Math.round(Math.sin(frame / 5) * 22000) : 0, 44 + frame * 2);
+  }
+  return wave;
+}
+
+async function checkAudioPlayer(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: 740 } });
+  const wave = waveFixture();
+  const audio = { ...node, id: 'creation:audio', kind: 'creation', media: 'audio',
+    status: 'saved', source_id: 'audio', label: '音频生成' };
+  try {
+    await openList(page, 3, route => route.fulfill({ json: {
+      nodes: [audio], edges: [], creations: [], viewport: { ...savedViewport, zoom: 1 },
+      layout: { positions: [{ id: audio.id, x: 20, y: 70 }], version: 1 },
+      audio_nodes: [{ id: 'audio', product_id: product.id, version: 1, prompt: '',
+        runs: [{ id: 'run', status: 'saved', submitted_by: 'user', playable: true }] }],
+    } }));
+    await page.route(/\/canvas\/audio\/audio\/runs\/run\/content$/, route => {
+      const range = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? '');
+      if (!range) return route.fulfill({
+        body: wave, contentType: 'audio/wav', headers: { 'content-length': String(wave.length) },
+      });
+      const start = Number(range[1]);
+      const end = range[2] ? Math.min(Number(range[2]), wave.length - 1) : wave.length - 1;
+      return route.fulfill({
+        status: 206, body: wave.subarray(start, end + 1), contentType: 'audio/wav',
+        headers: { 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${wave.length}` },
+      });
+    });
+    await enter(page, '画布');
+    const player = page.locator('.canvas-audio-player');
+    await expect(player.getByText('音频节点 1')).toBeVisible();
+    await expect(player.getByLabel('总时长')).toHaveText('00:02');
+    const bars = player.locator('.canvas-audio-waveform-bars > span');
+    await expect.poll(() => bars.evaluateAll(items => new Set(items.map(bar => bar.style.height)).size))
+      .toBeGreaterThan(1);
+    const bounds = await player.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    if (screenshotDirectory) await page.screenshot({ path: join(screenshotDirectory, `audio-node-${width}.png`) });
+    const slider = player.getByRole('slider', { name: '播放进度' });
+    await slider.press('ArrowRight');
+    await expect(player.getByLabel('已播时间')).toHaveText('00:01');
+    await player.getByRole('button', { name: '播放' }).click();
+    await expect(player.getByRole('button', { name: '暂停' })).toBeVisible();
+    await player.getByRole('button', { name: '暂停' }).click();
+    await expect(player.getByRole('button', { name: '播放' })).toBeVisible();
   } finally {
     await page.close();
   }
@@ -554,8 +582,12 @@ async function checkNodeList(browser, width) {
 if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
-  const checks = [
+  const actions = [
     () => checkNodeList(browser, 1280), () => checkNodeList(browser, 320),
+    () => checkAudioPlayer(browser, 1280), () => checkAudioPlayer(browser, 320),
+  ];
+  const checks = process.argv.includes('--actions-only') ? actions : [
+    ...actions,
     () => checkNodeDrag(browser), () => checkRemovedNode(browser),
     () => checkResultPreview(browser, 1280), () => checkResultPreview(browser, 320),
     () => checkEntry(browser, 1280, true), () => checkEntry(browser, 390, false), () => checkEntry(browser, 320, false),

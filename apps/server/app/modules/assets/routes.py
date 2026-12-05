@@ -187,15 +187,17 @@ def stream_private_file(
     *,
     inline: bool = False,
     audit: tuple[str, str] | None = None,
+    permission: Permission | None = None,
 ) -> StreamingResponse:
     try:
         if item.status != "ready" or item.object_key is None:
             raise FileError(404, "file_not_found")
         if not item.content_type.startswith("audio/"):
             metadata(item)
-        require_permission(
-            identity, Permission.VIEW if inline and identity.shared_studio else Permission.DOWNLOAD,
+        default_permission = (
+            Permission.VIEW if inline and identity.shared_studio else Permission.DOWNLOAD
         )
+        require_permission(identity, permission or default_permission)
         tenant_id, user_id, key = identity.tenant.id, identity.user.id, item.object_key
         file_id, filename = item.id, item.filename
         size, content_type = item.size_bytes, item.content_type

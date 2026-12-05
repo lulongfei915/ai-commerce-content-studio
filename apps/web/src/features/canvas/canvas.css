@@ -271,10 +271,6 @@
 .canvas-video-results:not(.canvas-audio-results):not(:has(button, .composer-execution > *)) {
   display: none;
 }
-.canvas-audio-results audio {
-  inline-size: 100%;
-  block-size: 38px;
-}
 .canvas-video-version {
   display: flex;
   align-items: center;

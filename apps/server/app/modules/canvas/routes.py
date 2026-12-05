@@ -19,11 +19,13 @@ from app.shared.studio_errors import check_version
 
 from .audio_routes import router as audio_router
 from .models import CanvasLayout, CanvasViewport
+from .node_routes import router as node_router
 from .schemas import CanvasView, LayoutEdit, LayoutView, ViewportEdit, ViewportView
 from .service import check_positions, layout_view, project, query_files
 
 router = APIRouter(prefix="/tasks/{task_id}/canvas", tags=["画布"])
 router.include_router(audio_router)
+router.include_router(node_router)
 
 
 @router.get("")
@@ -31,7 +33,8 @@ def get_canvas(task_id: str, identity: ActiveIdentity, db: Database) -> CanvasVi
     require_permission(identity, Permission.VIEW)
     tenant = identity.tenant.id
     task = get_task(db, tenant, task_id)
-    return project(db, task, identity.user.id, layout_view(db.get(CanvasLayout, (tenant, task_id))))
+    row = db.get(CanvasLayout, (tenant, task_id))
+    return project(db, task, identity.user.id, layout_view(row), row.node_edits if row else None)
 
 
 @router.delete("/creations/{creation_id}", status_code=204)
@@ -66,11 +69,17 @@ def put_layout(task_id: str, data: LayoutEdit, identity: WriteIdentity, db: Data
     version = row.version if row else 0
     check_version(version, data.expected_version)
     updated = LayoutView(version=version + 1, positions=data.positions)
-    check_positions(project(db, task, identity.user.id, updated), layout_view(row))
+    edits = row.node_edits if row else None
+    check_positions(project(db, task, identity.user.id, updated, edits), layout_view(row))
     if row is None:
         row = CanvasLayout(tenant_id=tenant, task_id=task_id)
         db.add(row)
     row.positions = [point.model_dump() for point in data.positions]
+    if edits:
+        kept = {point.id for point in data.positions}
+        row.node_edits = {
+            key: edit for key, edit in edits.items() if "source" not in edit or key in kept
+        }
     row.version = updated.version
     db.commit()
     return updated

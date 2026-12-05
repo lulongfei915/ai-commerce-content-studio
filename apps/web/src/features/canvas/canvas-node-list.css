@@ -81,15 +81,6 @@
   background: #242426;
   box-shadow: 0 8px 24px #0a0b0c80;
 }
-/* Keep the gap between the two panels part of the hover target. */
-.canvas-node-list-preview::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 100%;
-  width: 5px;
-  content: '';
-}
 .canvas-node-list-media {
   display: grid;
   place-items: center;
@@ -149,16 +140,10 @@
 .studio-canvas-menu.canvas-preview-menu .ant-dropdown-menu .ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled) {
   color: #ff928a;
 }
-.canvas-node-list-reference,
 .canvas-node-list-feedback,
 .node-list-rename {
   grid-column: 1 / -1;
   margin: 0;
-}
-.canvas-node-list-reference {
-  display: flex;
-  justify-content: flex-end;
-  padding: 0 10px 8px;
 }
 .canvas-node-list-feedback,
 .node-list-rename {
@@ -180,9 +165,6 @@
     max-width: none;
     margin: 4px 6px 6px;
     box-shadow: none;
-  }
-  .canvas-node-list-preview::before {
-    content: none;
   }
   .canvas-node-list-media :is(img, video) {
     max-height: min(180px, 25dvh);
