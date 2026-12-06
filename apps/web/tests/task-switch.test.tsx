@@ -71,17 +71,17 @@ test('company library offers return to creation only when opened from an active 
     await screen.findByText('找到 0 份已批准素材');
   };
   await openLibrary();
-  await waitFor(() => expect(screen.queryByRole('button', { name: '返回创作', exact: true })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole('button', { name: '返回创作' })).not.toBeInTheDocument());
   fireEvent.click(nav.getByRole('button', { name: '快捷生成' }));
   expect(await screen.findByText(result.label)).toBeVisible();
   await openLibrary();
-  const back = screen.getByRole('button', { name: '返回创作', exact: true });
+  const back = screen.getByRole('button', { name: '返回创作' });
   expect(back).toHaveTextContent('返回创作');
   fireEvent.click(back);
   expect(await screen.findByText(result.label)).toBeVisible();
   fireEvent.click(nav.getByRole('button', { name: '全部任务' }));
   await openLibrary();
-  expect(screen.queryByRole('button', { name: '返回创作', exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '返回创作' })).not.toBeInTheDocument();
 });
 
 test.each(['task list', 'last task'] as const)(
