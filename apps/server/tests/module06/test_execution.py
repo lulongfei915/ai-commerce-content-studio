@@ -56,6 +56,7 @@ def test_image_without_product_inputs_reaches_provider_as_text(client, db, monke
     runner.process(db, job["outputs"][0]["id"], None, settings)
     assert len(requests) == 1
     assert requests[0]["prompt"] == prompt
+    assert requests[0]["watermark"] is False
     assert "image" not in requests[0]
 
 @pytest.mark.parametrize("entry", ["quick", "canvas"])
@@ -153,6 +154,7 @@ def test_quick_image_resolves_mentions_in_provider_image_order(client, db, monke
     monkeypatch.setattr(ArkImageClient, "generate", generate)
     runner.process(db, submitted.json()["outputs"][0]["id"], Storage(), settings)
     assert len(requests) == 1
+    assert requests[0]["watermark"] is False
     assert requests[0]["image"] == [
         runner.data_url("image/png", b"sample-blue-canvas"),
         runner.data_url("image/png", b"sample-quick-style"),

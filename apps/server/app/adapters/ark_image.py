@@ -32,7 +32,7 @@ class ImageGenerationRequest(BaseModel):
     output_format: OutputFormat = "png"
     background: Background = "opaque"
     response_format: ResponseFormat = "url"
-    watermark: bool = True
+    watermark: bool = False
     layer_decomposition: bool = False
     layer_decomposition_options: LayerDecompositionOptions | None = None
 

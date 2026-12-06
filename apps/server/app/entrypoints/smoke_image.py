@@ -19,7 +19,6 @@ def main() -> int:
         output_format="png",
         background="opaque",
         response_format="url",
-        watermark=True,
     )
 
     try:

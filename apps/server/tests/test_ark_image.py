@@ -23,7 +23,7 @@ def test_text_to_image_request_uses_seedream_defaults() -> None:
         "output_format": "png",
         "background": "opaque",
         "response_format": "url",
-        "watermark": True,
+        "watermark": False,
     }
 
 
@@ -90,6 +90,7 @@ def test_client_parses_url_response_and_request_id() -> None:
     assert str(response.data[0].url) == "https://example.com/generated.png"
     assert captured["headers"]["authorization"] == "Bearer secret-key"
     assert captured["json"]["model"] == "doubao-seedream-5-5-261028"
+    assert captured["json"]["watermark"] is False
 
 
 def test_client_classifies_rate_limit_without_retrying_or_exposing_response_body() -> None:
