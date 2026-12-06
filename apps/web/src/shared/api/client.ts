@@ -11,12 +11,25 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+let sessionVersion = 0;
+const sessionExpiredListeners = new Set<() => void>();
+
+export function startApiSession() {
+  sessionVersion += 1;
+}
+
+export function onApiSessionExpired(listener: () => void) {
+  sessionExpiredListeners.add(listener);
+  return () => { sessionExpiredListeners.delete(listener); };
+}
+
+export async function apiRequest<T>(url: string, init?: RequestInit): Promise<T> {
+  const requestSession = sessionVersion;
   const headers = new Headers(init?.headers);
   if (typeof init?.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const response = await fetch(`${apiPrefix}${path}`, {
+  const response = await fetch(url, {
     ...init,
     headers,
     credentials: 'same-origin',
@@ -41,18 +54,24 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       detail && typeof detail === 'object' && 'item_id' in detail && typeof detail.item_id === 'string'
         ? detail.item_id
         : undefined;
+    if (response.status === 401 && code === 'authentication_required'
+      && requestSession === sessionVersion && !init?.signal?.aborted) {
+      for (const listener of sessionExpiredListeners) listener();
+    }
     throw new ApiError(response.status, code, field, itemId);
   }
   return response.status === 204 ? (undefined as T) : (response.json() as Promise<T>);
 }
 
-export async function apiDelete(path: string, csrfToken: string): Promise<void> {
-  const response = await fetch(`${apiPrefix}${path}`, {
+export function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  return apiRequest<T>(`${apiPrefix}${path}`, init);
+}
+
+export function apiDelete(path: string, csrfToken: string): Promise<void> {
+  return apiFetch<void>(path, {
     method: 'DELETE',
-    credentials: 'same-origin',
     headers: { 'X-CSRF-Token': csrfToken },
   });
-  if (!response.ok) throw new ApiError(response.status);
 }
 
 export function apiWrite<T>(path: string, token: string, body?: unknown, method = 'POST') {

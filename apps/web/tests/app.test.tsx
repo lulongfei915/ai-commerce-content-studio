@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { App } from '../src/app/App';
@@ -51,6 +51,50 @@ test('signs in to the company and sends the session token for logout', async () 
   );
   const logout = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/sessions/current'));
   expect(new Headers(logout?.[1]?.headers).get('X-CSRF-Token')).toBe('csrf-test');
+});
+
+test('an expired workspace session prompts for login and ignores late 401s from that session', async () => {
+  const creator = { ...session, role: 'designer', permissions: ['view', 'create'] };
+  const task = { id: 'coffee', name: '咖啡杯', products: [], positions: [], status: 'draft' };
+  const expired = () => Response.json({ detail: 'authentication_required' }, { status: 401 });
+  let expire = false;
+  let releaseResults: ((response: Response) => void) | undefined;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    switch (url.split('?')[0]) {
+      case '/api/v1/me': return Response.json(creator);
+      case '/api/v1/sessions':
+        expire = false;
+        return Response.json(creator, { status: 201 });
+      case '/api/v1/tasks': return Response.json({ items: [task], next_cursor: null });
+      case '/api/v1/tasks/coffee': return Response.json(task);
+      case '/api/v1/tasks/coffee/results':
+        if (expire) return new Promise<Response>((resolve) => { releaseResults = resolve; });
+        return Response.json([]);
+      case '/api/v1/tasks/coffee/creations':
+        return expire ? expired() : Response.json([]);
+      default: return Response.json([]);
+    }
+  }));
+  render(<App />);
+  const taskButton = () => screen.findByRole('button', { name: '用快捷生成继续：咖啡杯' });
+  const first = await taskButton();
+  expire = true;
+  fireEvent.click(first);
+
+  const login = await screen.findByRole('dialog', { name: '造物 Studio' });
+  expect(within(login).getByRole('alert')).toHaveTextContent('登录已失效，请重新登录。');
+  expect(screen.queryByText('创作结果未加载。')).not.toBeInTheDocument();
+  expect(releaseResults).toBeDefined();
+
+  fireEvent.change(within(login).getByLabelText('账号'), { target: { value: creator.email } });
+  fireEvent.change(within(login).getByLabelText('密码'), { target: { value: 'test-password' } });
+  fireEvent.click(within(login).getByRole('button', { name: '登录' }));
+  fireEvent.click(await taskButton());
+  const workspace = await screen.findByRole('button', { name: '切换任务，当前：咖啡杯' });
+  await act(async () => { releaseResults?.(expired()); });
+  expect(workspace).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: '造物 Studio' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '重试读取草稿' })).not.toBeInTheDocument();
 });
 
 test('each member starts on all tasks and uses their last available mode only when opening a task', async () => {

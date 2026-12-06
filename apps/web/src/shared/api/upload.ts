@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+import { apiFetch, apiRequest } from './client';
 import type { components } from './generated';
 
 type Schema = components['schemas'];
@@ -14,13 +14,11 @@ export async function uploadMedia(file: File, token: string): Promise<string> {
       size_bytes: file.size,
     }),
   });
-  const response = await fetch(upload.upload_path, {
+  await apiRequest<void>(upload.upload_path, {
     method: 'PUT',
-    credentials: 'same-origin',
     body: file,
     headers: { ...headers, 'Content-Type': file.type },
   });
-  if (!response.ok) throw new Error('媒体上传失败，请检查文件后重试。');
   const ready = await apiFetch<Schema['MediaFile']>(
     `/files/${encodeURIComponent(upload.id)}/complete`,
     {

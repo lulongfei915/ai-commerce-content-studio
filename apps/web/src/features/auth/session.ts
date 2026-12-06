@@ -1,4 +1,4 @@
-import { apiDelete, apiFetch } from '../../shared/api/client';
+import { apiDelete, apiFetch, startApiSession } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
 
 export type Session = components['schemas']['CurrentSession'];
@@ -22,10 +22,12 @@ export function getSession(signal: AbortSignal): Promise<Session> {
   return apiFetch('/me', { signal });
 }
 
-export function signIn(credentials: Credentials): Promise<Session> {
-  return apiFetch('/sessions', {
+export async function signIn(credentials: Credentials): Promise<Session> {
+  const session = await apiFetch<Session>('/sessions', {
     method: 'POST', headers: { 'X-Studio-Login': '1' }, body: JSON.stringify(credentials),
   });
+  startApiSession();
+  return session;
 }
 
 export function signOut(session: Session): Promise<void> {

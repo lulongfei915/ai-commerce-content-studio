@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { ApiError } from '../../shared/api/client';
+import { ApiError, onApiSessionExpired } from '../../shared/api/client';
 import { LoginForm } from './LoginForm';
 import { Workspace } from '../tasks/Workspace';
 import { getSession, signIn, signOut } from './session';
@@ -28,6 +28,14 @@ export function SessionGate() {
       });
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    return onApiSessionExpired(() => {
+      setSession(null);
+      setError('登录已失效，请重新登录。');
+    });
+  }, [session]);
 
   async function login(credentials: Credentials) {
     setError(null);
