@@ -107,7 +107,7 @@ export function InspirationGallery({
     );
   }
   return (
-    <section aria-label="案例列表" className="resource-section">
+    <section aria-label="案例列表" className="resource-section work-scroll-page">
       <div className="resource-toolbar">
         <label className="resource-search">
           <SearchOutlined />
@@ -167,7 +167,7 @@ export function InspirationGallery({
       {!page.items.length && !page.loading && !page.error && (
         <p className="resource-empty">暂无符合条件的案例。</p>
       )}
-      <div className="resource-gallery">
+      <div className="resource-gallery work-scroll-content">
         {page.items.map((item) => (
           <article className="resource-card" key={item.id}>
             <button

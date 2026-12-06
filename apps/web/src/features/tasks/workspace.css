@@ -37,6 +37,36 @@
   min-width: 0;
   padding: 12px 28px 20px;
 }
+@media (min-width: 701px) and (min-height: 720px) {
+  .work-main:has(> .work-scroll-page),
+  .work-main > .work-scroll-page,
+  .work-scroll-page > .work-scroll-panel {
+    display: flex;
+    flex-direction: column;
+  }
+  .work-main:has(> .work-scroll-page) {
+    height: 100dvh;
+  }
+  .work-scroll-page,
+  .work-scroll-panel,
+  .work-scroll-content {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  :is(.work-main:has(> .work-scroll-page), .work-scroll-page, .work-scroll-panel)
+    > :not(.work-scroll-page, .work-scroll-panel, .work-scroll-content) {
+    flex-shrink: 0;
+  }
+  .work-scroll-content {
+    align-content: start;
+    grid-auto-rows: max-content;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+  .work-scroll-page > .work-actions:empty {
+    display: none;
+  }
+}
 .task-empty {
   display: grid;
   justify-items: center;
@@ -415,6 +445,23 @@
 }
 .studio-dialog > header {
   margin-bottom: 16px;
+}
+.studio-dialog.studio-dialog-plain-close > header > button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--work-muted);
+  font-size: 20px;
+  line-height: 1;
+}
+.studio-dialog.studio-dialog-plain-close > header > button:enabled:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
 }
 .studio-dialog h2 {
   font-size: 1.25rem;

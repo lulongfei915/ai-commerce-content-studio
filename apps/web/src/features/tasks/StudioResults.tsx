@@ -372,7 +372,7 @@ export function StudioResults({
   const removal = focusedItem && removalById.get(focusedItem.id);
   const protection = removal === 'under_review' || removal === 'adopted' ? protectionLabels[removal] : undefined;
   return (
-    <section id="studio-results" className="studio-results" aria-label="创作结果"
+    <section id="studio-results" className="studio-results work-scroll-panel" aria-label="创作结果"
       data-comparing={comparing}>
       <header>
         <h2>
@@ -445,7 +445,7 @@ export function StudioResults({
           </div>
         </div>
       </header>
-      <div className="studio-result-grid">
+      <div className="studio-result-grid work-scroll-content">
         {cards.map(({ id, item, slot }) => {
           const download = session && taskId && !loadingScope ? item?.download : undefined;
           const removable = Boolean(session && taskId && removalById.get(id) === 'allowed');
@@ -499,7 +499,9 @@ export function StudioResults({
                       )
                     }
                   >
-                    {selected.includes(item.id) && <CheckOutlined aria-hidden="true" />}
+                    <span className="studio-check-mark" aria-hidden="true">
+                      {selected.includes(item.id) && <CheckOutlined />}
+                    </span>
                   </button>
                 )}
                 <div className="studio-result-caption">

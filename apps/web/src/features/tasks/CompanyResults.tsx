@@ -206,7 +206,7 @@ function CompanyResultsContent({
   ));
   const canConfigure = !archived && !reviewPending && !!onTaskChange && session.permissions.includes('create');
   return (
-    <section className={`resource-section${review ? '' : ' delivery-page'}${taskReview && current ? ' delivery-review-page' : ''}`}>
+    <section className={`resource-section${review ? '' : ' delivery-page work-scroll-page'}${taskReview && current ? ' delivery-review-page' : ''}`}>
       <header className={`resource-heading${library ? ' library-heading' : ''}`}>
         <div>
           <h2>{review ? '审核中心' : '资产与交付'}</h2>
@@ -339,32 +339,34 @@ function CompanyResultsContent({
       {message && <p role="status">{message}</p>}
       {(delivery ? hasDeliveryData : !error && !loading) &&
         (delivery ? (
-          taskReview && current ? (
-            <TaskReviewDelivery key={`${current.id}:${submission?.id ?? ''}`} task={current}
-              items={items} adoption={adoptions} submission={submission} session={session} toolbar={reviewToolbar}
-              loading={loading} downloadReady={downloadReady} onCreate={onCreatePosition}
-              onOpen={(asset, id) => { setPositionId(id); setSelected(asset); }}
-              onRefresh={() => setRevision((n) => n + 1)} />
-          ) : <DeliveryChecklist
-            key={current?.id}
-            task={current}
-            items={items}
-            adoptions={adoptions}
-            canAdopt={!archived && session.permissions.includes('adopt')}
-            canDownload={session.permissions.includes('download')}
-            token={session.csrf_token}
-            refreshing={loading}
-            onOpen={(asset, id) => {
-              setPositionId(id);
-              setSelected(asset);
-            }}
-            onCreate={!archived && session.permissions.includes('create') ? onCreatePosition : undefined}
-            onRefresh={() => setRevision((n) => n + 1)}
-            onAdopted={(id, adoption, notice) => {
-              setAdoptions((previous) => ({ ...previous, [id]: adoption }));
-              setMessage(notice);
-            }}
-          />
+          <div className="delivery-content work-scroll-content">
+            {taskReview && current ? (
+              <TaskReviewDelivery key={`${current.id}:${submission?.id ?? ''}`} task={current}
+                items={items} adoption={adoptions} submission={submission} session={session} toolbar={reviewToolbar}
+                loading={loading} downloadReady={downloadReady} onCreate={onCreatePosition}
+                onOpen={(asset, id) => { setPositionId(id); setSelected(asset); }}
+                onRefresh={() => setRevision((n) => n + 1)} />
+            ) : <DeliveryChecklist
+              key={current?.id}
+              task={current}
+              items={items}
+              adoptions={adoptions}
+              canAdopt={!archived && session.permissions.includes('adopt')}
+              canDownload={session.permissions.includes('download')}
+              token={session.csrf_token}
+              refreshing={loading}
+              onOpen={(asset, id) => {
+                setPositionId(id);
+                setSelected(asset);
+              }}
+              onCreate={!archived && session.permissions.includes('create') ? onCreatePosition : undefined}
+              onRefresh={() => setRevision((n) => n + 1)}
+              onAdopted={(id, adoption, notice) => {
+                setAdoptions((previous) => ({ ...previous, [id]: adoption }));
+                setMessage(notice);
+              }}
+            />}
+          </div>
         ) : review ? (
           <div className="resource-review">
             <div className="resource-review-row resource-review-head">
@@ -399,7 +401,7 @@ function CompanyResultsContent({
           </div>
         ) : (
           <>
-            <div className="resource-gallery library-gallery">
+            <div className="resource-gallery library-gallery work-scroll-content">
               {rows.map((i) => (
                 <article className="resource-card media-tile" key={i.version_id}>
                   <button type="button" className="resource-art" aria-label={`查看 ${libraryTitle(i)} 的详情`}

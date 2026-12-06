@@ -62,6 +62,12 @@
   gap: 12px;
 }
 
+.delivery-content {
+  display: grid;
+  gap: inherit;
+  min-width: 0;
+}
+
 .delivery-review-page .delivery-toolbar {
   justify-content: flex-start;
   gap: 8px 14px;

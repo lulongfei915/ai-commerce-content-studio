@@ -247,7 +247,7 @@ export function TaskStudio({
   }
 
   return (
-    <section className={`task-studio task-studio-${entry}`}>
+    <section className={`task-studio task-studio-${entry}${quick ? ' work-scroll-page' : ''}`}>
       <header className="task-studio-bar">
         <div className="studio-context">
           <div className="task-studio-title">

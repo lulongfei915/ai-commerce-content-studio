@@ -1,9 +1,11 @@
-/* global console, document, process, URL */
+/* global console, document, getComputedStyle, process, URL */
 import { chromium, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const origin = process.env.STUDIO_PREVIEW_URL ?? 'http://127.0.0.1:5173';
+const quickOnly = process.argv.includes('--quick-only');
+const scrollOnly = process.argv.includes('--scroll-only');
 const output = resolve(import.meta.dirname, '../../../output/playwright/catalog-delivery-layout');
 const fixture = (name) => resolve(import.meta.dirname, '../../../prototype/assets', name);
 const session = {
@@ -31,6 +33,11 @@ const task = {
   status: 'draft', version: 1, products: [product],
   positions: [{ id: 'main', product_id: product.id, purpose: 'main', status: 'unfilled' }],
 };
+if (scrollOnly) {
+  task.positions.push(...Array.from({ length: 23 }, (_, i) => ({
+    ...task.positions[0], id: `detail-${i}`, purpose: 'detail', sequence: i,
+  })));
+}
 const asset = {
   version_id: 'v1', asset_id: 'asset', task_id: task.id, task_name: task.name,
   product_id: product.id, product_name: product.name, purpose: 'main',
@@ -56,6 +63,7 @@ const submission = {
   id: 'round-1', task_id: task.id, task_name: task.name, round: 1, status: 'pending_review',
   selections: { main: asset.version_id }, item_statuses: { v1: 'pending_review' },
 };
+const scrollRows = (item) => Array.from({ length: 24 }, (_, i) => item(i));
 
 async function enter(page, name) {
   await page.locator('.workspace').waitFor();
@@ -71,6 +79,16 @@ async function checkSquare(frame, viewportWidth) {
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(viewportWidth);
   return box;
+}
+
+async function checkResultColumns(grid, cards, columns) {
+  const boxes = await Promise.all((await cards.all()).map((card) => card.boundingBox()));
+  const firstRow = boxes.filter((box) => box.y === boxes[0].y);
+  expect(firstRow).toHaveLength(columns);
+  for (const box of boxes) expect(box.width).toBeCloseTo(boxes[0].width, 0);
+  const gridBox = await grid.boundingBox();
+  const last = firstRow.at(-1);
+  expect(last.x + last.width).toBeCloseTo(gridBox.x + gridBox.width - 2, 0);
 }
 
 async function checkImage(frame, width, dimensions) {
@@ -160,7 +178,7 @@ async function checkLibrary(page, width, height) {
   expect(typeBox.x + typeBox.width).toBeLessThanOrEqual(width);
   if (width >= 1280) {
     const fieldBox = await page.locator('.library-controls .resource-search').boundingBox();
-    expect(fieldBox.width).toBeLessThanOrEqual(360);
+    expect(fieldBox.width).toBeLessThanOrEqual(290);
     expect(typeBox.x - (fieldBox.x + fieldBox.width)).toBeLessThanOrEqual(12);
     expect(typeBox.x).toBeGreaterThanOrEqual(searchBox.x + searchBox.width);
     expect(Math.abs(typeBox.y - searchBox.y)).toBeLessThan(6);
@@ -236,18 +254,56 @@ async function checkLibrary(page, width, height) {
   await page.keyboard.press('Escape');
 }
 
-async function checkQuick(page, width, releasePreview) {
+async function checkQuick(page, width, releasePreview, finishGeneration) {
   await enter(page, '全部任务');
   await page.getByRole('button', { name: `用快捷生成继续：${task.name}` }).click();
   const gallery = page.getByRole('region', { name: '创作结果' });
+  const cards = gallery.getByRole('article');
   const frames = gallery.locator('.studio-art');
-  await expect(frames).toHaveCount(approved.length + 1);
+  const material = page.getByRole('button', { name: '参考素材', exact: true });
+  await material.click();
+  await page.getByRole('menuitem', { name: '从案例灵感选取' }).click();
+  const inspiration = page.getByRole('dialog', { name: '案例灵感', exact: true });
+  const close = inspiration.getByRole('button', { name: '关闭', exact: true });
+  await expect(close).toHaveCSS('width', '32px');
+  await expect(close).toHaveCSS('border-color', 'rgba(0, 0, 0, 0)');
+  await expect(close).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(inspiration.getByText('暂无符合条件的案例。')).toBeVisible();
+  const [field, submit, dialog] = await Promise.all([
+    inspiration.getByRole('searchbox', { name: '搜索案例名称或来源' }).boundingBox(),
+    inspiration.getByRole('button', { name: '搜索', exact: true }).boundingBox(),
+    inspiration.boundingBox(),
+  ]);
+  expect(submit.x + submit.width - field.x).toBeLessThanOrEqual(300);
+  expect(submit.x - (field.x + field.width)).toBeCloseTo(8, 0);
+  expect(submit.y).toBeCloseTo(field.y, 0);
+  expect(submit.x + submit.width).toBeLessThan(dialog.x + dialog.width);
+  await page.screenshot({ path: resolve(output, `inspiration-${width}.png`), animations: 'disabled' });
+  await close.click();
+  await expect(inspiration).toBeHidden();
+  await expect(material).toBeFocused();
+  await expect(frames).toHaveCount(approved.length + 1, { timeout: 15_000 });
+  const grid = gallery.locator('.studio-result-grid');
+  if (width > 700) {
+    await checkResultColumns(grid, cards, 4);
+    await page.getByRole('button', { name: '收起侧栏' }).click();
+    await checkResultColumns(grid, cards, 5);
+    await page.getByRole('button', { name: '展开侧栏' }).click();
+    await checkResultColumns(grid, cards, 4);
+  } else {
+    await checkResultColumns(grid, cards, 2);
+  }
   await expect(frames.first()).toHaveAttribute('data-loading', 'true');
-  const pending = await checkSquare(frames.first(), width);
+  const pending = await checkSquare(cards.first(), width);
+  await expect(cards.first().getByRole('status')).toHaveText('生成中');
+  await expect(cards.first().getByText('operator', { exact: true })).toBeVisible();
+  for (const card of await cards.all()) {
+    expect((await checkSquare(card, width)).height).toBe(pending.height);
+  }
   const square = frames.nth(1);
   await square.scrollIntoViewIfNeeded();
   const beforeLoad = await checkSquare(square, width);
-  expect(beforeLoad.height).toBe(pending.height);
+  expect(beforeLoad.height).toBeCloseTo(pending.height - 2, 0);
   expect(await square.getByRole('img').evaluate((img) => img.complete)).toBe(false);
   releasePreview();
   expect((await checkImage(square, width, shapes.square)).height).toBe(beforeLoad.height);
@@ -258,19 +314,35 @@ async function checkQuick(page, width, releasePreview) {
   await frames.nth(5).scrollIntoViewIfNeeded();
   await expect(frames.nth(5)).toContainText('图片加载失败');
   await expect(frames.nth(6)).toContainText('暂无预览');
-  for (const frame of await frames.all()) {
-    expect((await checkSquare(frame, width)).height).toBe(pending.height);
+  for (const frame of (await frames.all()).slice(1)) {
+    expect((await checkSquare(frame, width)).height).toBe(beforeLoad.height);
   }
   await gallery.getByRole('heading', { name: '创作结果' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: resolve(output, `quick-${width}.png`), animations: 'disabled' });
+  finishGeneration();
+  await expect(gallery.locator('.studio-art-placeholder[data-loading="true"]')).toHaveCount(0);
+  await expect(cards).toHaveCount(approved.length + 1);
+  for (const card of await cards.all()) {
+    expect((await checkSquare(card, width)).height).toBe(pending.height);
+  }
   await gallery.getByRole('button', { name: `查看 ${approved[1].label}`, exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('img', { name: approved[1].label }))
     .toHaveCSS('object-fit', 'contain');
   await page.keyboard.press('Escape');
   await gallery.getByRole('button', { name: '对比', exact: true }).click();
+  const firstChoice = gallery.getByRole('button', { name: `选择 ${approved[1].label}`, exact: true });
+  const indicator = firstChoice.locator('span').first();
+  await expect(firstChoice).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(indicator).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.85)');
+  await expect(firstChoice).toHaveAttribute('aria-pressed', 'false');
   for (const item of approved.slice(1, 3)) {
     await gallery.getByRole('button', { name: `选择 ${item.label}`, exact: true }).click();
   }
+  await expect(firstChoice).toHaveAttribute('aria-pressed', 'true');
+  await expect(indicator).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(indicator.locator('svg')).toBeVisible();
+  await firstChoice.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: resolve(output, `quick-comparison-${width}.png`), animations: 'disabled' });
   await gallery.getByRole('button', { name: '并排对比', exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('img', { name: approved[1].label }))
     .toHaveCSS('object-fit', 'contain');
@@ -325,6 +397,86 @@ async function checkDelivery(page, width) {
   await expect(deliveryTab).toBeFocused();
 }
 
+async function checkWorkspaceScroll(page, desktop, content, lastCard, control) {
+  await expect(lastCard).toBeAttached();
+  await expect(control).toBeInViewport({ ratio: 1 });
+  const position = (locator) => locator.evaluate((element) => element.getBoundingClientRect().top);
+  const initialControlTop = await position(control);
+  const documentScroll = () => page.evaluate(() => document.scrollingElement.scrollTop);
+  const localScroll = () => content.evaluate((element) => {
+    let parent = element;
+    while (parent && parent !== document.scrollingElement) {
+      if (parent.scrollTop > 0) return parent.scrollTop;
+      parent = parent.parentElement;
+    }
+    return 0;
+  });
+  const box = await content.boundingBox();
+  const viewport = page.viewportSize();
+  const x = box.x + box.width / 2;
+  const y = (Math.max(box.y, 0) + Math.min(box.y + box.height, viewport.height)) / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 560);
+  if (desktop) {
+    const layout = await content.evaluate((element) => {
+      const boxes = [];
+      for (let parent = element; parent && parent !== document.body; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        boxes.push([parent.className, style.display, style.overflowY, parent.clientHeight, parent.scrollHeight,
+          parent.childElementCount, style.gridTemplateRows]);
+      }
+      return boxes;
+    });
+    await expect.poll(localScroll, { message: `Expected local wheel scrolling. Layout: ${JSON.stringify(layout)}` })
+      .toBeGreaterThan(0);
+    expect(await documentScroll()).toBe(0);
+    expect(await position(control)).toBe(initialControlTop);
+    expect(await page.evaluate(() => document.scrollingElement.scrollHeight)).toBe(viewport.height);
+  } else {
+    await expect.poll(documentScroll).toBeGreaterThan(0);
+    expect(await localScroll()).toBe(0);
+    expect(await position(control)).toBeLessThan(initialControlTop);
+  }
+  await lastCard.scrollIntoViewIfNeeded();
+  await expect(lastCard).toBeInViewport();
+  if (desktop) {
+    await expect(control).toBeInViewport({ ratio: 1 });
+    expect(await documentScroll()).toBe(0);
+  }
+  await page.evaluate(() => document.scrollingElement.scrollTo(0, 0));
+}
+
+async function checkScrolling(page, desktop, width, height) {
+  await enter(page, '商品资料');
+  const products = page.locator('.products-grid');
+  await checkWorkspaceScroll(page, desktop, products, products.getByRole('article').last(),
+    page.getByRole('searchbox', { name: '搜索商品或 SKU' }));
+
+  await enter(page, '案例灵感');
+  const cases = page.getByRole('region', { name: '案例列表' }).locator('.resource-gallery');
+  await checkWorkspaceScroll(page, desktop, cases, cases.getByRole('article').last(),
+    page.getByRole('searchbox', { name: '搜索案例' }));
+
+  await enter(page, '资产与交付');
+  await page.getByRole('button', { name: '选择任务', exact: true }).click();
+  await page.getByRole('button', { name: `查看交付：${task.name}` }).click();
+  const checklist = page.locator('.delivery-position-grid');
+  await checkWorkspaceScroll(page, desktop, checklist, checklist.getByRole('article').last(),
+    page.getByRole('button', { name: '导出交付包', exact: true }));
+  await page.getByRole('button', { name: '公司素材', exact: true }).click();
+  const library = page.locator('.library-gallery');
+  await checkWorkspaceScroll(page, desktop, library, library.getByRole('article').last(),
+    page.getByRole('searchbox', { name: '搜索资产' }));
+
+  await enter(page, '快捷生成');
+  const results = page.locator('.studio-result-grid');
+  await checkWorkspaceScroll(page, desktop, results, results.getByRole('article').last(),
+    page.getByRole('button', { name: '生成图片', exact: true }));
+  const filters = page.getByRole('combobox', { name: '审核状态' });
+  if (desktop) await expect(filters).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: resolve(output, `scroll-quick-${width}x${height}.png`), animations: 'disabled' });
+}
+
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   channel: 'chrome',
@@ -332,11 +484,14 @@ const browser = await chromium.launch({
   timeout: 30_000,
 });
 try {
-  for (const width of [1600, 1280, 390, 320]) {
-    const height = width >= 1280 ? 760 : 640;
+  const viewports = scrollOnly
+    ? [[1440, 900], [1280, 600], [390, 800]]
+    : [[1600, 760], [1280, 760], [390, 640], [320, 640]];
+  for (const [width, height] of viewports) {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 1280 });
     const errors = [];
     let releasePreview;
+    let generationFinished = false;
     const quickPreview = new Promise((resolve) => { releasePreview = resolve; });
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route('**/api/v1/**', async (route) => {
@@ -345,9 +500,18 @@ try {
       const json = (data) => route.fulfill({ json: data });
       if (path === '/me') return json(session);
       if (path === '/products') return json({
-        items: [product, portrait, noPhoto, brokenPhoto], next_cursor: null,
+        items: scrollOnly ? scrollRows((i) => ({ ...product, id: `product-${i}`, sku: `SKU-${i}` }))
+          : [product, portrait, noPhoto, brokenPhoto],
+        next_cursor: null,
       });
       if (path === '/products/categories') return json([{ id: 'apparel', label: '鞋服', fields: [] }]);
+      if (path === '/cases') return json({
+        items: scrollOnly ? scrollRows((i) => ({
+          id: `case-${i}`, name: `棚拍案例 ${i}`, category: 'apparel', source: '棚拍', media: 'image',
+          usage_scope: null, usage_purposes: [], version: 1, file_version: 1,
+        })) : [],
+        next_cursor: null,
+      });
       if (path.includes('/photos/broken')) return route.abort();
       if (path.includes('/photos/')) return route.fulfill({
         path: fixture(path.includes('landscape') ? 'sneaker-red.jpg' : 'jacket.jpg'),
@@ -356,7 +520,10 @@ try {
       if (path === `/tasks/${task.id}`) return json(task);
       if (path === `/tasks/${task.id}/review-submission`) return json(submission);
       if (path === '/delivery-positions/main/adoption') return json(null);
-      if (path === '/assets') return json(url.searchParams.get('task_id') ? [asset] : approved);
+      const archivedAssets = scrollOnly ? scrollRows((i) => ({
+        ...approved[0], version_id: `scroll-${i}`, asset_id: `asset-${i}`, label: `素材 ${i}`,
+      })) : approved;
+      if (path === '/assets') return json(url.searchParams.get('task_id') ? [asset] : archivedAssets);
       if (path.endsWith('/source')) return json({
         task: task.name, product: `${product.name} · ${product.sku}`, referenceable: true,
         creator: 'retired-49cc11f6-9ab0-4e48-be67-39823d601fde', status: 'approved',
@@ -366,7 +533,10 @@ try {
       const selectedAsset = approved.find((item) => path === `/assets/${item.version_id}`);
       if (selectedAsset) return json({ ...selectedAsset, version: 2 });
       if (path === `/tasks/${task.id}/results`) {
-        return json([...approved.map((item) => ({ ...item, version: 2 })), generating]);
+        const result = generationFinished
+          ? { ...asset, version_id: generating.version_id, status: 'candidate' }
+          : generating;
+        return json([...archivedAssets.map((item) => ({ ...item, version: 2 })), result]);
       }
       if (path.endsWith('/broken/preview')) return route.abort();
       const shape = path.match(/\/([^/]+)\/preview$/)?.[1];
@@ -382,13 +552,27 @@ try {
       return json([]);
     });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
-    await checkCatalog(page, width, height);
-    console.log(`Catalog layout passed at ${width} px`);
-    await checkDelivery(page, width);
-    console.log(`Delivery layout passed at ${width} px`);
-    await checkLibrary(page, width, height);
-    console.log(`Company media layout passed at ${width} px`);
-    await checkQuick(page, width, releasePreview);
+    if (scrollOnly) {
+      await checkScrolling(page, width >= 1280 && height > 600, width, height);
+      expect(errors).toEqual([]);
+      await page.close();
+      console.log(`Workspace scrolling passed at ${width}x${height}`);
+      continue;
+    }
+    if (!quickOnly) {
+      await checkCatalog(page, width, height);
+      console.log(`Catalog layout passed at ${width} px`);
+      await checkDelivery(page, width);
+      console.log(`Delivery layout passed at ${width} px`);
+      await checkLibrary(page, width, height);
+      console.log(`Company media layout passed at ${width} px`);
+    }
+    try {
+      await checkQuick(page, width, releasePreview, () => { generationFinished = true; });
+    } catch (error) {
+      await page.screenshot({ path: resolve(output, `quick-failure-${width}.png`) });
+      throw error;
+    }
     console.log(`Quick results layout passed at ${width} px`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     expect(errors).toEqual([]);

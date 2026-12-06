@@ -426,7 +426,8 @@ export function QuickCreation({
         />
       )}
       {panel === 'inspiration' && (
-        <Modal title="案例灵感" busy={disabled} onClose={closePromptTool}>
+        <Modal title="案例灵感" busy={disabled} onClose={closePromptTool}
+          className="quick-inspiration-dialog studio-dialog-plain-close">
           {editorFeedback?.error && <p role="alert" className="work-error">{editorFeedback.message}</p>}
           <CaseBrowser categories={categories} category={product.category} purpose={purpose}
             imageOnly={!isVideo} allowVideo={isVideo} disabled={disabled}

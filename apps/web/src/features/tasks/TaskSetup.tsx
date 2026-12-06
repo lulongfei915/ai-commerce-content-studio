@@ -67,7 +67,7 @@ export function TaskSetup({
   return (
     <>
       <Modal title={title} onClose={onClose} busy={busy}
-        className="task-setup-dialog">
+        className="task-setup-dialog studio-dialog-plain-close">
         <div className="task-setup">
           <div className="task-setup-body" ref={bodyRef}>
             <fieldset
