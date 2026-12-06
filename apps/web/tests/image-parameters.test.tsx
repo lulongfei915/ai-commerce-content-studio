@@ -1,9 +1,43 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { ParametersFields } from '../src/features/creation/ParametersFields';
 import { CanvasSpecs } from '../src/features/creation/CanvasSpecs';
+import { QuickParameters } from '../src/features/creation/QuickParameters';
 import { defaults } from '../src/features/creation/api';
+
+it('keeps the sole image resolution visible and selected when changing aspect ratio', async () => {
+  const sizes = [
+    { ratio: '1:1', resolution: '1K', width: 1024, height: 1024 },
+    { ratio: '1:1', resolution: '2K', width: 2048, height: 2048 },
+    { ratio: '16:9', resolution: '2K', width: 2560, height: 1440 },
+  ];
+  const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    Response.json({ model: defaults.model, sizes, max_outputs: 6 }),
+  );
+  function Form() {
+    const [value, setValue] = useState({ parameters: defaults, prompt: '' });
+    return <QuickParameters value={value} onChange={setValue} disabled={false} />;
+  }
+  try {
+    render(<Form />);
+    fireEvent.click(screen.getByRole('button', { name: '画面规格，1:1 · 1K · 1 张' }));
+    const resolutions = await screen.findByRole('group', { name: '清晰度' });
+    expect(within(resolutions).getByRole('button', { name: '1K', pressed: true })).toBeVisible();
+    expect(within(resolutions).getByRole('button', { name: '2K', pressed: false })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: '16:9' }));
+
+    const wideResolutions = screen.getByRole('group', { name: '清晰度' });
+    expect(within(wideResolutions).getAllByRole('button')).toEqual([
+      within(wideResolutions).getByRole('button', { name: '2K', pressed: true }),
+    ]);
+    expect(screen.getByText('2560 × 1440')).toBeVisible();
+  } finally {
+    cleanup();
+    fetch.mockRestore();
+  }
+});
 
 it('selects a GPT Image model, portrait size, and quality independently from Ark', async () => {
   const square = { ratio: '1:1', resolution: '1K', width: 1024, height: 1024 };

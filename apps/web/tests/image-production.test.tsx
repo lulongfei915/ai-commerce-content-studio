@@ -725,7 +725,7 @@ test('quick image parameters use anchored selectors and are saved before generat
   expect(within(specs).getByText('1536 × 2048')).toBeVisible();
   expect(within(specs).queryByRole('button', { name: '1K' })).not.toBeInTheDocument();
   expect(within(specs).queryByRole('button', { name: '1.5K' })).not.toBeInTheDocument();
-  expect(within(specs).queryByRole('button', { name: '2K' })).not.toBeInTheDocument();
+  expect(within(specs).getByRole('button', { name: '2K', pressed: true })).toBeVisible();
   fireEvent.click(within(specs).getByRole('button', { name: '高' }));
   expect(screen.queryByRole('button', { name: /^生成张数/ })).not.toBeInTheDocument();
   const counts = within(specs).getByRole('group', { name: '生成张数' });

@@ -208,15 +208,16 @@ export function QuickParameters({
               ?? selectableSizes.find((item) => item.ratio === ratio);
             if (next) onChange({ ...value, parameters: { ...parameters, ratio, resolution: next.resolution } });
           }} />
-          {size && resolutions.length < 2 && currentIsSelectable && (
-            <span className="quick-parameter-label">清晰度 · {parameters.resolution}</span>
-          )}
           {size && !currentIsSelectable && (
             <span className="quick-parameter-label">当前清晰度 · {parameters.resolution}</span>
           )}
-          {(resolutions.length > 1 || (resolutions.length === 1 && !currentIsSelectable)) && (
+          {resolutions.length > 0 && (
             <ChoiceOptions options={resolutions} value={parameters.resolution} label="清晰度"
-              onChange={(resolution) => onChange({ ...value, parameters: { ...parameters, resolution } })} />
+              onChange={(resolution) => {
+                if (resolution !== parameters.resolution) {
+                  onChange({ ...value, parameters: { ...parameters, resolution } });
+                }
+              }} />
           )}
         </>
       ) : <span className="quick-parameter-label" role="status">当前模型无可用画面规格</span>}
