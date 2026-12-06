@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import type { Session } from '../src/features/auth/session';
@@ -81,6 +82,90 @@ test('company library offers return to creation only when opened from an active 
   fireEvent.click(nav.getByRole('button', { name: '全部任务' }));
   await openLibrary();
   expect(screen.queryByRole('button', { name: '返回创作', exact: true })).not.toBeInTheDocument();
+});
+
+test.each(['task list', 'last task'] as const)(
+  'quick results start with task details from the %s and are requested once',
+  async (entry) => {
+    const { task, result } = fixture('red', '春季上新', '红色帆布鞋');
+    const base = `/api/v1/tasks/${task.id}`;
+    let finishTask!: (response: Response) => void;
+    const detail = new Promise<Response>((resolve) => { finishTask = resolve; });
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      const path = String(url);
+      if (path.startsWith('/api/v1/tasks?')) return Response.json({ items: [task] });
+      if (path === base) return detail;
+      if (path === `${base}/results?scope=mine`) return Response.json([result]);
+      return Response.json([]);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    if (entry === 'last task') localStorage.setItem('zaowu-studio-task:company:person', task.id);
+    render(<StrictMode><Workspace session={session} busy={false} error={null} onLogout={vi.fn()} /></StrictMode>);
+
+    fireEvent.click(entry === 'task list'
+      ? await screen.findByRole('button', { name: `用快捷生成继续：${task.name}` })
+      : screen.getByRole('button', { name: '快捷生成' }));
+    const requests = (path: string) => fetchMock.mock.calls.filter(([url]) => url === path);
+    await waitFor(() => expect(requests(`${base}/results?scope=mine`)).toHaveLength(1));
+    expect(screen.getByRole('status')).toHaveTextContent('正在加载任务');
+
+    finishTask(Response.json(task));
+    expect(await screen.findByText(result.label)).toBeVisible();
+    expect(requests(`${base}/results?scope=mine`)).toHaveLength(1);
+    expect(requests(`${base}/creations?entry=quick&primary=false`)).toHaveLength(1);
+  },
+);
+
+test('a failed quick results read can be retried without reopening the task', async () => {
+  const { task, result } = fixture('red', '春季上新', '红色帆布鞋');
+  let attempts = 0;
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url) => {
+    const path = String(url);
+    if (path.startsWith('/api/v1/tasks?')) return Response.json({ items: [task] });
+    if (path === `/api/v1/tasks/${task.id}`) return Response.json(task);
+    if (path.endsWith('/results?scope=mine')) {
+      return ++attempts === 1 ? Response.json({}, { status: 503 }) : Response.json([result]);
+    }
+    return Response.json([]);
+  }));
+  render(<StrictMode><Workspace session={session} busy={false} error={null} onLogout={vi.fn()} /></StrictMode>);
+  fireEvent.click(await screen.findByRole('button', { name: `用快捷生成继续：${task.name}` }));
+  fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: '重试' }));
+  expect(await screen.findByText(result.label)).toBeVisible();
+  expect(attempts).toBe(2);
+});
+
+test('a failed task switch cancels only the target prefetch', async () => {
+  const red = fixture('red', '春季上新', '红色帆布鞋');
+  const blue = fixture('blue', '秋季上新', '蓝色帆布鞋');
+  let finishResults!: (response: Response) => void;
+  const results = new Promise<Response>((resolve) => { finishResults = resolve; });
+  const signals = new Map<string, AbortSignal>();
+  localStorage.setItem('zaowu-studio-recent-tasks:company:person', JSON.stringify([
+    { id: blue.task.id, name: blue.task.name },
+  ]));
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
+    const path = String(url);
+    if (path.startsWith('/api/v1/tasks?')) return Response.json({ items: [red.task, blue.task] });
+    if (path === '/api/v1/tasks/red') return Response.json(red.task);
+    if (path === '/api/v1/tasks/blue') return Response.json({}, { status: 503 });
+    if (path.endsWith('/results?scope=mine')) {
+      if (init?.signal) signals.set(path, init.signal);
+      return path.includes('/red/') ? results : new Promise<Response>(() => {});
+    }
+    return Response.json([]);
+  }));
+  render(<Workspace session={session} busy={false} error={null} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: `用快捷生成继续：${red.task.name}` }));
+  fireEvent.click(await screen.findByRole('button', { name: `切换任务，当前：${red.task.name}` }));
+  fireEvent.click(await within(await screen.findByRole('menu')).findByText(blue.task.name));
+
+  expect(await screen.findByRole('button', { name: '重新加载任务' })).toBeVisible();
+  expect(signals.get('/api/v1/tasks/blue/results?scope=mine')?.aborted).toBe(true);
+  expect(signals.get('/api/v1/tasks/red/results?scope=mine')?.aborted).toBe(false);
+  expect(screen.queryByText(blue.result.label)).not.toBeInTheDocument();
+  finishResults(Response.json([red.result]));
+  expect(await screen.findByText(red.result.label)).toBeVisible();
 });
 
 test('switching tasks from the workbench keeps the entry and loads only the target task context', async () => {

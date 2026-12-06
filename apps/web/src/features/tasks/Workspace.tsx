@@ -23,6 +23,7 @@ import { TaskList } from './TaskList';
 import { TaskEmpty } from './TaskEmpty';
 import { TaskSetup } from './TaskSetup';
 import { TaskStudio } from './TaskStudio';
+import { prefetchQuick, type QuickPrefetch } from './quickReads';
 import {
   forgetTask,
   readEntry,
@@ -42,6 +43,12 @@ import './home.css';
 import './resources.css';
 
 type View = CreationEntry | 'tasks' | 'products' | 'templates' | 'cases' | 'reviews' | 'assets';
+type StudioPrefetch = CanvasPrefetch | QuickPrefetch;
+
+function prefetchStudio(view: View, id: string, canCreate: boolean): StudioPrefetch | undefined {
+  if (view === 'canvas') return prefetchCanvas(id);
+  if (view === 'quick') return prefetchQuick(id, canCreate);
+}
 
 export function Workspace({
   session,
@@ -77,7 +84,8 @@ export function Workspace({
   }>();
   const [loadingTask, setLoadingTask] = useState(false);
   const taskRequest = useRef<AbortController>();
-  const canvasEntry = useRef<CanvasPrefetch>();
+  const pendingStudioEntry = useRef<StudioPrefetch>();
+  const [studioEntry, setStudioEntry] = useState<StudioPrefetch>();
   const navigationTrigger = useRef<HTMLButtonElement>(null);
   const navigationClose = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLDivElement>(null);
@@ -101,8 +109,9 @@ export function Workspace({
   }, [categoryRetry]);
   useEffect(() => () => {
     taskRequest.current?.abort();
-    canvasEntry.current?.cancel();
+    pendingStudioEntry.current?.cancel();
   }, []);
+  useEffect(() => () => studioEntry?.cancel(), [studioEntry]);
   useEffect(() => {
     if (current) rememberTask(session, current);
   }, [current, session]);
@@ -110,7 +119,7 @@ export function Workspace({
     if (current || archivedDelivery ||
       (!isCreationEntry(view) && !['cases', 'reviews', 'assets'].includes(view))) return;
     const request = new AbortController();
-    let prefetched: CanvasPrefetch | undefined;
+    let prefetched: StudioPrefetch | undefined;
     let opened = false;
     taskRequest.current = request;
     setLoadingTask(true);
@@ -118,10 +127,8 @@ export function Workspace({
     async function loadInitialTask() {
       const stored = readTaskPreference(session);
       if (stored) {
-        if (view === 'canvas') {
-          prefetched = prefetchCanvas(stored);
-          canvasEntry.current = prefetched;
-        }
+        prefetched = prefetchStudio(view, stored, canCreate);
+        pendingStudioEntry.current = prefetched;
         try {
           const task = await getTask(stored, request.signal);
           if (task.status !== 'archived') return task;
@@ -135,6 +142,7 @@ export function Workspace({
       .then((task) => {
         if (request.signal.aborted || !task) return;
         opened = true;
+        setStudioEntry(prefetched);
         setCurrent(task);
       })
       .catch(() => {
@@ -143,12 +151,13 @@ export function Workspace({
       .finally(() => {
         if (!request.signal.aborted) setLoadingTask(false);
         if (!opened) prefetched?.cancel();
+        if (pendingStudioEntry.current === prefetched) pendingStudioEntry.current = undefined;
       });
     return () => {
       request.abort();
       if (!opened) prefetched?.cancel();
     };
-  }, [view, current, archivedDelivery, homeRetry, session]);
+  }, [view, current, archivedDelivery, homeRetry, session, canCreate]);
   useEffect(() => {
     if (!navigationOpen) return;
     if (!mobile) {
@@ -188,8 +197,9 @@ export function Workspace({
     }
     if (view !== next && !canLeave()) return;
     setAssetReturnEntry(next === 'assets' && isCreationEntry(view) && current ? view : undefined);
-    canvasEntry.current?.cancel();
-    canvasEntry.current = undefined;
+    pendingStudioEntry.current?.cancel();
+    pendingStudioEntry.current = undefined;
+    setStudioEntry(undefined);
     const nextEntry = isCreationEntry(next);
     if (!workbench || !nextEntry || current) {
       taskRequest.current?.abort();
@@ -211,12 +221,12 @@ export function Workspace({
     if (!canLeave()) return;
     if (destination === 'canvas') preloadCanvasPage();
     taskRequest.current?.abort();
-    canvasEntry.current?.cancel();
+    pendingStudioEntry.current?.cancel();
     const request = new AbortController();
     taskRequest.current = request;
-    const prefetched = destination === 'canvas' && !viewArchive && !(view === 'canvas' && current?.id === id)
-      ? prefetchCanvas(id) : undefined;
-    canvasEntry.current = prefetched;
+    const prefetched = !viewArchive && !(view === destination && current?.id === id)
+      ? prefetchStudio(destination, id, canCreate) : undefined;
+    pendingStudioEntry.current = prefetched;
     let opened = false;
     setLoadingTask(true);
     setTaskError(undefined);
@@ -227,6 +237,7 @@ export function Workspace({
           if (task.status === 'archived') {
             forgetTask(session, id);
             if (current?.id === id) setCurrent(undefined);
+            setStudioEntry(undefined);
             setArchivedDelivery(viewArchive ? task : undefined);
             setView(viewArchive ? 'assets' : 'tasks');
             setNavigationOpen(false);
@@ -234,6 +245,7 @@ export function Workspace({
           }
           setArchivedDelivery(undefined);
           opened = true;
+          if (view !== destination || current?.id !== id) setStudioEntry(prefetched);
           setCurrent(task);
           setQuickPosition(undefined);
           setReferenceDraft(undefined);
@@ -247,8 +259,11 @@ export function Workspace({
       .finally(() => {
         if (!request.signal.aborted) setLoadingTask(false);
         if (!opened) prefetched?.cancel();
+        if (pendingStudioEntry.current === prefetched) pendingStudioEntry.current = undefined;
       });
   }
+
+  const initialReads = studioEntry?.taskId === current?.id ? studioEntry : undefined;
 
   return (
     <section className="workspace" data-sidebar-collapsed={collapsed}>
@@ -431,6 +446,7 @@ export function Workspace({
                 forgetTask(session, id);
                 if (current?.id === id) {
                   setCurrent(undefined);
+                  setStudioEntry(undefined);
                   setQuickPosition(undefined);
                   setReferenceDraft(undefined);
                 }
@@ -477,7 +493,8 @@ export function Workspace({
             session={session}
             initialPosition={quickPosition}
             initialDraft={referenceDraft}
-            initialCanvas={canvasEntry.current?.taskId === current.id ? canvasEntry.current : undefined}
+            initialCanvas={initialReads && 'result' in initialReads ? initialReads : undefined}
+            initialQuick={initialReads && 'results' in initialReads ? initialReads : undefined}
             onDirty={setCreativeDirty}
             onProductSaved={(product) => {
               setCurrent((task) =>
@@ -532,8 +549,9 @@ export function Workspace({
             onClose={() => setSetup(undefined)}
             onSave={(task, destination) => {
               taskRequest.current?.abort();
-              canvasEntry.current?.cancel();
-              canvasEntry.current = undefined;
+              pendingStudioEntry.current?.cancel();
+              pendingStudioEntry.current = undefined;
+              if (!setup.task) setStudioEntry(undefined);
               setLoadingTask(false);
               setTaskError(undefined);
               setCurrent(task);

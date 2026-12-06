@@ -14,6 +14,22 @@ export function canReviewResult(asset: TaskResult, session: Session) {
 
 const path = (task: string) => `/tasks/${encodeURIComponent(task)}/results`;
 
+async function readScopedResults(url: string, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const request = new AbortController();
+  const cancel = () => request.abort(signal.reason);
+  const timeout = window.setTimeout(() => {
+    request.abort(new DOMException('Result read timed out', 'TimeoutError'));
+  }, 15_000);
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    return await apiFetch<TaskResult[]>(url, { signal: request.signal });
+  } finally {
+    window.clearTimeout(timeout);
+    signal.removeEventListener('abort', cancel);
+  }
+}
+
 export function changeResultVisibility(task: string, version: string, token: string, restore: boolean) {
   const result = `${path(task)}/${encodeURIComponent(version)}`;
   return restore ? apiWrite<void>(`${result}/restore`, token)
@@ -22,7 +38,8 @@ export function changeResultVisibility(task: string, version: string, token: str
 
 export function getTaskResults(task: string, signal: AbortSignal, scope?: ResultScope, nodeList = false) {
   const query = nodeList ? '?node_list=true' : scope ? `?scope=${scope}` : '';
-  return apiFetch<TaskResult[]>(`${path(task)}${query}`, { signal });
+  const url = `${path(task)}${query}`;
+  return scope && !nodeList ? readScopedResults(url, signal) : apiFetch<TaskResult[]>(url, { signal });
 }
 
 export function getQuickHistory(task: string, product: string, signal: AbortSignal, canvasId?: string) {
@@ -41,7 +58,8 @@ export async function getResultUpdates(
     const query = new URLSearchParams();
     if (scope) query.set('scope', scope);
     for (const id of versionIds.slice(offset, offset + 100)) query.append('version_id', id);
-    chunks.push(apiFetch<TaskResult[]>(`${path(task)}?${query}`, { signal }));
+    const url = `${path(task)}?${query}`;
+    chunks.push(scope ? readScopedResults(url, signal) : apiFetch<TaskResult[]>(url, { signal }));
   }
   return (await Promise.all(chunks)).flat();
 }

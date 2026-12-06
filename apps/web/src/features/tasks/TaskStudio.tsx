@@ -26,6 +26,7 @@ import { StudioResults } from './StudioResults';
 import { quickTaskName, TaskSwitcher } from './TaskSwitcher';
 import { TaskActions } from './TaskActions';
 import type { CreationEntry } from './entryPreference';
+import type { QuickPrefetch } from './quickReads';
 import '../canvas/canvas-workspace.css';
 
 export function TaskStudio({
@@ -36,6 +37,7 @@ export function TaskStudio({
   initialPosition,
   initialDraft,
   initialCanvas,
+  initialQuick,
   onDirty,
   onBack,
   onSelectTask,
@@ -53,6 +55,7 @@ export function TaskStudio({
   initialPosition?: string;
   initialDraft?: string;
   initialCanvas?: CanvasPrefetch;
+  initialQuick?: QuickPrefetch;
   onDirty: (dirty: boolean) => void;
   onBack: () => void;
   onSelectTask?: (id: string) => void;
@@ -65,6 +68,7 @@ export function TaskStudio({
 }) {
   const quick = entry === 'quick';
   const canvas = entry === 'canvas';
+  const [quickPrefetch] = useState(initialQuick);
   const multiProduct = task.products.length > 1;
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [active, setActive] = useState(initialDraft ?? (initialPosition ? `new:${initialPosition}` : ''));
@@ -116,14 +120,14 @@ export function TaskStudio({
     const request = new AbortController();
     let timer: number | undefined;
     setResultsError(false);
-    async function readResults() {
+    async function readResults(prefetched?: Promise<TaskResult[]>) {
       try {
         if (request.signal.aborted) return;
-        const items = await getTaskResults(task.id, request.signal, scope);
+        const items = await (prefetched ?? getTaskResults(task.id, request.signal, scope));
         if (request.signal.aborted) return;
         setResults(items);
         if (scope && items.some((item) => item.progress && activeImageStatuses.has(item.status))) {
-          timer = window.setTimeout(() => { load = load.then(readResults); }, 3000);
+          timer = window.setTimeout(() => { load = load.then(() => readResults()); }, 3000);
         }
       } catch {
         if (!request.signal.aborted) setResultsError(true);
@@ -131,7 +135,8 @@ export function TaskStudio({
         if (!request.signal.aborted) setChangingScope(false);
       }
     }
-    let load = readResults();
+    const prefetched = scope === 'mine' && resultsRetry === 0 ? quickPrefetch?.results : undefined;
+    let load = Promise.resolve().then(() => readResults(prefetched));
     const refresh = (event: Event) => {
       const detail = (event as CustomEvent<string | ResultUpdates>).detail;
       if (detail === task.id) refreshResults();
@@ -155,12 +160,14 @@ export function TaskStudio({
       window.clearTimeout(timer);
       window.removeEventListener('studio-results', refresh);
     };
-  }, [canvas, task.id, scope, resultsRetry, refreshResults]);
+  }, [canvas, task.id, scope, resultsRetry, refreshResults, quickPrefetch]);
 
   function changeResultScope(next: ResultScope) {
+    if (next === resultScope) return;
     setChangingScope(true);
     setResults([]);
     setResultScope(next);
+    refreshResults();
   }
 
   async function updateResultProgress(path: string) {
@@ -171,7 +178,10 @@ export function TaskStudio({
   useEffect(() => {
     if (!canCreate || !quick) return;
     const request = new AbortController();
-    void listDrafts(task.id, request.signal)
+    void Promise.resolve().then(() => {
+      request.signal.throwIfAborted();
+      return (retry === 0 ? quickPrefetch?.drafts : undefined) ?? listDrafts(task.id, request.signal);
+    })
       .then((items) => {
         if (!request.signal.aborted) setDrafts((current) => mergeDrafts(current, items));
       })
@@ -182,7 +192,7 @@ export function TaskStudio({
         if (!request.signal.aborted) setLoading(false);
       });
     return () => request.abort();
-  }, [task.id, retry, canCreate, quick]);
+  }, [task.id, retry, canCreate, quick, quickPrefetch]);
 
   const busy = editing || creating;
   const dirty = busy || spatialDirty || Object.keys(edits).length > 0;
@@ -361,7 +371,7 @@ export function TaskStudio({
           )}
           {resultsError && (
             <p role="alert">
-              创作结果未加载。 <button onClick={() => setResultsRetry((n) => n + 1)}>重试</button>
+              创作结果未加载。 <button onClick={refreshResults}>重试</button>
             </p>
           )}
           {(results || submitting || Object.keys(imageExecution.jobs).length > 0) ? (
