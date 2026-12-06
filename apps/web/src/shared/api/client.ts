@@ -23,7 +23,7 @@ export function onApiSessionExpired(listener: () => void) {
   return () => { sessionExpiredListeners.delete(listener); };
 }
 
-export async function apiRequest<T>(url: string, init?: RequestInit): Promise<T> {
+async function apiResponse(url: string, init?: RequestInit): Promise<Response> {
   const requestSession = sessionVersion;
   const headers = new Headers(init?.headers);
   if (typeof init?.body === 'string' && !headers.has('Content-Type')) {
@@ -60,11 +60,21 @@ export async function apiRequest<T>(url: string, init?: RequestInit): Promise<T>
     }
     throw new ApiError(response.status, code, field, itemId);
   }
+  return response;
+}
+
+export async function apiRequest<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await apiResponse(url, init);
   return response.status === 204 ? (undefined as T) : (response.json() as Promise<T>);
 }
 
 export function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   return apiRequest<T>(`${apiPrefix}${path}`, init);
+}
+
+export async function apiFetchBlob(path: string, init?: RequestInit): Promise<Blob> {
+  const response = await apiResponse(`${apiPrefix}${path}`, init);
+  return response.blob();
 }
 
 export function apiDelete(path: string, csrfToken: string): Promise<void> {

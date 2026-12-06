@@ -3,7 +3,6 @@ import {
   CheckCircleFilled,
   CheckOutlined,
   DeleteOutlined,
-  DiffOutlined,
   DownloadOutlined,
   EllipsisOutlined,
   EyeOutlined,
@@ -12,7 +11,7 @@ import {
   VideoCameraOutlined,
 } from '@ant-design/icons';
 import { ApiError } from '../../shared/api/client';
-import { Dropdown, Tooltip, type MenuProps } from 'antd';
+import { Checkbox, Dropdown, Tooltip, type MenuProps } from 'antd';
 import { CardPreviewImage } from '../../shared/ui/CardPreviewImage';
 import '../../shared/ui/media-tile.css';
 import { Modal } from '../../shared/ui/Modal';
@@ -23,6 +22,7 @@ import {
 import { statusLabel } from '../canvas/status';
 import type { ImageExecution } from '../creation/useImageExecution';
 import { AssetDetailDrawer } from './AssetDetailDrawer';
+import { BatchSelectionBar, ResultModeActions, useBatchDownload } from './StudioBatchDownload';
 import { VersionActions } from './VersionActions';
 import { StudioImagePlaceholder, type ImageSlot } from './StudioImagePlaceholder';
 import type { Session } from '../auth/session';
@@ -38,6 +38,7 @@ type Artwork = {
   status: string;
   src?: string;
   download?: string;
+  fileVersion?: number | null;
   version?: number | null;
   assetId?: string;
   style?: string;
@@ -206,6 +207,9 @@ export function StudioResults({
   const [notice, setNotice] = useState<RemovalNotice>();
   const [changing, setChanging] = useState(false);
   const [removalError, setRemovalError] = useState('');
+  const downloadButton = useRef<HTMLButtonElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const restoreBatchFocus = useRef(false);
   useEffect(() => {
     if (!notice) return;
     const nextExpiry = Math.min(notice.dismissAt, ...notice.items.map((item) => item.restoreUntil));
@@ -298,6 +302,7 @@ export function StudioResults({
         submitter: result.submitter_name,
         duration: result.duration,
         version: result.version,
+        fileVersion: result.file_version,
         src:
           result.previewable && result.file_version
             ? resultPreview(taskId, result.version_id, result.file_version, result.version, result.media === 'image')
@@ -360,6 +365,37 @@ export function StudioResults({
   }
   for (const item of remaining.values()) cards.push({ id: item.id, item });
   const picked = gallery.filter((item) => selected.includes(item.id));
+  const showBatchDownload = Boolean(taskId && session?.permissions.includes('download'));
+  const batch = useBatchDownload(showBatchDownload && !loadingScope ? cards.flatMap(({ item }) =>
+    item?.download && item.fileVersion && item.version ? [{
+      version_id: item.id, file_version: item.fileVersion, source_version: item.version, name: item.name,
+    }] : [],
+  ) : [], taskId, session?.csrf_token, `${scope}:${status}:${media}`);
+  useEffect(() => {
+    if (batch.active || !restoreBatchFocus.current) return;
+    restoreBatchFocus.current = false;
+    const button = downloadButton.current;
+    button?.focus({ preventScroll: true });
+    if (document.activeElement !== button) menuButton.current?.focus({ preventScroll: true });
+  }, [batch.active]);
+
+  function cancelBatch() {
+    restoreBatchFocus.current = true;
+    batch.close();
+  }
+
+  function clearBatchForFilter() {
+    if (batch.active) batch.close(batch.count ? '筛选已更改，已清空选择' : '');
+  }
+
+  function changeScope(next: ResultScope) {
+    clearBatchForFilter();
+    setComparing(false);
+    setSelected([]);
+    setPreview([]);
+    onStatus?.('');
+    onScope?.(next);
+  }
   const versionCount = new Map<string, number>();
   for (const { assetId } of gallery) {
     if (assetId) versionCount.set(assetId, (versionCount.get(assetId) ?? 0) + 1);
@@ -373,14 +409,23 @@ export function StudioResults({
   const protection = removal === 'under_review' || removal === 'adopted' ? protectionLabels[removal] : undefined;
   return (
     <section id="studio-results" className="studio-results work-scroll-panel" aria-label="创作结果"
-      data-comparing={comparing}>
+      data-comparing={comparing} data-batch-downloading={batch.active}
+      onKeyDown={(event) => {
+        if (batch.active && !preview.length && event.key === 'Escape' && !event.defaultPrevented) {
+          event.preventDefault();
+          cancelBatch();
+        }
+      }}>
       <header>
         <h2>
           创作结果 <SafetyOutlined />
         </h2>
         <div className="studio-tabs" aria-label="结果媒体类型">
           {Object.entries({ all: '全部', image: '图片', video: '视频' }).map(([key, label]) => (
-            <button key={key} aria-pressed={media === key} onClick={() => setMedia(key)}>
+            <button key={key} aria-pressed={media === key} onClick={() => {
+              if (media !== key) clearBatchForFilter();
+              setMedia(key);
+            }}>
               {label} {media === key && <small>{cards.length}</small>}
             </button>
           ))}
@@ -391,13 +436,7 @@ export function StudioResults({
               aria-label="结果范围"
               className="studio-scope-filter"
               value={scope}
-              onChange={(event) => {
-                setComparing(false);
-                setSelected([]);
-                setPreview([]);
-                onStatus?.('');
-                onScope(event.target.value === 'team' ? 'team' : 'mine');
-              }}
+              onChange={(event) => changeScope(event.target.value === 'team' ? 'team' : 'mine')}
             >
               <option value="mine">我的提交</option>
               <option value="team">本任务全部结果</option>
@@ -408,7 +447,10 @@ export function StudioResults({
               aria-label="审核状态"
               className="studio-status-filter"
               value={status}
-              onChange={(event) => onStatus(event.target.value)}
+              onChange={(event) => {
+                clearBatchForFilter();
+                onStatus(event.target.value);
+              }}
             >
               <option value="">全部状态</option>
               {Array.from(new Set([
@@ -424,30 +466,38 @@ export function StudioResults({
               ))}
             </select>
           )}
-          <div className="studio-compare-actions">
-            {comparing && (
-              <>
-                <span role="status">已选 {picked.length}/2</span>
-                <button type="button" className="work-primary" aria-haspopup="dialog"
-                  disabled={picked.length !== 2} onClick={() => setPreview(picked)}>
-                  并排对比
-                </button>
-              </>
-            )}
-            <button type="button" disabled={!comparing && (visible.length < 2 || loadingScope)}
-              onClick={() => {
-                if (comparing) setSelected([]);
-                setComparing(!comparing);
-              }}>
-              {!comparing && <DiffOutlined aria-hidden="true" />}
-              {comparing ? '取消对比' : '对比'}
-            </button>
-          </div>
+          {comparing ? (
+            <div className="studio-compare-actions">
+              <span role="status">已选 {picked.length}/2</span>
+              <button type="button" className="work-primary" aria-haspopup="dialog"
+                disabled={picked.length !== 2} onClick={() => setPreview(picked)}>
+                并排对比
+              </button>
+              <button type="button" onClick={() => {
+                setSelected([]);
+                setComparing(false);
+              }}>取消对比</button>
+            </div>
+          ) : !batch.active && (
+            <ResultModeActions
+              canCompare={!loadingScope && visible.length >= 2}
+              canDownload={batch.eligibleCount >= 2}
+              showDownload={showBatchDownload}
+              onCompare={() => setComparing(true)}
+              onDownload={batch.start}
+              downloadButton={downloadButton}
+              menuButton={menuButton}
+            />
+          )}
         </div>
+        {batch.active && <BatchSelectionBar batch={batch} onCancel={cancelBatch} />}
+        {batch.notice && <p className="studio-batch-notice" role="status">{batch.notice}</p>}
       </header>
       <div className="studio-result-grid work-scroll-content">
         {cards.map(({ id, item, slot }) => {
           const download = session && taskId && !loadingScope ? item?.download : undefined;
+          const batchChoice = Boolean(batch.active && download);
+          const batchSelected = batchChoice && batch.isSelected(id);
           const removable = Boolean(session && taskId && removalById.get(id) === 'allowed');
           const openPreview = item && ((event: React.MouseEvent<HTMLButtonElement>) => {
             event.currentTarget.focus({ preventScroll: true });
@@ -459,6 +509,7 @@ export function StudioResults({
             className="studio-result-card media-tile"
             data-asset-id={item?.assetId}
             data-version-id={item?.assetId ? item.id : undefined}
+            data-batch-selected={batchSelected || undefined}
           >
             {slot && (
               <StudioImagePlaceholder
@@ -469,7 +520,11 @@ export function StudioResults({
             )}
             {item && (
               <>
-                <button
+                {batch.active ? (
+                  <div className="studio-preview" onClick={batchChoice ? () => batch.toggle(id) : undefined}>
+                    <Preview item={item} />
+                  </div>
+                ) : <button
                   type="button"
                   className="studio-preview"
                   aria-label={`查看 ${item.name}`}
@@ -477,7 +532,12 @@ export function StudioResults({
                   onClick={openPreview}
                 >
                   <Preview item={item} />
-                </button>
+                </button>}
+                {batchChoice && (
+                  <Checkbox className="studio-batch-check" aria-label={`选择 ${item.name}`}
+                    checked={batchSelected} disabled={batch.busy || batch.isUnavailable(id)}
+                    onChange={() => batch.toggle(id)} />
+                )}
                 {item.media === 'video' && (
                   <span className="studio-result-video">
                     <PlayCircleOutlined aria-hidden="true" />
@@ -524,7 +584,7 @@ export function StudioResults({
                     </button>
                   </Tooltip>
                 )}
-                {(download || removable) && (
+                {!batch.active && (download || removable) && (
                   <ResultMenu download={download} disabled={changing || loadingScope}
                     onRemove={removable ? () => {
                       const mediaLabel = slot?.media === 'video' ? '视频' : '图片';

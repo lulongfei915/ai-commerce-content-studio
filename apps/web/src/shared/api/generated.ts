@@ -1626,6 +1626,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/results/batch-download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download Task Results */
+        post: operations["download_task_results_api_v1_tasks__task_id__results_batch_download_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/results/{version_id}/download": {
         parameters: {
             query?: never;
@@ -2850,6 +2867,20 @@ export interface components {
             resolution?: string | null;
             /** Duration */
             duration?: number | null;
+        };
+        /** ResultBatchDownload */
+        ResultBatchDownload: {
+            /** Items */
+            items: components["schemas"]["ResultDownloadItem"][];
+        };
+        /** ResultDownloadItem */
+        ResultDownloadItem: {
+            /** Version Id */
+            version_id: string;
+            /** File Version */
+            file_version: number;
+            /** Source Version */
+            source_version: number;
         };
         /** ResultName */
         ResultName: {
@@ -7211,6 +7242,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_task_results_api_v1_tasks__task_id__results_batch_download_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResultBatchDownload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
             };
             /** @description Validation Error */
             422: {

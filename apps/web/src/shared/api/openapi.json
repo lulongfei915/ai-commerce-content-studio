@@ -6074,6 +6074,59 @@
         }
       }
     },
+    "/api/v1/tasks/{task_id}/results/batch-download": {
+      "post": {
+        "tags": [
+          "任务产出"
+        ],
+        "summary": "Download Task Results",
+        "operationId": "download_task_results_api_v1_tasks__task_id__results_batch_download_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultBatchDownload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{task_id}/results/{version_id}/download": {
       "get": {
         "tags": [
@@ -9772,6 +9825,51 @@
           "count"
         ],
         "title": "Requirement"
+      },
+      "ResultBatchDownload": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ResultDownloadItem"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 2,
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ResultBatchDownload"
+      },
+      "ResultDownloadItem": {
+        "properties": {
+          "version_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Version Id"
+          },
+          "file_version": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "File Version"
+          },
+          "source_version": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Source Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version_id",
+          "file_version",
+          "source_version"
+        ],
+        "title": "ResultDownloadItem"
       },
       "ResultName": {
         "properties": {

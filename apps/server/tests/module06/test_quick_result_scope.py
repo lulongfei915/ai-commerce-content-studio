@@ -1,5 +1,6 @@
 from datetime import datetime
 from io import BytesIO
+from zipfile import ZipFile
 
 import pytest
 from PIL import Image
@@ -138,6 +139,57 @@ def test_shared_studio_operator_can_download_own_archived_image(client, db, monk
     login(client, "dina")
     assert client.get(f"{results}?scope=mine").json()[0]["downloadable"] is False
     assert client.get(f"{target}/download", params=query).status_code == 403
+
+
+def test_batch_download_contains_only_selected_originals(client, db, monkeypatch):
+    headers, product, _, task = setup_task(client, db)
+    monkeypatch.setattr(get_settings(), "image_budget_unlimited", True)
+    monkeypatch.setattr(get_settings(), "image_ceiling_cents", 1)
+    storage = MemoryStorage({})
+    app.dependency_overrides[get_storage] = lambda: storage
+
+    def ready_image(owner, index):
+        version = submit_quick(client, owner, task, product, f"batch-{index}")["outputs"][0]["id"]
+        file_id = f"batch-image-{index}"
+        photo(db, file_id, "alpha", "alice")
+        file = db.get(PrivateFile, file_id)
+        image = BytesIO()
+        Image.new("RGB", (3, 3), (index, 0, 0)).save(image, format="PNG")
+        original = image.getvalue()
+        file.filename, file.size_bytes = "原图.png", len(original)
+        file.width, file.height = 3, 3
+        storage.objects[file.object_key] = original
+        output = db.get(CreationOutput, version)
+        output.file_id, output.file_version, output.status = file.id, file.version, "candidate"
+        db.commit()
+        return {"version_id": version, "file_version": 2, "source_version": 1}, original
+
+    first, first_bytes = ready_image(headers, 1)
+    ready_image(headers, 2)
+    third, third_bytes = ready_image(headers, 3)
+    target = f"{API}/tasks/{task['id']}/results/batch-download"
+    response = client.post(target, headers=headers, json={"items": [first, third]})
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "application/zip"
+    assert response.headers["cache-control"] == "private, no-store"
+    with ZipFile(BytesIO(response.content)) as archive:
+        assert len(set(archive.namelist())) == 2
+        assert all(name.endswith(".png") for name in archive.namelist())
+        assert [archive.read(name) for name in archive.namelist()] == [first_bytes, third_bytes]
+
+    stale = client.post(
+        target, headers=headers, json={"items": [first, {**third, "file_version": 1}]},
+    )
+    assert stale.status_code == 404
+    assert stale.json()["detail"]["item_id"] == third["version_id"]
+    assert client.post(target, headers=headers, json={"items": [first, first]}).status_code == 422
+
+    other_headers = {"X-CSRF-Token": login(client, "dina")}
+    their_image, _ = ready_image(other_headers, 4)
+    headers = {"X-CSRF-Token": login(client)}
+    forbidden = client.post(target, headers=headers, json={"items": [first, their_image]})
+    assert forbidden.status_code == 403
+    assert forbidden.json()["detail"]["item_id"] == their_image["version_id"]
 
 
 def test_operator_cannot_cancel_or_retry_a_colleagues_generation(client, db, monkeypatch):

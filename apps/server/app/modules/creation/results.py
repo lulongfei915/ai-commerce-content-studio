@@ -4,8 +4,10 @@ from typing import Annotated, Literal, cast
 from uuid import UUID, uuid5
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel, StringConstraints
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import ColumnElement, Select, func, or_, select
+from sqlalchemy.engine import Row
 from sqlalchemy.orm import Session
 
 from app.modules.assets.models import PrivateFile
@@ -29,6 +31,7 @@ from app.modules.tasks.models import TaskReview
 from app.modules.tasks.service import get_task
 
 from .models import Creation, CreationOutput
+from .result_archive import ArchiveImage, image_archive
 
 router = APIRouter(prefix="/tasks/{task_id}/results", tags=["任务产出"])
 _ASSET_NAMESPACE = UUID("0b2805de-4e9a-4df7-9ffe-e572b7f31eb4")
@@ -525,6 +528,91 @@ def preview_task_result(
     return image_preview(storage, key, max_bytes=20 * 1024 * 1024, edge=2048 if detailed else 384)
 
 
+DownloadRow = Row[CreationOutput, Creation, PrivateFile | None, str | None]
+
+
+class ResultDownloadItem(BaseModel):
+    version_id: ResourceId
+    file_version: Annotated[int, Field(gt=0)]
+    source_version: Annotated[int, Field(gt=0)]
+
+
+class ResultBatchDownload(BaseModel):
+    items: Annotated[list[ResultDownloadItem], Field(min_length=2, max_length=500)]
+
+
+def _download_query(
+    tenant: str, task_id: str,
+) -> Select[CreationOutput, Creation, PrivateFile | None, str | None]:
+    submitter = func.coalesce(Execution.user_id, PrivateFile.created_by)
+    return cast(Select[CreationOutput, Creation, PrivateFile | None, str | None], (
+        _result_query(tenant)
+        .add_columns(submitter)
+        .outerjoin(Execution, _result_execution(tenant))
+        .where(
+            Creation.task_id == task_id,
+            CreationOutput.deleted_at.is_(None),
+        )
+    ))
+
+
+def _original_file(
+    row: DownloadRow | None, user: str, file_version: int, source_version: int,
+) -> PrivateFile:
+    if row is None:
+        raise HTTPException(404, "result_download_unavailable")
+    output, owner, file, user_id = row
+    if user_id != user:
+        raise HTTPException(403, "permission_denied")
+    if (
+        file is None
+        or output.file_version != file_version
+        or output.version != source_version
+        or not _image_downloadable(output, owner, file)
+    ):
+        raise HTTPException(404, "result_download_unavailable")
+    return file
+
+
+@router.post(
+    "/batch-download", response_class=StreamingResponse,
+    responses={200: {"content": {"application/zip": {"schema": {
+        "type": "string", "format": "binary",
+    }}}}},
+)
+def download_task_results(
+    task_id: str,
+    data: ResultBatchDownload,
+    identity: WriteIdentity,
+    db: Database,
+    storage: Storage,
+) -> StreamingResponse:
+    require_permission(identity, Permission.DOWNLOAD)
+    tenant = identity.tenant.id
+    get_task(db, tenant, task_id)
+    ids = {item.version_id for item in data.items}
+    if len(ids) != len(data.items):
+        raise HTTPException(422, "result_batch_duplicates")
+    query = _download_query(tenant, task_id).where(CreationOutput.id.in_(ids))
+    rows = {row[0].id: row for row in db.execute(query)}
+    images = []
+    for item in data.items:
+        try:
+            file = _original_file(
+                rows.get(item.version_id), identity.user.id, item.file_version, item.source_version,
+            )
+        except HTTPException as exc:
+            raise HTTPException(exc.status_code, {
+                "code": exc.detail, "item_id": item.version_id,
+            }) from exc
+        assert file.object_key is not None
+        images.append(ArchiveImage(
+            item.version_id, file.object_key, file.filename, file.content_type, file.size_bytes,
+        ))
+    db.rollback()
+    return image_archive(images, storage)
+
+
 @router.get("/{version_id}/download", response_class=Response)
 def download_task_result(
     task_id: str,
@@ -539,28 +627,6 @@ def download_task_result(
     require_permission(identity, Permission.DOWNLOAD)
     tenant = identity.tenant.id
     get_task(db, tenant, task_id)
-    submitter = func.coalesce(Execution.user_id, PrivateFile.created_by)
-    query = cast(Select[CreationOutput, Creation, PrivateFile | None, str | None], (
-        _result_query(tenant)
-        .add_columns(submitter)
-        .outerjoin(Execution, _result_execution(tenant))
-        .where(
-            Creation.task_id == task_id,
-            CreationOutput.id == version_id,
-            CreationOutput.deleted_at.is_(None),
-        )
-    ))
-    row = db.execute(query).first()
-    if row is None:
-        raise HTTPException(404, "result_download_unavailable")
-    output, owner, file, user_id = row
-    if user_id != identity.user.id:
-        raise HTTPException(403, "permission_denied")
-    if (
-        file is None
-        or output.file_version != file_version
-        or output.version != source_version
-        or not _image_downloadable(output, owner, file)
-    ):
-        raise HTTPException(404, "result_download_unavailable")
+    query = _download_query(tenant, task_id).where(CreationOutput.id == version_id)
+    file = _original_file(db.execute(query).first(), identity.user.id, file_version, source_version)
     return stream_private_file(file, request, identity, db, storage)

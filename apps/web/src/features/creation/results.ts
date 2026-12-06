@@ -1,10 +1,11 @@
-import { apiFetch, apiPrefix, apiWrite } from '../../shared/api/client';
+import { apiFetch, apiFetchBlob, apiPrefix, apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
 import { isSharedStudio, type Session } from '../auth/session';
 
 export type TaskResult = components['schemas']['TaskResult'];
 export type ResultScope = 'mine' | 'team';
 export type ResultUpdates = { taskId: string; versionIds: string[] };
+export type ResultDownloadItem = components['schemas']['ResultDownloadItem'];
 
 export function canReviewResult(asset: TaskResult, session: Session) {
   return asset.status === 'pending_review'
@@ -82,4 +83,12 @@ export function resultDownload(task: string, versionId: string, fileVersion: num
     file_version: String(fileVersion), source_version: String(resultVersion),
   });
   return `${apiPrefix}${path(task)}/${encodeURIComponent(versionId)}/download?${params}`;
+}
+
+export function downloadResultArchive(
+  task: string, token: string, items: ResultDownloadItem[], signal: AbortSignal,
+) {
+  return apiFetchBlob(`${path(task)}/batch-download`, {
+    method: 'POST', headers: { 'X-CSRF-Token': token }, body: JSON.stringify({ items }), signal,
+  });
 }
