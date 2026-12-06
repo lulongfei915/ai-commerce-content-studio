@@ -47,6 +47,10 @@ test('opens the same full image and original download from both preview controls
   render(<StudioResults taskId="task" scope="mine" session={session}
     results={[{ ...image, submitter_name: '运营同学' }]} />);
   const card = within(screen.getByRole('article'));
+  const cardImage = card.getByRole('img', { name: image.label });
+  expect(cardImage).toHaveAttribute(
+    'src', '/api/v1/tasks/task/results/draft-image/preview?file_version=2&source_version=3&detailed=true',
+  );
   expect(card.getByText('待选版')).toBeVisible();
   expect(card.queryByText('运营同学')).not.toBeInTheDocument();
   expect(card.queryByText('V3')).not.toBeInTheDocument();
@@ -55,7 +59,7 @@ test('opens the same full image and original download from both preview controls
     fireEvent.click(trigger);
     const dialog = within(screen.getByRole('dialog', { name: '棚拍成品' }));
     expect(dialog.getByRole('img', { name: image.label })).toHaveAttribute(
-      'src', expect.stringContaining('detailed=true'),
+      'src', cardImage.getAttribute('src'),
     );
     expect(dialog.getByRole('link', { name: '下载原图' })).toHaveAttribute('href',
       '/api/v1/tasks/task/results/draft-image/download?file_version=2&source_version=3');

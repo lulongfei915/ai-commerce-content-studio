@@ -333,7 +333,12 @@ test.each(['approved', 'rejected'] as const)(
     );
     expect(dialog.getByText('SHOE · 主图 · V2')).toBeVisible();
     expect(dialog.getByRole('group', { name: '商品实拍' })).toBeVisible();
-    expect(dialog.getByRole('img', { name: '帆布鞋 · 商品实拍' })).toBeVisible();
+    const photoSrc = '/api/v1/products/shoe/photos/photo/preview?detailed=true';
+    expect(dialog.getByRole('img', { name: '帆布鞋 · 商品实拍' })).toHaveAttribute('src', photoSrc);
+    fireEvent.click(dialog.getByRole('button', { name: '预览商品实拍' }));
+    const lightbox = within(screen.getByRole('dialog', { name: '商品实拍预览' }));
+    expect(lightbox.getByRole('img')).toHaveAttribute('src', photoSrc);
+    fireEvent.click(lightbox.getByRole('button', { name: '关闭' }));
 
     const reason = decision === 'rejected' ? '主体与实拍不一致' : '';
     const action = await dialog.findByRole('button', {

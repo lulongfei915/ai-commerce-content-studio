@@ -99,7 +99,7 @@ function Preview({ item }: { item: Artwork }) {
       {item.media === 'video' ? (
         <VideoCameraOutlined />
       ) : (
-        <CardPreviewImage src={item.src} alt={item.name} />
+        <CardPreviewImage src={item.src} alt={item.name} loading="lazy" />
       )}
       {item.caption && <strong>{item.caption}</strong>}
       {item.style === 'minimal' && <small>THE EVERYDAY COLLECTION</small>}
@@ -300,7 +300,7 @@ export function StudioResults({
         version: result.version,
         src:
           result.previewable && result.file_version
-            ? resultPreview(taskId, result.version_id, result.file_version, result.version)
+            ? resultPreview(taskId, result.version_id, result.file_version, result.version, result.media === 'image')
             : undefined,
         download:
           result.downloadable && result.media === 'image' && result.file_version
@@ -579,8 +579,7 @@ export function StudioResults({
             {focusedItem.media === 'video' && focusedItem.src && canPlayVideo ? (
               <video src={focusedItem.src} preload="none" controls aria-label={focusedItem.name} />
             ) : focusedItem.media === 'image' ? (
-              <CardPreviewImage src={taskId && focusedItem.src ? `${focusedItem.src}&detailed=true` : focusedItem.src}
-                alt={focusedItem.name} />
+              <CardPreviewImage src={focusedItem.src} alt={focusedItem.name} />
             ) : <Preview item={focusedItem} />}
           </div>
           <div className="studio-media-meta">

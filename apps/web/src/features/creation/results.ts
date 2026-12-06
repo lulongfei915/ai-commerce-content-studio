@@ -69,9 +69,11 @@ export function resultPreview(
   versionId: string,
   fileVersion: number,
   resultVersion?: number,
+  detailed = false,
 ) {
   const params = new URLSearchParams({ file_version: String(fileVersion) });
   if (resultVersion) params.set('source_version', String(resultVersion));
+  if (detailed) params.set('detailed', 'true');
   return `${apiPrefix}${path(task)}/${encodeURIComponent(versionId)}/preview?${params}`;
 }
 

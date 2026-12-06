@@ -4817,7 +4817,9 @@ export interface operations {
     };
     previewProductPhoto: {
         parameters: {
-            query?: never;
+            query?: {
+                detailed?: boolean;
+            };
             header?: never;
             path: {
                 product_id: string;

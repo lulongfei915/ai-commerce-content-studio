@@ -57,7 +57,8 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
   const purpose = asset.purpose === 'main' || asset.purpose === 'detail' || asset.purpose === 'video'
     ? purposeLabel[asset.purpose] : '制作素材';
   const preview = asset.previewable && asset.file_version
-    ? resultPreview(asset.task_id, asset.version_id, asset.file_version, asset.version) : undefined;
+    ? resultPreview(asset.task_id, asset.version_id, asset.file_version, asset.version, asset.media === 'image')
+    : undefined;
   const canReview = canReviewResult(asset, session);
 
   async function copyName() {
@@ -106,7 +107,7 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
             <h3>生成成果</h3>
             <div className="asset-detail-preview">
               {preview && asset.media === 'image' ? (
-                <PreviewableImage image={{ src: `${preview}&detailed=true`, alt: asset.label, label: '生成成果' }}
+                <PreviewableImage image={{ src: preview, alt: asset.label, label: '生成成果' }}
                   onPreview={setEnlarged} />
               )
                 : preview && canPreviewVideo(session) ? <video controls preload="metadata" src={preview} />
@@ -118,7 +119,8 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
             <div className="asset-detail-preview">
               {product && photo ? (
                 <PreviewableImage image={{
-                  src: photoPreviewUrl(product.id, photo.file_id), alt: `${product.name} · 商品实拍`, label: '商品实拍',
+                  src: photoPreviewUrl(product.id, photo.file_id, true),
+                  alt: `${product.name} · 商品实拍`, label: '商品实拍',
                 }} onPreview={setEnlarged} />
               ) : <span>暂无商品实拍</span>}
             </div>

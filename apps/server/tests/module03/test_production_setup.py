@@ -348,7 +348,7 @@ def test_photo_preview_is_tenant_and_sku_scoped(
     monkeypatch.setitem(app.dependency_overrides, get_storage, lambda: storage)
     csrf = login(client, "dina")
     image = BytesIO()
-    Image.new("RGB", (1000, 800), "red").save(image, "PNG")
+    Image.new("RGB", (2560, 1440), "red").save(image, "PNG")
     file_id = reserve(client, csrf, len(image.getvalue()))
     assert upload(client, file_id, csrf, image.getvalue()) == 204
     assert (
@@ -362,11 +362,15 @@ def test_photo_preview_is_tenant_and_sku_scoped(
     response = client.get(url)
     assert response.status_code == 200 and response.headers["Content-Type"] == "image/jpeg"
     with Image.open(BytesIO(response.content)) as preview:
-        assert max(preview.size) == 384
+        assert preview.size == (384, 216)
+    detailed = client.get(f"{url}?detailed=true")
+    assert detailed.status_code == 200 and detailed.headers["Content-Type"] == "image/jpeg"
+    with Image.open(BytesIO(detailed.content)) as preview:
+        assert preview.size == (2048, 1152)
     assert client.get(f"{API}/files/{file_id}/content").status_code == 403
     assert client.get(f"{API}/products/{other['id']}/photos/{file_id}/preview").status_code == 404
     login(client, "bob", "beta")
-    assert client.get(url).status_code == 404
+    assert client.get(f"{url}?detailed=true").status_code == 404
 
 
 def test_generation_preflight_rejects_incomplete_and_invalidated_inputs(

@@ -22,7 +22,8 @@ router = APIRouter(prefix="/products", tags=["商品"])
     },
 )
 def preview_photo(
-    product_id: str, file_id: str, identity: ActiveIdentity, db: Database, storage: Storage
+    product_id: str, file_id: str, identity: ActiveIdentity, db: Database, storage: Storage,
+    detailed: bool = False,
 ) -> Response:
     require_permission(identity, Permission.VIEW)
     tenant = identity.tenant.id
@@ -49,4 +50,4 @@ def preview_photo(
         raise HTTPException(404, "product_photo_not_found")
     key = photo.object_key
     db.rollback()
-    return image_preview(storage, key)
+    return image_preview(storage, key, edge=2048 if detailed else 384)

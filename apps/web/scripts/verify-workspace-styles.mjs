@@ -407,6 +407,7 @@ try {
       const detail = page.getByRole('dialog', { name: '素材详情' });
       await expect(detail.getByRole('heading', { name: product.name, level: 2 })).toBeVisible();
       await expect(detail.getByRole('button', { name: '关闭', exact: true })).toBeFocused();
+      await expect(detail.locator('.asset-detail-body')).toHaveCSS('scrollbar-width', 'none');
       const generated = detail.getByRole('group', { name: '生成成果' });
       const original = detail.getByRole('group', { name: '商品实拍' });
       await expect(generated).toBeVisible();
