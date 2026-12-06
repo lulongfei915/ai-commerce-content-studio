@@ -219,8 +219,9 @@ test('shows the submitted inputs from the row menu without exposing execution de
   expect(record).not.toHaveBeenCalled();
   const menu = screen.getByRole('button', { name: '第 01 项更多操作' });
   fireEvent.click(menu);
-  await waitFor(() => expect(screen.getByRole('menuitem', { name: '复制生成项' })).toBeVisible());
-  fireEvent.click(await screen.findByRole('menuitem', { name: '查看生成信息' }));
+  const recordAction = await screen.findByRole('menuitem', { name: '查看生成信息' });
+  await waitFor(() => expect(recordAction).toHaveFocus());
+  fireEvent.click(recordAction);
   const info = within(screen.getByRole('dialog', { name: '生成信息' }));
   expect(await info.findByText('白底，「参考 1」')).toBeVisible();
   expect(info.getByRole('region', { name: '提交摘要' })).toHaveTextContent('咖啡杯');
