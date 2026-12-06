@@ -150,3 +150,33 @@ def test_canvas_image_copy_is_shared_and_independent(
         f"{base}/nodes/result:candidate/copy", headers=outsider,
         json={"expected_version": 3, "x": 0, "y": 0},
     ).status_code == 404
+
+
+def test_canvas_image_copies_get_unique_numbered_names(client: TestClient, db: Session) -> None:
+    headers, product, _, task = setup_task(client, db)
+    draft = create_draft(client, headers, task, product)
+    add_product_photo_reference(client, headers, draft, product["photos"][0])
+    base = f"{API}/tasks/{task['id']}/canvas"
+    original = "upload:red-canvas"
+
+    def copy(node_id: str, version: int, **fields: str) -> str:
+        response = client.post(f"{base}/nodes/{node_id}/copy", headers=headers, json={
+            "expected_version": version, "x": 42, "y": 64, **fields,
+        })
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    first = copy(original, 0, source_name="图片3")
+    second = copy(original, 1, source_name="图片3")
+    third = copy(first, 2)
+    renamed = client.patch(f"{base}/nodes/{original}", headers=headers, json={
+        "expected_version": 3, "name": "咖啡杯",
+    })
+    assert renamed.status_code == 204
+    fourth = copy(original, 4)
+
+    nodes = {node["id"]: node["display_name"] for node in client.get(base).json()["nodes"]}
+    assert nodes[original] == "咖啡杯"
+    assert [nodes[key] for key in [first, second, third, fourth]] == [
+        "图片3（1）", "图片3（2）", "图片3（3）", "咖啡杯（1）",
+    ]

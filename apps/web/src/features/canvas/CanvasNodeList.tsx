@@ -1,6 +1,7 @@
-import { PictureOutlined, SendOutlined, SoundOutlined, VideoCameraOutlined } from '@ant-design/icons';
+import { CheckOutlined, CloseOutlined, PictureOutlined, SendOutlined, SoundOutlined, VideoCameraOutlined } from '@ant-design/icons';
 import { useRef, useState } from 'react';
 import { canPreviewVideo, type Session } from '../auth/session';
+import { actionError } from '../creation/api';
 import { ReferenceThumbnail } from '../creation/ReferenceThumbnail';
 import { audioContent, canvasNodeDownload, nodePreview, type AudioNode, type NodeAction } from './api';
 import { inlineMediaSelection, type FlowNode } from './graph';
@@ -36,7 +37,11 @@ export function CanvasNodeList({
   const [preview, setPreview] = useState<string>();
   const [failedSrc, setFailedSrc] = useState<string>();
   const [menuId, setMenuId] = useState<string>();
+  const [rename, setRename] = useState<{ id: string; name: string }>();
+  const [error, setError] = useState<{ id: string; message: string }>();
   const activeRow = useRef<HTMLLIElement>(null);
+  const editingId = rename?.id === active && nodes.some(({ id }) => id === active) ? active : undefined;
+  const canEdit = editable && actionsReady && !busy;
   const result = nodes.find(({ id }) => id === preview);
   const resultMedia = result && inlineMediaSelection(result.data).result?.node;
   const file = result && (resultMedia ?? result.data);
@@ -45,6 +50,27 @@ export function CanvasNodeList({
     ? nodePreview(taskId, file.id, file.file_version, file.source_version ?? undefined) +
       (file.media === 'image' ? '&detailed=true' : '')
     : undefined;
+
+  function endRename() {
+    setRename(undefined);
+    setError(undefined);
+    requestAnimationFrame(() => activeRow.current
+      ?.querySelector<HTMLButtonElement>('.canvas-preview-more')?.focus({ preventScroll: true }));
+  }
+
+  async function runAction(node: FlowNode, action: NodeAction) {
+    if (!canEdit) return;
+    setError(undefined);
+    onBusy(true);
+    try {
+      await onAction(node, action);
+      if (action.kind === 'rename') endRename();
+    } catch (cause) {
+      setError({ id: node.id, message: actionError(cause) });
+    } finally {
+      onBusy(false);
+    }
+  }
 
   if (!nodes.length) return <p className="work-muted canvas-node-list-message">暂无节点</p>;
 
@@ -61,19 +87,47 @@ export function CanvasNodeList({
             ? audioNodes.find((item) => item.id === data.source_id)?.runs.find((item) => item.playable)
             : undefined;
           const ready = Boolean(run || (output ?? data).previewable);
+          const editing = editingId === id ? rename : undefined;
+          const thumbnail = data.media === 'audio'
+            ? <span className="reference-thumbnail"><SoundOutlined aria-hidden="true" /></span>
+            : <ReferenceThumbnail video={data.media === 'video'} src={media?.preview ?? data.preview} />;
           return (
             <li key={id} data-node-id={id} data-active={active === id || undefined}
               ref={active === id ? activeRow : undefined}
               onPointerEnter={(event) => {
-                if (event.pointerType === 'touch' || busy || menuId || activeRow.current?.querySelector('form')) return;
+                if (event.pointerType === 'touch' || busy || menuId || editingId) return;
                 setActive(id);
                 setPreview(id);
               }}
               onPointerLeave={() => setPreview((current) => current === id ? undefined : current)}>
-              <button type="button" className="canvas-node-list-row" aria-pressed={active === id}
+              {editing ? <form className="canvas-node-list-row node-list-rename"
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (!busy) endRename();
+                }}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const name = editing.name.trim();
+                  if (name) void runAction(node, { kind: 'rename', name });
+                }}>
+                {thumbnail}
+                <input autoFocus aria-label="节点名称" value={editing.name} maxLength={120} readOnly={busy}
+                  onFocus={(event) => event.currentTarget.select()}
+                  onChange={(event) => setRename({ id, name: event.target.value })} />
+                <div className="node-list-actions">
+                  <button type="submit" aria-label="保存" title="保存" disabled={!canEdit || !editing.name.trim()}>
+                    <CheckOutlined aria-hidden="true" />
+                  </button>
+                  <button type="button" aria-label="取消" title="取消" disabled={busy} onClick={endRename}>
+                    <CloseOutlined aria-hidden="true" />
+                  </button>
+                </div>
+              </form> : <button type="button" className="canvas-node-list-row" aria-pressed={active === id}
                 aria-disabled={busy || undefined}
                 onClick={(event) => {
-                  if (busy || menuId || activeRow.current?.querySelector('form')) return;
+                  if (busy || menuId || editingId) return;
                   setActive(id);
                   setPreview(id);
                   if (event.detail === 0) {
@@ -81,16 +135,21 @@ export function CanvasNodeList({
                       ?.querySelector<HTMLButtonElement>('.node-list-actions button:not(:disabled)')?.focus());
                   }
                 }}>
-                {data.media === 'audio' ? <span className="reference-thumbnail"><SoundOutlined aria-hidden="true" /></span>
-                  : <ReferenceThumbnail video={data.media === 'video'} src={media?.preview ?? data.preview} />}
+                {thumbnail}
                 <span className="canvas-node-list-name" title={label}>{label}</span>
                 {active !== id && <small>{statusLabel[data.status] ?? data.status}</small>}
-              </button>
-              {active === id && <NodeListActions
-                label={label} editable={editable} actionsReady={actionsReady} busy={busy} onBusy={onBusy}
+              </button>}
+              {active === id && !editing && <NodeListActions
+                editable={editable} canEdit={canEdit} busy={busy}
                 outputId={output?.source_id} canCopy={ready && data.media === 'image'}
+                sourceName={!data.display_name && data.imageLabel === label ? label : undefined}
                 download={editable && ready ? canvasNodeDownload(taskId, id, output?.source_id, run?.id) : undefined}
-                onAction={(action) => onAction(node, action)}
+                onAction={(action) => runAction(node, action)}
+                onRename={() => {
+                  setPreview(undefined);
+                  setError(undefined);
+                  setRename({ id, name: label });
+                }}
                 menuOpen={menuId === id} onMenuOpenChange={(open) => {
                   setMenuId(open ? id : undefined);
                   if (open) setPreview(undefined);
@@ -98,6 +157,8 @@ export function CanvasNodeList({
                 locate={<button type="button" aria-label="定位到画布" title="定位到画布"
                   disabled={busy} onClick={() => onLocate(id)}><SendOutlined aria-hidden="true" /></button>}
               />}
+              {active === id && error?.id === id &&
+                <p className="work-error canvas-node-list-feedback" role="alert">{error.message}</p>}
             </li>
           );
         })}

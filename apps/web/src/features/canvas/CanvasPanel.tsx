@@ -150,7 +150,7 @@ export function CanvasPanel({
         (!panel.current?.contains(event.target) && !trigger?.contains(event.target)))) return;
       if (
         event.target instanceof Element &&
-        event.target.closest('[data-parameter-open], [data-reference-mention-open], [data-material-open], .composer-material-menu, .canvas-preview-menu, .canvas-preview-more[aria-expanded="true"]')
+        event.target.closest('[data-parameter-open], [data-reference-mention-open], [data-material-open], .composer-material-menu, .canvas-preview-menu, .canvas-preview-more[aria-expanded="true"], .node-list-rename')
       ) return;
       event.stopPropagation();
       event.preventDefault();

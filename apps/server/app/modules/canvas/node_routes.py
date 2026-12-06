@@ -1,3 +1,4 @@
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -25,11 +26,13 @@ from .service import layout_view, project, query_files
 
 router = APIRouter(prefix="/nodes")
 OutputId = Annotated[str, StringConstraints(min_length=1, max_length=36)]
+NodeName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 
 
 class CopyRequest(Point):
     expected_version: int = Field(ge=0)
     output_id: OutputId | None = None
+    source_name: NodeName | None = None
 
 
 class CopyResponse(BaseModel):
@@ -38,7 +41,7 @@ class CopyResponse(BaseModel):
 
 class NameRequest(WriteSchema):
     expected_version: int = Field(ge=0)
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    name: NodeName
 
 
 def find_node(canvas: CanvasView, node_id: str) -> CanvasNode:
@@ -77,6 +80,20 @@ def edit_layout(
     return row, canvas, node
 
 
+def numbered_copy_name(canvas: CanvasView, node: CanvasNode, source_name: str | None) -> str:
+    base = node.display_name or source_name or node.label
+    if node.id.startswith("copy:"):
+        base = re.sub(r"（[1-9][0-9]*）$", "", base) or base
+    names = {item.display_name or item.label for item in canvas.nodes}
+    index = 1
+    while True:
+        suffix = f"（{index}）"
+        name = f"{base[:120 - len(suffix)]}{suffix}"
+        if name not in names:
+            return name
+        index += 1
+
+
 @router.post("/{node_id}/copy", status_code=201)
 def copy_node(
     task_id: str, node_id: NodeId, data: CopyRequest, identity: WriteIdentity, db: Database,
@@ -92,7 +109,10 @@ def copy_node(
     key = f"copy:{new_id()}"
     row.node_edits = {
         **edits,
-        key: {"source": original, "file": source.file_id, "version": str(source.file_version)},
+        key: {
+            "source": original, "file": source.file_id, "version": str(source.file_version),
+            "name": numbered_copy_name(canvas, node, data.source_name),
+        },
     }
     row.positions = [*row.positions, NodePosition(id=key, x=data.x, y=data.y).model_dump()]
     record(db, identity, "复制画布节点", key)

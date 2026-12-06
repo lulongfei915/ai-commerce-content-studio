@@ -7,6 +7,7 @@ import {
   SelectionMode,
   useNodesState,
   useReactFlow,
+  useStoreApi,
 } from '@xyflow/react';
 import type { Connection, XYPosition } from '@xyflow/react';
 import { EyeOutlined, LinkOutlined, EditOutlined, DeleteOutlined, ApartmentOutlined, SettingOutlined, UnorderedListOutlined } from '@ant-design/icons';
@@ -77,8 +78,18 @@ function Board(props: BoardProps) {
     canvas, task, session, layout, viewport, active, busy, reload, onSelect, onSaved, onBusy,
   } = props;
   const flow = useReactFlow<FlowNode>();
+  const flowStore = useStoreApi();
   const stage = useRef<HTMLDivElement>(null);
   const background = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = background.current;
+    if (!element) return;
+    const updateZoom = (zoom: number) => element.style.setProperty('--canvas-zoom', String(zoom));
+    updateZoom(flowStore.getState().transform[2]);
+    return flowStore.subscribe(({ transform }, previous) => {
+      if (transform[2] !== previous.transform[2]) updateZoom(transform[2]);
+    });
+  }, [flowStore]);
   const nodeListId = useId();
   const overNodeList = useRef(false);
   const [sku, setSku] = useState(

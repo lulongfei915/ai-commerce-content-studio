@@ -592,11 +592,12 @@ async function checkNodeList(browser, width) {
     }), { nodeDownload: image });
     await page.route('**/canvas/preview/*', route => route.fulfill({ path: image }));
     await page.route('**/canvas/nodes/*/copy', route => {
-      const { x, y, expected_version } = route.request().postDataJSON();
+      const { x, y, expected_version, source_name } = route.request().postDataJSON();
       expect(expected_version).toBe(layout.version);
       layout.version++;
       layout.positions.push({ id: cloneId, x, y });
-      nodes.push({ ...resultNode, id: cloneId, source_id: 'sample' });
+      nodes.push({ ...resultNode, id: cloneId, source_id: 'sample',
+        display_name: source_name && `${source_name}（1）` });
       return route.fulfill({ status: 201, json: { id: cloneId } });
     });
     await page.route(url => decodeURIComponent(url.pathname).endsWith(`/canvas/nodes/${cloneId}`), route => {
@@ -655,12 +656,26 @@ async function checkNodeList(browser, width) {
     await expect(canvasClone).toHaveClass(/canvas-focused/);
     await expect(panel.getByRole('listitem')).toHaveCount(2);
     const cloneRow = panel.locator(`[data-node-id="${cloneId}"]`);
-    const cloneButton = cloneRow.getByRole('button', { name: /图片2/ });
+    const cloneButton = cloneRow.getByRole('button', { name: /图片1（1）/ });
     if (desktop) await cloneButton.hover(); else await cloneButton.tap();
     const cloneMore = cloneRow.getByRole('button', { name: '更多操作' });
+    const namePosition = await cloneRow.locator('.canvas-node-list-name').boundingBox();
+    const rowHeight = (await cloneRow.boundingBox()).height;
     await cloneMore.click();
     await menu.getByRole('menuitem', { name: '重命名' }).click();
-    await panel.getByRole('textbox', { name: '节点名称' }).fill('咖啡杯副本');
+    const input = cloneRow.getByRole('textbox', { name: '节点名称' });
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('图片1（1）');
+    expect(Math.abs((await input.boundingBox()).x - namePosition.x)).toBeLessThanOrEqual(1);
+    expect((await cloneRow.boundingBox()).height).toBe(rowHeight);
+    await input.fill('取消后的名字');
+    await input.press('Escape');
+    await expect(cloneButton).toBeVisible();
+    await expect(cloneMore).toBeFocused();
+    await cloneMore.click();
+    await menu.getByRole('menuitem', { name: '重命名' }).click();
+    await input.fill('咖啡杯副本');
+    if (screenshotDirectory) await page.screenshot({ path: join(screenshotDirectory, `node-list-rename-${width}.png`) });
     await panel.getByRole('button', { name: '保存', exact: true }).click();
     await expect(canvasClone.getByText('咖啡杯副本')).toBeVisible();
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -671,8 +686,13 @@ async function checkNodeList(browser, width) {
     const renamed = cloneRow.getByRole('button', { name: /咖啡杯副本/ });
     if (desktop) await renamed.hover(); else await renamed.tap();
     await cloneMore.click();
+    const remove = menu.getByRole('menuitem', { name: '删除' });
+    if (desktop) {
+      await remove.hover();
+      await expect(remove).toHaveCSS('color', 'rgb(255, 255, 255)');
+    }
     page.once('dialog', dialog => dialog.accept());
-    await menu.getByRole('menuitem', { name: '删除' }).click();
+    await remove.click();
     await expect(panel.getByRole('listitem')).toHaveCount(1);
     await expect(canvasClone).toHaveCount(0);
     await expect(original).toBeVisible();
@@ -780,7 +800,7 @@ async function checkBatchRemoval(browser) {
   });
   try {
     await openList(page, 3, route => route.fulfill({ json: {
-      nodes, edges: [edge], viewport: { x: 75, y: 110, zoom: 0.52, version: 1 }, layout,
+      nodes, edges: [edge], viewport: { x: 75, y: 110, zoom: 0.66, version: 1 }, layout,
       creations: nodes.filter(({ id }) => id === image.id || id === video.id).map(({ source_id, media }) => ({
         id: source_id, product_id: product.id, purpose: media === 'video' ? 'video' : 'main',
         version: 3, status: 'draft', prompt: '', parameters: {}, references: [],
@@ -820,14 +840,48 @@ async function checkBatchRemoval(browser) {
     await expect(frame).toHaveAttribute('data-ready', 'true', { timeout: 30000 });
     await expect(locate(video)).toBeVisible();
     await expect(locate(protectedNode)).toBeVisible();
-    const drag = async (first, last) => {
+    const drag = async (first, last, duringDrag) => {
       const start = await locate(first).boundingBox();
       const end = await locate(last).boundingBox();
       await page.mouse.move(start.x - 12, start.y - 16);
       await page.mouse.down();
       await page.mouse.move(end.x + end.width + 12, end.y + end.height + 12, { steps: 18 });
+      await duringDrag?.();
       await page.mouse.up();
     };
+    const marquee = page.locator('.react-flow__selection');
+    const groupTarget = page.locator('.react-flow__nodesselection-rect');
+    const expectSelectionRing = async (selectedNode) => {
+      const card = locate(selectedNode).locator('.canvas-node');
+      await expect(card).toHaveCSS('box-shadow', /^rgb\(138, 180, 255\) 0px 0px 0px [\d.]+px$/);
+      const screenWidth = await card.evaluate(element => {
+        const shadow = getComputedStyle(element).boxShadow;
+        const viewport = element.closest('.react-flow__viewport');
+        return parseFloat(shadow.split(' ').at(-1)) *
+          new DOMMatrixReadOnly(getComputedStyle(viewport).transform).a;
+      });
+      expect(screenWidth).toBeCloseTo(1, 1);
+    };
+    await expect(page.getByRole('button', { name: '缩放', exact: true })).toHaveText('66%');
+    await drag(video, audio, async () => {
+      await expect(marquee).toHaveCSS('border-top-width', '1px');
+      await expect(marquee).toHaveCSS('border-top-style', 'solid');
+      await expect(marquee).toHaveCSS('border-top-color', /\/ 0\.55\)$/);
+      await expect(marquee).toHaveCSS('background-color', /\/ 0\.03\)$/);
+      await expect(toolbar).toHaveCount(0);
+      if (screenshotDirectory) await page.screenshot({ path: join(screenshotDirectory, 'canvas-selection-drag.png') });
+    });
+    await expect(marquee).toHaveCount(0);
+    await expect(groupTarget).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(groupTarget).toHaveCSS('border-width', '0px');
+    await expect(toolbar).toContainText('已选 3 个节点');
+    for (const selected of [video, image, audio]) await expectSelectionRing(selected);
+    await expect(locate(submitted).locator('.canvas-node')).toHaveCSS('box-shadow', 'none');
+    if (screenshotDirectory) await page.screenshot({ path: join(screenshotDirectory, 'canvas-selection-complete.png') });
+    await page.keyboard.press('Escape');
+    await expect(toolbar).toHaveCount(0);
+    await locate(protectedNode).click();
+    await expectSelectionRing(protectedNode);
     await drag(video, protectedNode);
     await expect(toolbar).toContainText('已选 5 个节点');
     if (screenshotDirectory) await page.screenshot({ path: join(screenshotDirectory, 'canvas-batch-selection.png') });

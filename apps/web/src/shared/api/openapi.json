@@ -7601,6 +7601,19 @@
               }
             ],
             "title": "Output Id"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
           }
         },
         "additionalProperties": false,

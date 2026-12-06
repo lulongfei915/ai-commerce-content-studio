@@ -78,7 +78,7 @@ export function nodePreview(task: string, id: string, fileVersion: number, sourc
 const nodePath = (task: string, id: string) => `${path(task)}/nodes/${encodeURIComponent(id)}`;
 
 export type NodeAction =
-  | { kind: 'copy'; outputId?: string }
+  | { kind: 'copy'; outputId?: string; sourceName?: string }
   | { kind: 'rename'; name: string }
   | { kind: 'delete' };
 
@@ -88,7 +88,7 @@ export function writeCanvasNode(
 ) {
   const url = nodePath(task, id);
   if (action.kind === 'copy') return apiWrite<{ id: string }>(`${url}/copy`, token, {
-    ...point, expected_version: version, output_id: action.outputId,
+    ...point, expected_version: version, output_id: action.outputId, source_name: action.sourceName,
   });
   if (action.kind === 'rename') return apiWrite<void>(url, token, {
     expected_version: version, name: action.name,

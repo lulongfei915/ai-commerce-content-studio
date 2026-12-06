@@ -146,22 +146,24 @@
 .studio-canvas-menu.canvas-preview-menu .ant-dropdown-menu .ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled) {
   color: var(--color-danger);
 }
-.canvas-node-list-feedback,
-.node-list-rename {
+.studio-canvas-menu.canvas-node-list-menu .ant-dropdown-menu .ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled):is(:hover, :focus-visible, .ant-dropdown-menu-item-active) {
+  color: #fff;
+  background: #b42318;
+}
+.canvas-node-list-feedback {
   grid-column: 1 / -1;
   margin: 0;
-}
-.canvas-node-list-feedback,
-.node-list-rename {
   padding: 0 8px 8px;
 }
-.node-list-rename {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 6px;
-}
-.node-list-rename input {
+.workspace .node-list-rename input {
+  width: 100%;
   min-width: 0;
+  height: 32px;
+  padding: 4px 6px;
+  font: inherit;
+}
+.node-list-rename .node-list-actions {
+  padding-right: 0;
 }
 @media (max-width: 650px) {
   .canvas-node-list-preview {

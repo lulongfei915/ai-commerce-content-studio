@@ -360,19 +360,14 @@
   font-size: 32px;
   color: var(--color-icon-subtle);
 }
-.canvas-focused .canvas-node,
-.react-flow__node.selected .canvas-node {
-  outline: 1px solid var(--color-focus);
-}
 .canvas-background .canvas-image-node.canvas-node {
   display: block;
   background: var(--color-surface);
   border-color: var(--color-border);
   box-shadow: none;
 }
-.canvas-background .react-flow__node:is(.canvas-focused, .selected) .canvas-image-node {
-  border-color: var(--color-focus);
-  outline: none;
+.canvas-background .react-flow__node:is(.canvas-focused, .selected) > .canvas-node {
+  box-shadow: 0 0 0 calc(1px / var(--canvas-zoom, 1)) var(--canvas-selection-color);
 }
 .canvas-background .react-flow__node:focus-visible > .canvas-image-node.canvas-node {
   outline: 1px dashed var(--color-focus);

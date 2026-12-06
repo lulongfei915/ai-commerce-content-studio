@@ -2109,6 +2109,8 @@ export interface components {
             expected_version: number;
             /** Output Id */
             output_id?: string | null;
+            /** Source Name */
+            source_name?: string | null;
         };
         /** CopyResponse */
         CopyResponse: {

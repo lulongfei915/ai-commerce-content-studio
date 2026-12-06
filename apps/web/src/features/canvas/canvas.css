@@ -96,6 +96,19 @@
 }
 .canvas-background .react-flow {
   --xy-background-color: var(--canvas-ground);
+  --canvas-selection-color: #8ab4ff;
+}
+.canvas-background .react-flow.light {
+  --canvas-selection-color: #356bb9;
+}
+.canvas-background .react-flow__selection {
+  --xy-selection-background-color: color-mix(in srgb, var(--canvas-selection-color) 3%, transparent);
+  --xy-selection-border: 1px solid color-mix(in srgb, var(--canvas-selection-color) 55%, transparent);
+}
+.canvas-background .react-flow__nodesselection-rect {
+  /* Keep React Flow's group drag and keyboard target visually transparent. */
+  --xy-selection-background-color: transparent;
+  --xy-selection-border: 0;
 }
 .canvas-background .react-flow__edge-path {
   stroke: var(--color-border-control);
@@ -206,10 +219,6 @@
 }
 .canvas-node-result {
   border-color: var(--color-warning);
-}
-.canvas-focused .canvas-node,
-.react-flow__node.selected .canvas-node {
-  outline: 2px solid var(--canvas-accent);
 }
 .canvas-node-heading,
 .canvas-node-meta {
