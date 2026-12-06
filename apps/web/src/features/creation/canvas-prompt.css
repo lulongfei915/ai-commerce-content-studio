@@ -1,7 +1,8 @@
 .canvas-prompt-editor {
   position: relative;
 }
-.canvas-prompt-editor[data-placeholder]:not([data-placeholder=''])::before {
+:is([data-prompt-variant='canvas'], [data-prompt-variant='batch'])
+  .canvas-prompt-editor[data-placeholder]:not([data-placeholder=''])::before {
   content: attr(data-placeholder);
   position: absolute;
   color: var(--color-text-placeholder);
@@ -96,7 +97,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-:is([data-prompt-variant='quick'], [data-prompt-variant='batch']) .canvas-prompt-editor[data-placeholder]::before {
+[data-prompt-variant='batch'] .canvas-prompt-editor[data-placeholder]::before {
   color: var(--work-muted);
 }
 :is([data-prompt-variant='quick'], [data-prompt-variant='batch']) .canvas-prompt-reference {

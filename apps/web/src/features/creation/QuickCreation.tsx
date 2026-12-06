@@ -280,10 +280,6 @@ export function QuickCreation({
     <section className="studio-quick" aria-label="快捷创作">
       <div className="studio-composer">
         <div className="studio-input">
-          {selected && (
-            <SelectedQuickMaterials draft={selected} references={orderedReferences}
-              label={referenceLabel} disabled={disabled} remove={removeMaterial} compact />
-          )}
           <input
             ref={localFile}
             type="file"
@@ -307,6 +303,10 @@ export function QuickCreation({
             references={orderedReferences}
             referenceLabel={referenceLabel}
             preview={selected ? (ref) => referencePreview(selected, ref) : undefined}
+            inlineMaterials={selected && (
+              <SelectedQuickMaterials draft={selected} references={orderedReferences}
+                label={referenceLabel} disabled={disabled} remove={removeMaterial} compact />
+            )}
             onChange={(prompt) => change({ ...value, prompt })}
           />
         </div>

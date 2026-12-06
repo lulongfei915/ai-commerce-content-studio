@@ -1,4 +1,4 @@
-/* global console, document, FormData, getComputedStyle, localStorage, process, URL */
+/* global console, document, FormData, getComputedStyle, localStorage, NodeFilter, process, URL */
 import { mkdir, readFile } from 'node:fs/promises';
 import { createServer, request as httpRequest } from 'node:http';
 import { resolve } from 'node:path';
@@ -8,6 +8,7 @@ const origin = process.env.STUDIO_QUICK_URL ?? 'http://127.0.0.1:5179';
 const modelsOnly = process.argv.includes('--models-only');
 const countsOnly = process.argv.includes('--counts-only');
 const materialsOnly = process.argv.includes('--materials-only');
+const promptOnly = process.argv.includes('--prompt-only');
 const downloadsOnly = process.argv.includes('--result-download-only');
 const artifacts = resolve(import.meta.dirname, '../../../output/playwright/quick-composer');
 const fixtureAssets = resolve(import.meta.dirname, '../../../prototype/assets');
@@ -545,7 +546,37 @@ try {
     }
     const frame = await composer.boundingBox();
     const input = await prompt.boundingBox();
-    const tile = await attachment.boundingBox();
+    const fourLineHeight = await prompt.evaluate((field) => {
+      const style = getComputedStyle(field);
+      return 4 * parseFloat(style.lineHeight) +
+        parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    });
+    expect(input.height).toBeCloseTo(fourLineHeight);
+    const longPrompt = '测试提示词滚动。'.repeat(70);
+    await prompt.fill(longPrompt);
+    await expect(prompt).toHaveText(longPrompt);
+    await expect.poll(() => prompt.evaluate((field) => {
+      field.scrollTop = field.scrollHeight;
+      return field.scrollTop;
+    })).toBeGreaterThan(0);
+    expect((await prompt.boundingBox()).height).toBe(input.height);
+    expect((await composer.boundingBox()).height).toBe(frame.height);
+    await prompt.fill('');
+    if (promptOnly && media === 'video') {
+      await uploadLocal(fixturePhoto);
+      await expect(prompt.getByRole('img', { name: '图片 1' })).toBeVisible();
+      expect((await composer.boundingBox()).height).toBe(frame.height);
+      await prompt.fill('镜头环绕@');
+      await mentions.getByRole('option', { name: '图片 1' }).click();
+      await expect(inline.locator('img')).toBeVisible();
+      await editor.getByRole('button', { name: '生成视频', exact: true }).click();
+      await expect(page.getByRole('button', { name: '取消排队' })).toBeVisible();
+      expect(draft.prompt).toBe(`镜头环绕[[ref:${reference.id}]]`);
+      expect(errors).toEqual([]);
+      await page.close();
+      console.log(`${width}px ${media}: quick prompt passed`);
+      continue;
+    }
     const results = page.getByRole('region', { name: '创作结果' });
     const resultsBox = await results.boundingBox();
     expect(frame.x - resultsBox.x).toBeCloseTo(0);
@@ -576,7 +607,7 @@ try {
     await page.screenshot({ path: resolve(artifacts, `purpose-open-${width}-${media}.png`) });
     await page.keyboard.press('Escape');
     await expect(status).toHaveCSS('height', '36px');
-    if (!materialsOnly) {
+    if (!materialsOnly && !promptOnly) {
       const tabsBox = await results.locator('.studio-tabs').boundingBox();
       const statusBox = await status.boundingBox();
       if (width <= 350) {
@@ -608,8 +639,10 @@ try {
     }
     await expect.poll(() => results.locator('.studio-art img')
       .evaluateAll((images) => images.every((image) => image.naturalWidth > 0))).toBe(true);
-    expect(tile.x).toBeCloseTo(input.x);
-    expect(tile.y).toBeGreaterThanOrEqual(input.y + input.height);
+    const tile = await attachment.boundingBox();
+    const currentInput = await prompt.boundingBox();
+    expect(tile.x).toBeCloseTo(currentInput.x);
+    expect(tile.y).toBeGreaterThanOrEqual(currentInput.y + currentInput.height);
     const submitBox = await editor.getByRole('button', {
       name: media === 'video' ? '生成视频' : '生成图片', exact: true,
     }).boundingBox();
@@ -740,6 +773,7 @@ try {
           await expect(thumbnails.locator('img')).toHaveCount(remaining);
         }
       }
+      await prompt.fill(optimizedPrompt);
       if (width === 320) {
         await attachment.click();
         await materialMenu.getByRole('menuitem', { name: '选择商品实拍' }).click();
@@ -753,10 +787,26 @@ try {
       await uploadLocal(resolve(fixtureAssets, secondReference.label));
       await expect(thumbnails).toHaveText('');
       await expect(thumbnails.locator('img')).toHaveCount(2);
+      await expect(prompt).toHaveText(optimizedPrompt);
       const thumbnail = thumbnails.locator('li').first();
+      await expect(prompt.getByRole('list', { name: '本次生成素材' })).toHaveCount(1);
+      expect((await composer.boundingBox()).height).toBe(frame.height);
       const thumbBox = await thumbnail.boundingBox();
-      expect(thumbBox.width).toBeLessThanOrEqual(44);
-      expect(thumbBox.y + thumbBox.height).toBeLessThanOrEqual((await prompt.boundingBox()).y);
+      const firstText = await prompt.evaluate((field, text) => {
+        const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          if (walker.currentNode.textContent.startsWith(text)) {
+            const range = document.createRange();
+            range.setStart(walker.currentNode, 0);
+            range.setEnd(walker.currentNode, 1);
+            const { x, y, height } = range.getBoundingClientRect();
+            return { x, y, height };
+          }
+        }
+      }, optimizedPrompt);
+      expect(firstText.x).toBeGreaterThan(thumbBox.x + thumbBox.width);
+      expect(firstText.y).toBeLessThan(thumbBox.y + thumbBox.height);
+      expect(firstText.y + firstText.height).toBeGreaterThan(thumbBox.y);
       await thumbnail.hover();
       const hoverPreview = page.locator(`.studio-material-preview img[src$="/${reference.id}/preview"]`);
       await expect(hoverPreview).toBeVisible();
@@ -867,6 +917,12 @@ try {
         model: 'seedance-2.5', ratio: '9:16', resolution: '1080p', duration: 10, count: 2,
       });
       expect(draft.prompt).toBe(`镜头环绕[[ref:${reference.id}]]`);
+    }
+    if (promptOnly) {
+      expect(errors).toEqual([]);
+      await page.close();
+      console.log(`${width}px ${media}: quick prompt passed`);
+      continue;
     }
     const nav = async (name) => {
       const openNav = page.getByRole('button', { name: '打开工作区导航' });

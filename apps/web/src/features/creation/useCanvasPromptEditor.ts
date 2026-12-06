@@ -4,7 +4,7 @@ import { history, redo, undo } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
 import { Fragment, Schema, Slice, type Node } from 'prosemirror-model';
 import { EditorState, Selection, TextSelection, type Command } from 'prosemirror-state';
-import { EditorView } from 'prosemirror-view';
+import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
 import type { Reference } from './api';
 import { promptLimit, referencePattern, referenceTag } from './canvasPromptReferences';
 import 'prosemirror-view/style/prosemirror.css';
@@ -46,6 +46,8 @@ type Options = {
   references: Reference[];
   preview?: (ref: Reference) => string | undefined;
   referenceLabel?: (ref: Reference) => string;
+  inlineMaterials?: HTMLElement;
+  inlinePlaceholder?: string;
   attributes: Record<string, string>;
   onChange: (prompt: string) => void;
   onActivity: (view: EditorView, changed: boolean) => void;
@@ -153,6 +155,23 @@ export function useCanvasPromptEditor(
         ],
       }),
       attributes: latest.current.attributes,
+      decorations(state) {
+        const { inlineMaterials, inlinePlaceholder } = latest.current;
+        const widgets: Decoration[] = [];
+        // Keep previews in the text flow but outside the saved prompt.
+        if (inlineMaterials) widgets.push(Decoration.widget(1, inlineMaterials, {
+          side: -1, stopEvent: () => true, ignoreSelection: true,
+        }));
+        if (inlinePlaceholder && !state.doc.firstChild?.childCount) {
+          widgets.push(Decoration.widget(1, () => {
+            const hint = document.createElement('span');
+            hint.dataset.inlinePlaceholder = inlinePlaceholder;
+            hint.setAttribute('aria-hidden', 'true');
+            return hint;
+          }, { side: 1, key: inlinePlaceholder }));
+        }
+        return DecorationSet.create(state.doc, widgets);
+      },
       editable: () => !latest.current.readOnly,
       handleKeyDown: (instance, event) => latest.current.onKeyDown(instance, event),
       handleDOMEvents: {

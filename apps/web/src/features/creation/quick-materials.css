@@ -49,10 +49,6 @@
   padding: 0;
   list-style: none;
 }
-.studio-materials-compact {
-  --studio-material-size: 40px;
-  margin-bottom: 6px;
-}
 .studio-material-preview.ant-popover {
   pointer-events: none;
 }
@@ -106,8 +102,26 @@
   right: 2px;
 }
 :is(.workspace, .studio-dialog) .studio-materials-compact button {
-  width: 18px;
-  min-height: 18px;
+  top: 1px;
+  right: 1px;
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+}
+.studio-input :is(.ProseMirror-widget:has(> .studio-materials-compact), .studio-materials-compact) {
+  display: inline;
+}
+.studio-input .studio-materials-compact li {
+  --studio-material-size: 20px;
+  display: inline-grid;
+  width: 39px;
+  margin-inline-end: 4px;
+  padding: 1px 16px 1px 1px;
+  vertical-align: middle;
+}
+.studio-input .studio-materials-compact li:not(:has(button)) {
+  width: var(--studio-material-size);
+  padding-inline-end: 1px;
 }
 .studio-material-usage {
   bottom: 2px;

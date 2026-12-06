@@ -224,8 +224,8 @@
 .workspace .studio-input .canvas-prompt-editor {
   display: block;
   width: 100%;
-  min-height: 48px;
-  max-height: 180px;
+  box-sizing: content-box;
+  height: 4lh;
   overflow: auto;
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
@@ -233,8 +233,18 @@
   padding: 3px 0;
   font-family: inherit;
   font-size: 15px;
-  line-height: 1.5;
+  line-height: 24px;
   background: transparent;
+}
+.studio-input .canvas-prompt-editor [data-inline-placeholder] {
+  color: var(--work-muted);
+  pointer-events: none;
+}
+.studio-input .canvas-prompt-editor [data-inline-placeholder]::before {
+  content: attr(data-inline-placeholder);
+}
+.studio-input .canvas-prompt-editor .canvas-prompt-reference {
+  height: 20px;
 }
 .studio-dialog.studio-photo-dialog {
   width: min(480px, calc(100vw - 24px));
@@ -894,7 +904,6 @@
     padding: 8px 10px;
   }
   .workspace .studio-input .canvas-prompt-editor {
-    min-height: calc(3em + 6px);
     font-size: 16px;
   }
   .studio-toolbar {

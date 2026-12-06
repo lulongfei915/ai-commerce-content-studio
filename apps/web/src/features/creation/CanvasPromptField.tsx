@@ -1,5 +1,6 @@
 import { FileImageOutlined, VideoCameraOutlined } from '@ant-design/icons';
-import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import type { EditorView } from 'prosemirror-view';
 import { actionError, type Draft, type Reference } from './api';
 import { promptLimit } from './canvasPromptReferences';
@@ -61,7 +62,7 @@ export function DraftPromptField({ text, prompt, busy, onChange }: PromptFieldPr
 
 export function CanvasPromptField({
   control, prompt, video, busy, references, materials = [], preview, onChange, onAttach,
-  variant = 'canvas', referenceLabel, audio = false, errorId, generateButton,
+  variant = 'canvas', referenceLabel, audio = false, errorId, generateButton, inlineMaterials,
 }: PromptFieldProps & {
   control?: RefObject<CanvasPromptHandle>;
   video: boolean;
@@ -74,8 +75,11 @@ export function CanvasPromptField({
   audio?: boolean;
   errorId?: string;
   generateButton?: RefObject<HTMLButtonElement>;
+  inlineMaterials?: ReactNode;
 }) {
   const id = useId();
+  const quick = variant === 'quick';
+  const [materialsMount] = useState(() => quick ? document.createElement('div') : undefined);
   const popup = useRef<HTMLDivElement>(null);
   const mount = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
@@ -85,7 +89,6 @@ export function CanvasPromptField({
   const [error, setError] = useState('');
   const query = mention?.query.toLocaleLowerCase() ?? '';
   const matches = (label: string) => label.toLocaleLowerCase().includes(query);
-  const quick = variant === 'quick';
   const canvas = variant === 'canvas';
   const labels = mentionLabels[variant];
   const linked: Choice[] = mention ? references
@@ -109,6 +112,8 @@ export function CanvasPromptField({
     references,
     preview,
     referenceLabel,
+    inlineMaterials: references.length ? materialsMount : undefined,
+    inlinePlaceholder: quick && !prompt ? placeholder : undefined,
     attributes: {
       class: 'canvas-prompt-editor',
       role: 'textbox',
@@ -266,6 +271,7 @@ export function CanvasPromptField({
     <div className="work-form creative-prompt" data-prompt-variant={variant}
       data-reference-mention-open={open || undefined}>
       <div ref={mount} />
+      {materialsMount && createPortal(inlineMaterials, materialsMount)}
       {open && (
         <div className="canvas-mention-popup" data-variant={variant} ref={popup}>
           <div id={id} role="listbox" aria-label={labels.list} aria-busy={pending}>
