@@ -31,7 +31,8 @@ test('canvas keeps reference sources together and company templates in creation 
   vi.stubGlobal('fetch', async (url: string) => Response.json(url.includes('/templates?') ? { items: [] } : []));
   render(<CreationEditor draft={draft} product={product} categories={[]} token="csrf"
     onSaved={noop} onBusy={noop} onEdit={noop} inCanvas
-    imageExecution={{ inProgress: false, loadingHistory: false, jobs: {}, submit: async () => {}, update: async () => {} }} />);
+    imageExecution={{ job: undefined, inProgress: false, loadingHistory: false, jobs: {},
+      submit: async () => {}, update: async () => {} }} />);
   expect(screen.queryByRole('button', { name: '更多素材' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '添加参考' }));
   expect(await screen.findByRole('menuitem', { name: '资产库' })).toBeInTheDocument();

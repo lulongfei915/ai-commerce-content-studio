@@ -315,11 +315,11 @@ test('quick creation shows the applied company template in creation settings and
       name: '商品摄影', purpose: 'main', prompt: '柔和侧光', parameters: defaults,
     } }] }
     : path.endsWith('/templates/template/versions/1') ? { name: '商品摄影' } : []));
-  const selected = {
+  const selected: Draft = {
     id: 'quick', task_id: 'task-one', product_id: product.id, version: 1,
-    purpose: 'main', prompt: '已有正文', parameters: defaults, references: [],
+    purpose: 'main', slot: 'primary', prompt: '已有正文', parameters: defaults, references: [],
     template_id: 'template', template_version: 1, video_parameters: null,
-  } as Draft;
+  };
   render(<QuickEditorFixture product={product} purpose="main" editorId="quick" categories={[]}
     token="test" selected={selected} busy={false} loading={false} onCreate={vi.fn()} onEdit={vi.fn()}
     onBusy={vi.fn()} onSaved={vi.fn()} />);
