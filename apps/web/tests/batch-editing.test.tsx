@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, expect, test, vi } from 'vitest';
 import type { components } from '../src/shared/api/generated';
 import { BatchCreation } from '../src/features/creation/BatchCreation';
+import { BatchItemScope } from '../src/features/creation/BatchItemScope';
 import { defaults, type Draft } from '../src/features/creation/api';
 import type { BatchExecution } from '../src/features/creation/useBatchProgress';
 import type { Session } from '../src/features/auth/session';
@@ -138,6 +139,53 @@ test('keeps successful checks silent and moves configuration import to the row m
   expect(await screen.findByText('暂无同用途的来源草稿')).toBeVisible();
 });
 
+test('shows the saved delivery position and applies a different compatible position', async () => {
+  const target = { id: 'detail', purpose: 'detail' as const, product_id: 'cup', status: 'unfilled' as const };
+  const scopeTask: Task = {
+    ...task,
+    products: task.products.map((product) => ({
+      ...product, facts: { color: { value: '粉色', evidence: '商品确认单' } },
+    })),
+    positions: [...task.positions, target, { ...target, id: 'video', purpose: 'video' }],
+  };
+  const saved = { ...draft, version: 2, purpose: target.purpose, batch_position_id: target.id };
+  const onSaved = vi.fn();
+  const fetch = vi.fn().mockResolvedValue(Response.json(saved));
+  vi.stubGlobal('fetch', fetch);
+  const props = { task: scopeTask, token: 'test', path: '/tasks/task/batches/image',
+    busy: false, onBusy: vi.fn(), onSaved };
+  const { rerender } = render(<BatchItemScope {...props} draft={draft} />);
+
+  const current = screen.getByRole('region', { name: '当前交付位置' });
+  expect(current).toHaveTextContent('咖啡杯');
+  expect(current).toHaveTextContent('001 · 主图');
+  expect(screen.getByRole('region', { name: '当前商品资料' })).toHaveTextContent('粉色');
+  const selector = screen.getByRole('combobox', { name: '目标交付位置' });
+  expect(within(selector).getAllByRole('option').map((option) => option.textContent))
+    .toEqual(['选择其他交付位置', '咖啡杯 · 001 · 详情素材']);
+  const save = screen.getByRole('button', { name: '更换并核对' });
+  expect(save).toBeDisabled();
+  fireEvent.change(selector, { target: { value: target.id } });
+  expect(current).toHaveTextContent('001 · 主图');
+  fireEvent.click(save);
+  await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/batches/image/items/draft'), expect.objectContaining({
+    method: 'PATCH', body: JSON.stringify({ expected_version: 1, position_id: target.id }),
+  }));
+  rerender(<BatchItemScope {...props} draft={saved} />);
+  expect(current).toHaveTextContent('001 · 详情素材');
+  expect(selector).toHaveValue('');
+  expect(save).toBeDisabled();
+});
+
+test('shows when there are no other compatible delivery positions', () => {
+  render(<BatchItemScope draft={draft} task={task} token="test" path="/batches/image"
+    busy={false} onBusy={vi.fn()} onSaved={vi.fn()} />);
+  expect(screen.getByText('暂无其他可选交付位置')).toBeVisible();
+  expect(screen.getByRole('combobox', { name: '目标交付位置' })).toBeDisabled();
+  expect(screen.getByRole('region', { name: '当前商品资料' })).toHaveTextContent('暂无已录入商品资料');
+});
+
 const submitted: BatchExecution = {
   item_id: draft.id,
   execution: {
@@ -175,6 +223,10 @@ test('shows the submitted inputs from the row menu without exposing execution de
   fireEvent.click(await screen.findByRole('menuitem', { name: '查看生成信息' }));
   const info = within(screen.getByRole('dialog', { name: '生成信息' }));
   expect(await info.findByText('白底，「参考 1」')).toBeVisible();
+  expect(info.getByRole('region', { name: '提交摘要' })).toHaveTextContent('咖啡杯');
+  expect(info.getByRole('region', { name: '提交摘要' })).toHaveTextContent('001');
+  expect(info.getByRole('region', { name: '提示词' })).toHaveTextContent('白底，「参考 1」');
+  expect(info.getByRole('region', { name: '参考素材' })).toHaveTextContent('杯身实拍');
   expect(info.getByText('参考 1 · 杯身实拍')).toBeVisible();
   expect(info.getByRole('list', { name: '提交时的素材' }).querySelector('img'))
     .toHaveAttribute('src', expect.stringContaining('/creations/draft/references/ref-id/preview'));

@@ -1,3 +1,4 @@
+import { RightOutlined } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
 
 import { apiFetch } from '../../shared/api/client';
@@ -33,24 +34,34 @@ export function BatchExecutionRecord({ path, product, onClose, returnFocusTo }: 
   }, [path, retry]);
   return (
     <Modal title="生成信息" onClose={onClose} className="batch-record" returnFocusTo={returnFocusTo}>
-      {error ? (
-        <p role="alert" className="work-error">
-          生成信息未加载。{' '}
-          <button type="button" onClick={() => {
-            setError(false);
-            setRetry((n) => n + 1);
-          }}>重试</button>
-        </p>
-      ) : !record ? <p role="status">正在读取生成信息…</p> : (
-        <RecordInputs record={record} product={product} />
-      )}
+      <div className="batch-record-body">
+        {error ? (
+          <p role="alert" className="work-error">
+            生成信息未加载。{' '}
+            <button type="button" onClick={() => {
+              setError(false);
+              setRetry((n) => n + 1);
+            }}>重试</button>
+          </p>
+        ) : !record ? <p role="status">正在读取生成信息…</p> : (
+          <RecordInputs record={record} product={product} />
+        )}
+      </div>
     </Modal>
   );
 }
 
 function RecordInputs({ record, product }: { record: RecordView; product?: Task['products'][number] }) {
   const { draft, references, product_photos } = record.inputs;
-  const parameters = draft.video_parameters ?? draft.parameters;
+  const video = draft.video_parameters;
+  const parameters = video ?? draft.parameters;
+  const specs = [
+    { label: '模型', value: video?.model ?? imageModelLabel(draft.parameters.model) },
+    { label: '比例', value: parameters.ratio },
+    { label: '清晰度', value: parameters.resolution },
+    ...(video ? [{ label: '时长', value: `${video.duration} 秒` }] : []),
+    { label: '数量', value: `${parameters.count} ${video ? '条' : '张'}` },
+  ];
   const referenceNumbers = new Map(references.map((ref, index) => [ref.id, index + 1]));
   const prompt = draft.prompt.replace(referencePattern, (_, id: string) => {
     const number = referenceNumbers.get(id);
@@ -62,18 +73,30 @@ function RecordInputs({ record, product }: { record: RecordView; product?: Task[
 
   return (
     <>
-      <dl>
-        <dt>商品 / 用途</dt>
-        <dd>{[product?.name, product?.sku, purposeLabel[draft.purpose]].filter(Boolean).join(' · ')}</dd>
-        <dt>提交时间</dt><dd>{new Date(record.submitted_at).toLocaleString('zh-CN')}</dd>
-        <dt>生成参数</dt>
-        <dd>{[draft.video_parameters ? draft.video_parameters.model : imageModelLabel(draft.parameters.model),
-          parameters.ratio, parameters.resolution,
-          draft.video_parameters && `${draft.video_parameters.duration} 秒`,
-          `${parameters.count} ${draft.video_parameters ? '条' : '张'}`].filter(Boolean).join(' · ')}</dd>
-        <dt>提示词</dt><dd className="batch-record-prompt">{prompt}</dd>
-        <dt>参考素材</dt>
-        <dd>{photos.length || references.length ? (
+      <section aria-label="提交摘要">
+        <dl className="batch-record-context">
+          <div>
+            <dt>商品 / 用途</dt>
+            <dd>{[product?.name, product?.sku, purposeLabel[draft.purpose]].filter(Boolean).join(' · ')}</dd>
+          </div>
+          <div>
+            <dt>提交时间</dt>
+            <dd><time dateTime={record.submitted_at}>{new Date(record.submitted_at).toLocaleString('zh-CN')}</time></dd>
+          </div>
+        </dl>
+        <dl className="batch-record-specs">
+          {specs.map(({ label, value }) => (
+            <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>
+          ))}
+        </dl>
+      </section>
+      <section aria-label="提示词">
+        <h3>提示词</h3>
+        {prompt.trim() ? <p className="batch-record-prompt">{prompt}</p> : <p className="work-muted">未填写提示词</p>}
+      </section>
+      <section aria-label="参考素材">
+        <h3>参考素材</h3>
+        {photos.length || references.length ? (
           <ul className="batch-record-materials" aria-label="提交时的素材">
             {photos.map((photo, index) => {
               const available = product?.photos.some((current) =>
@@ -94,11 +117,11 @@ function RecordInputs({ record, product }: { record: RecordView; product?: Task[
               </li>
             ))}
           </ul>
-        ) : '无参考素材'}</dd>
-      </dl>
+        ) : <p className="work-muted">无参考素材</p>}
+      </section>
       <details className="batch-record-diagnostics">
-        <summary>排查信息</summary>
-        <dl><dt>执行编号</dt><dd>{record.execution.id}</dd></dl>
+        <summary><RightOutlined aria-hidden="true" /> 排查信息</summary>
+        <dl><dt>执行编号</dt><dd><code>{record.execution.id}</code></dd></dl>
       </details>
     </>
   );

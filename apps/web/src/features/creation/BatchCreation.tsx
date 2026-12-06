@@ -413,7 +413,7 @@ export function BatchCreation({
       {(panel === 'edit' || panel === 'scope') && draft && product && progress.rows && !outputRow && canCreate && (
         <div className="batch-editor" key={draft.id}>
           {panel === 'scope' && <BatchItemScope
-            draft={draft} task={task} path={batchPath} token={token}
+            draft={draft} task={task} categories={categories} path={batchPath} token={token}
             busy={busy || Boolean(edits)} onBusy={setBusy} onSaved={save}
           />}
           {panel !== 'scope' && <BatchEditor
