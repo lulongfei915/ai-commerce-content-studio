@@ -129,8 +129,9 @@ test('a failed quick results read can be retried without reopening the task', as
     return Response.json([]);
   }));
   render(<StrictMode><Workspace session={session} busy={false} error={null} onLogout={vi.fn()} /></StrictMode>);
-  fireEvent.click(await screen.findByRole('button', { name: `用快捷生成继续：${task.name}` }));
-  fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: '重试' }));
+  fireEvent.click(await screen.findByRole('button', { name: `继续制作：${task.name}` }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('创作结果加载失败');
+  fireEvent.click(screen.getByRole('button', { name: '重试' }));
   expect(await screen.findByText(result.label)).toBeVisible();
   expect(attempts).toBe(2);
 });

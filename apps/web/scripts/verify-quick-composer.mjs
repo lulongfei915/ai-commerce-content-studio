@@ -10,6 +10,7 @@ const countsOnly = process.argv.includes('--counts-only');
 const materialsOnly = process.argv.includes('--materials-only');
 const promptOnly = process.argv.includes('--prompt-only');
 const downloadsOnly = process.argv.includes('--result-download-only');
+const emptyOnly = process.argv.includes('--result-empty-only');
 const artifacts = resolve(import.meta.dirname, '../../../output/playwright/quick-composer');
 const fixtureAssets = resolve(import.meta.dirname, '../../../prototype/assets');
 const fixturePhoto = resolve(fixtureAssets, 'sneaker-white.jpg');
@@ -116,6 +117,7 @@ try {
   for (const [width, media] of [[1600, 'image'], [1280, 'image'], [390, 'image'], [320, 'image'], [390, 'video']]) {
     if (materialsOnly && media === 'video') continue;
     if (downloadsOnly && ![1600, 320].includes(width)) continue;
+    if (emptyOnly && ![1600, 320].includes(width)) continue;
     const purpose = media === 'image' ? 'main' : 'video';
     const photos = media === 'image' && (width === 1280 || width === 390) ? skuPhotos : [];
     const task = {
@@ -140,6 +142,7 @@ try {
     };
     const writes = [];
     const errors = [];
+    let failTeamResults = emptyOnly;
     let draftCreated = modelsOnly || countsOnly || width !== 1600;
     let job;
     const originalPrompt = '柔和自然光下展示鞋面细节。';
@@ -189,7 +192,13 @@ try {
         prompt: '', ratio: '1:1', resolution: '1K', count: 1, version: 0,
       });
       if (path === '/tasks/t/results') {
-        const historyProduct = new URL(request.url()).searchParams.get('history_product');
+        const params = new URL(request.url()).searchParams;
+        const historyProduct = params.get('history_product');
+        if (emptyOnly && params.get('scope') === 'mine') return reply([]);
+        if (emptyOnly && params.get('scope') === 'team' && failTeamResults) {
+          failTeamResults = false;
+          return route.fulfill({ status: 503, json: { detail: 'temporarily unavailable' } });
+        }
         if (historyProduct) expect(historyProduct).toBe(product.id);
         return reply(historyProduct ? galleryResults.slice(0, 1) : galleryResults);
       }
@@ -337,6 +346,30 @@ try {
     const openTask = () => page.getByRole('button', { name: `继续制作：${task.name}` }).click();
     await page.goto(pageOrigin, downloadsOnly ? { waitUntil: 'domcontentloaded', timeout: 120_000 } : {});
     await openTask();
+    if (emptyOnly) {
+      const results = page.getByRole('region', { name: '创作结果' });
+      const title = results.getByRole('heading', { name: '暂无创作结果' });
+      await expect(title).toBeVisible();
+      const [panel, heading, header] = await Promise.all([
+        results.boundingBox(), title.boundingBox(), results.locator('header').boundingBox(),
+      ]);
+      expect(Math.abs((heading.x + heading.width / 2) - (panel.x + panel.width / 2))).toBeLessThan(2);
+      expect(heading.y - (header.y + header.height)).toBeGreaterThan(60);
+      await results.screenshot({ path: resolve(artifacts, `result-empty-${width}.png`) });
+      await results.getByRole('button', { name: '查看本任务全部结果' }).click();
+      await expect(results.getByRole('alert')).toHaveText('创作结果加载失败');
+      await results.getByRole('button', { name: '重试' }).click();
+      await expect(results.getByRole('article')).toHaveCount(galleryResults.length);
+      await results.getByRole('button', { name: '视频', exact: true }).click();
+      await expect(results.getByRole('heading', { name: '没有匹配的结果' })).toBeVisible();
+      await results.getByRole('button', { name: '清除筛选' }).click();
+      await expect(results.getByRole('article')).toHaveCount(galleryResults.length);
+      await expect(results.getByRole('combobox', { name: '结果范围' })).toHaveValue('team');
+      expect(errors).toEqual([]);
+      await page.close();
+      console.log(`${width}px: quick result empty states passed`);
+      continue;
+    }
     if (downloadsOnly) {
       const results = page.getByRole('region', { name: '创作结果' });
       const card = results.getByRole('article').filter({ hasText: '待选版' });

@@ -6,6 +6,7 @@ import {
   DownloadOutlined,
   EllipsisOutlined,
   EyeOutlined,
+  InboxOutlined,
   PlayCircleOutlined,
   SafetyOutlined,
   VideoCameraOutlined,
@@ -180,6 +181,8 @@ export function StudioResults({
   scope,
   onScope,
   loadingScope = false,
+  loadError = false,
+  onRetryLoad,
   updateProgress,
 }: {
   results: TaskResult[];
@@ -197,6 +200,8 @@ export function StudioResults({
   scope?: ResultScope;
   onScope?: (scope: ResultScope) => void;
   loadingScope?: boolean;
+  loadError?: boolean;
+  onRetryLoad?: () => void;
   updateProgress?: (path: string) => Promise<void>;
 }) {
   const [media, setMedia] = useState('all');
@@ -396,6 +401,8 @@ export function StudioResults({
     onStatus?.('');
     onScope?.(next);
   }
+
+  const filteredEmpty = (gallery.length > 0 || slots.length > 0) && (media !== 'all' || Boolean(status));
   const versionCount = new Map<string, number>();
   for (const { assetId } of gallery) {
     if (assetId) versionCount.set(assetId, (versionCount.get(assetId) ?? 0) + 1);
@@ -493,7 +500,12 @@ export function StudioResults({
         {batch.active && <BatchSelectionBar batch={batch} onCancel={cancelBatch} />}
         {batch.notice && <p className="studio-batch-notice" role="status">{batch.notice}</p>}
       </header>
-      <div className="studio-result-grid work-scroll-content">
+      {loadError && cards.length > 0 && (
+        <p role="alert">
+          创作结果加载失败 {onRetryLoad && <button type="button" onClick={onRetryLoad}>重试</button>}
+        </p>
+      )}
+      {cards.length > 0 && <div className="studio-result-grid work-scroll-content">
         {cards.map(({ id, item, slot }) => {
           const download = session && taskId && !loadingScope ? item?.download : undefined;
           const batchChoice = Boolean(batch.active && download);
@@ -598,8 +610,35 @@ export function StudioResults({
           </article>
           );
         })}
-      </div>
-      {!cards.length && <p className="studio-empty">{loadingScope ? '正在读取创作结果…' : '暂无符合条件的结果'}</p>}
+      </div>}
+      {cards.length === 0 && (loadingScope ? (
+        <div className="studio-result-grid work-scroll-content" role="status" aria-label="正在读取创作结果">
+          {[0, 1, 2, 3].map((index) => <div key={index} className="studio-result-skeleton" aria-hidden="true" />)}
+        </div>
+      ) : (
+        <div className="studio-empty work-scroll-content">
+          <InboxOutlined className="studio-empty-icon" aria-hidden="true" />
+          {loadError ? (
+            <>
+              <h3 role="alert">创作结果加载失败</h3>
+              {onRetryLoad && <button type="button" onClick={onRetryLoad}>重试</button>}
+            </>
+          ) : (
+            <>
+              <h3>{filteredEmpty ? '没有匹配的结果' : '暂无创作结果'}</h3>
+              {filteredEmpty ? (
+                <button type="button" onClick={() => {
+                  clearBatchForFilter();
+                  setMedia('all');
+                  onStatus?.('');
+                }}>清除筛选</button>
+              ) : scope === 'mine' && onScope ? (
+                <button type="button" onClick={() => changeScope('team')}>查看本任务全部结果</button>
+              ) : null}
+            </>
+          )}
+        </div>
+      ))}
       {(notice || removalError) && (
         <div className="studio-result-notices">
           {removalError && (

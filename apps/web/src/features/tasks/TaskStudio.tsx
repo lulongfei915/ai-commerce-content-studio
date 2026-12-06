@@ -369,33 +369,29 @@ export function TaskStudio({
               }}
             />
           )}
-          {resultsError && (
-            <p role="alert">
-              创作结果未加载。 <button onClick={refreshResults}>重试</button>
-            </p>
-          )}
-          {(results || submitting || Object.keys(imageExecution.jobs).length > 0) ? (
-            <StudioResults
-              results={results ?? []}
-              session={session}
-              task={task}
-              refresh={refreshResults}
-              taskId={task.id}
-              scope={resultScope}
-              onScope={changeResultScope}
-              loadingScope={changingScope}
-              updateProgress={updateResultProgress}
-              status={status}
-              onStatus={setStatus}
-              canPlayVideo={session.permissions.includes('download')}
-              imageExecution={imageExecution}
-              submittingCount={submitting?.count}
-              submittingMedia={submitting?.media}
-              imageControlsDisabled={busy}
-            />
-          ) : !resultsError && (
-            <p role="status">正在读取创作结果…</p>
-          )}
+          <StudioResults
+            results={results ?? []}
+            session={session}
+            task={task}
+            refresh={refreshResults}
+            taskId={task.id}
+            scope={resultScope}
+            onScope={changeResultScope}
+            loadingScope={changingScope || (!results && !resultsError)}
+            loadError={resultsError}
+            onRetryLoad={() => {
+              if (!results?.length) setChangingScope(true);
+              refreshResults();
+            }}
+            updateProgress={updateResultProgress}
+            status={status}
+            onStatus={setStatus}
+            canPlayVideo={session.permissions.includes('download')}
+            imageExecution={imageExecution}
+            submittingCount={submitting?.count}
+            submittingMedia={submitting?.media}
+            imageControlsDisabled={busy}
+          />
         </>
       )}
       {panelProduct && productPanel === 'details' && (

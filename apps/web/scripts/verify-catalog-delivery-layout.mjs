@@ -447,33 +447,45 @@ async function checkWorkspaceScroll(page, desktop, content, lastCard, control) {
 }
 
 async function checkScrolling(page, desktop, width, height) {
-  await enter(page, '商品资料');
-  const products = page.locator('.products-grid');
-  await checkWorkspaceScroll(page, desktop, products, products.getByRole('article').last(),
-    page.getByRole('searchbox', { name: '搜索商品或 SKU' }));
+  if (!quickOnly) {
+    await enter(page, '商品资料');
+    const products = page.locator('.products-grid');
+    await checkWorkspaceScroll(page, desktop, products, products.getByRole('article').last(),
+      page.getByRole('searchbox', { name: '搜索商品或 SKU' }));
 
-  await enter(page, '案例灵感');
-  const cases = page.getByRole('region', { name: '案例列表' }).locator('.resource-gallery');
-  await checkWorkspaceScroll(page, desktop, cases, cases.getByRole('article').last(),
-    page.getByRole('searchbox', { name: '搜索案例' }));
+    await enter(page, '案例灵感');
+    const cases = page.getByRole('region', { name: '案例列表' }).locator('.resource-gallery');
+    await checkWorkspaceScroll(page, desktop, cases, cases.getByRole('article').last(),
+      page.getByRole('searchbox', { name: '搜索案例' }));
 
-  await enter(page, '资产与交付');
-  await page.getByRole('button', { name: '选择任务', exact: true }).click();
-  await page.getByRole('button', { name: `查看交付：${task.name}` }).click();
-  const checklist = page.locator('.delivery-position-grid');
-  await checkWorkspaceScroll(page, desktop, checklist, checklist.getByRole('article').last(),
-    page.getByRole('button', { name: '导出交付包', exact: true }));
-  await page.getByRole('button', { name: '公司素材', exact: true }).click();
-  const library = page.locator('.library-gallery');
-  await checkWorkspaceScroll(page, desktop, library, library.getByRole('article').last(),
-    page.getByRole('searchbox', { name: '搜索资产' }));
+    await enter(page, '资产与交付');
+    await page.getByRole('button', { name: '选择任务', exact: true }).click();
+    await page.getByRole('button', { name: `查看交付：${task.name}` }).click();
+    const checklist = page.locator('.delivery-position-grid');
+    await checkWorkspaceScroll(page, desktop, checklist, checklist.getByRole('article').last(),
+      page.getByRole('button', { name: '导出交付包', exact: true }));
+    await page.getByRole('button', { name: '公司素材', exact: true }).click();
+    const library = page.locator('.library-gallery');
+    await checkWorkspaceScroll(page, desktop, library, library.getByRole('article').last(),
+      page.getByRole('searchbox', { name: '搜索资产' }));
+  }
 
-  await enter(page, '快捷生成');
+  await enter(page, '全部任务');
+  await page.getByRole('button', { name: `继续制作：${task.name}` }).click();
   const results = page.locator('.studio-result-grid');
-  await checkWorkspaceScroll(page, desktop, results, results.getByRole('article').last(),
+  const quickDesktop = width >= 701 && height >= 500;
+  const taskBar = page.locator('.task-studio-bar');
+  await expect(taskBar).toBeVisible();
+  const originalTaskTop = await taskBar.evaluate((element) => element.getBoundingClientRect().top);
+  await checkWorkspaceScroll(page, quickDesktop, results, results.getByRole('article').last(),
     page.getByRole('button', { name: '生成图片', exact: true }));
   const filters = page.getByRole('combobox', { name: '审核状态' });
-  if (desktop) await expect(filters).toBeInViewport({ ratio: 1 });
+  if (quickDesktop) {
+    await expect(filters).toBeInViewport({ ratio: 1 });
+    await expect(taskBar).toBeInViewport({ ratio: 1 });
+    expect(await taskBar.evaluate((element) => element.getBoundingClientRect().top)).toBe(originalTaskTop);
+    expect(await results.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  }
   await page.screenshot({ path: resolve(output, `scroll-quick-${width}x${height}.png`), animations: 'disabled' });
 }
 
