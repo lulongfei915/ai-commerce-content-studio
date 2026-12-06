@@ -74,6 +74,7 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
   const [undo, setUndo] = useState<string>();
   const [suggestion, setSuggestion] = useState<Suggestion>();
   const upload = useRef<HTMLInputElement>(null);
+  const resultsTrigger = useRef<HTMLButtonElement | null>(null);
   const promptErrorId = useId();
   const path = `/creations/${draft.id}/assistances`;
 
@@ -177,7 +178,10 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
         {promptError && <p id={promptErrorId} role="alert" className="work-error batch-readiness">{promptError}</p>}
         <div className="batch-parameter-bar batch-image-tools">
           <QuickMaterialMenu disabled={busy} onCases={() => openMaterials('cases')}
-            onPhotos={() => openMaterials('photos')} onResults={() => openMaterials('results')}
+            onPhotos={() => openMaterials('photos')} onResults={(trigger) => {
+              resultsTrigger.current = trigger;
+              openMaterials('results');
+            }}
             onUpload={() => upload.current?.click()} />
           <QuickParameters value={value} onChange={edit} disabled={busy} anchored
             imageReferenceCount={imageReferenceCount(draft.references)}
@@ -268,17 +272,19 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
           }
           setMaterialPicker(undefined);
         })} />}
-      {materialPicker === 'results' && <Modal title="任务作品" busy={busy} onClose={() => openMaterials(undefined)}>
-        {issue && <p role="alert" className="work-error">{issue}</p>}
-        <TaskResultPicker task={task} sku={draft.product_id} busy={busy} showThumbnails
-          shownVersions={new Set(draft.references.filter((ref) => ref.kind === 'result').map((ref) => ref.source_id))}
-          canPlayVideo={canPlayVideo} referenceLabel="引用到此项"
+      {materialPicker === 'results' && <Modal title="任务作品" className="task-result-dialog"
+        busy={busy} returnFocusTo={resultsTrigger.current ?? undefined} onClose={() => openMaterials(undefined)}>
+        <TaskResultPicker key={draft.id} task={task} productId={draft.product_id} draftId={draft.id}
+          busy={busy} error={issue} references={draft.references} allowVideo={isVideo} canPlayVideo={canPlayVideo}
           onReference={(result) => void run(async () => {
             onSaved(await draftWrite(await prepare(), token, '/references', {
               kind: 'result', source_id: result.version_id,
               file_version: result.file_version, source_version: result.version,
             }));
             setMaterialPicker(undefined);
+            requestAnimationFrame(() => {
+              if (document.activeElement === document.body) resultsTrigger.current?.focus();
+            });
           })} />
       </Modal>}
     </div>

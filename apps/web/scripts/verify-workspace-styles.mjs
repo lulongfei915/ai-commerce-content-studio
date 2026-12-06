@@ -8,9 +8,12 @@ const batchEditingOnly = process.argv.includes('--batch-editing-only');
 const batchComposerOnly = process.argv.includes('--batch-composer-only');
 const batchPublicOnly = process.argv.includes('--batch-public-only');
 const feedbackOnly = process.argv.includes('--feedback-only');
+const taskWorksOnly = process.argv.includes('--task-works-only');
 const output = resolve(import.meta.dirname, '../../../output/playwright/workspace-styles');
 const photo = resolve(import.meta.dirname, '../../../prototype/assets/sneaker-white.jpg');
 const portrait = resolve(import.meta.dirname, '../../../prototype/assets/sneaker-pair.jpg');
+const firstCup = resolve(import.meta.dirname, '../../../prototype/ui-refresh/cup-01.jpg');
+const secondCup = resolve(import.meta.dirname, '../../../prototype/ui-refresh/cup-02.jpg');
 const uploadName = '微信图片_20261129175037_251_60_reference.jpg';
 const product = {
   id: 'product', sku: feedbackOnly ? 'SHOE-01' : 'CUP-01', name: feedbackOnly ? '轻行运动鞋' : '咖啡杯',
@@ -148,16 +151,32 @@ try {
         };
         return json(drafts[0]);
       }
-      if (path === '/tasks/task/results' && showTaskResults) return json([{
-        asset_id: 'result', version_id: 'v1', label: '咖啡杯主图', product_id: product.id,
-        media: 'image', status: 'approved', version: 1, file_version: 1, previewable: true, referenceable: true,
-      }]);
+      if (path === '/tasks/task/results' && showTaskResults) {
+        const approved = {
+          ...result, label: '70432f62-cd69-43bf-933e-701384cd610d.png', creation_id: 'old-draft',
+          file_id: 'approved-file', status: 'approved', version: 2, file_version: 3, referenceable: true,
+        };
+        const pending = {
+          ...approved, version_id: 'pending', file_id: 'pending-file', status: 'pending_review',
+          label: '拿铁色场景图.jpg', display_name: '拿铁色场景图', purpose: 'detail', referenceable: false,
+        };
+        return json([
+          approved, pending,
+          ...Array.from({ length: 6 }, (_, index) => ({
+            ...pending, version_id: `work-${index}`, file_id: `file-${index}`, display_name: `备选构图 ${index + 1}`,
+            status: 'candidate',
+          })),
+          { ...approved, version_id: 'other-sku', product_id: 'bag', sku: 'BAG-02', display_name: '帆布袋陈列' },
+        ]);
+      }
       if (path === '/creations/first/readiness') return json({
         issues: drafts[0].prompt.trim() ? [] : [{ field: 'prompt', code: 'prompt_required' }],
       });
       if (path.endsWith('/preview')) {
         return route.fulfill({
-          path: feedbackOnly && path.includes('/photos/detail-photo/') ? portrait : photo,
+          path: path.includes('/results/pending/') ? secondCup
+            : showTaskResults && path.includes('/results/') ? firstCup
+            : feedbackOnly && path.includes('/photos/detail-photo/') ? portrait : photo,
           contentType: 'image/jpeg',
         });
       }
@@ -196,6 +215,9 @@ try {
       }
       if (path === '/creations/first/references') {
         const input = route.request().postDataJSON();
+        if (input.source_id === 'v1') expect(input).toMatchObject({
+          kind: 'result', source_id: 'v1', file_version: 3, source_version: 2, expected_version: drafts[0].version,
+        });
         sources.push(input.source_id);
         const label = input.source_id === 'upload' ? uploadName
           : input.source_id === 'case' ? '自然光案例' : '商品实拍';
@@ -217,6 +239,74 @@ try {
       if (await open.isVisible()) await open.click();
       await page.getByRole('navigation', { name: '工作区' }).getByRole('button', { name, exact: true }).click();
     };
+    const verifyTaskWorks = async () => {
+      const material = page.getByRole('button', { name: '参考素材', exact: true });
+      const menu = page.getByRole('menu', { name: '添加素材' });
+      const openResults = async () => {
+        await material.click();
+        await expect(material).toHaveAttribute('aria-expanded', 'true');
+        await menu.getByRole('menuitem', { name: '任务作品' }).click();
+        return page.getByRole('dialog', { name: '任务作品' });
+      };
+      const emptyResults = await openResults();
+      await expect(emptyResults.getByText('暂无任务作品', { exact: true })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(material).toBeFocused();
+      showTaskResults = true;
+      if (width === 320) await page.setViewportSize({ width, height: 568 });
+      const results = await openResults();
+      const works = results.getByRole('list', { name: '任务作品' });
+      const selected = works.getByRole('button', { name: /咖啡杯 · 主图/ });
+      const preview = results.getByRole('region', { name: '作品预览' });
+      const add = results.getByRole('button', { name: '引用到此项' });
+      await expect(works.getByRole('listitem')).toHaveCount(8);
+      await expect(selected).toHaveAttribute('aria-pressed', 'true');
+      await expect(preview.getByRole('img')).toHaveAttribute('src', /file_version=3&source_version=2/);
+      await expect.poll(() => preview.getByRole('img').evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+      await expect(preview.getByRole('heading')).toBeInViewport({ ratio: 1 });
+      await expect(add).toBeInViewport({ ratio: 1 });
+      const [listBox, previewBox, actionBox] = await Promise.all([
+        works.boundingBox(), preview.boundingBox(), add.boundingBox(),
+      ]);
+      if (width >= 700) expect(listBox.x + listBox.width).toBeLessThan(previewBox.x);
+      else {
+        expect(listBox.y + listBox.height).toBeLessThan(previewBox.y);
+        expect(actionBox.height).toBeGreaterThanOrEqual(44);
+      }
+      expect(await results.evaluate((dialog) => dialog.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: resolve(output, `task-works-${width}.png`), animations: 'disabled' });
+      await works.getByRole('button', { name: /拿铁色场景图/ }).click();
+      await expect(results.getByText('作品批准后可引用')).toBeVisible();
+      await expect(add).toBeDisabled();
+      await works.getByRole('button', { name: /备选构图 6/ }).scrollIntoViewIfNeeded();
+      await expect(add).toBeInViewport({ ratio: 1 });
+      const search = results.getByRole('searchbox', { name: '搜索作品' });
+      await search.fill('BAG-02');
+      await expect(results.getByText('没有匹配的作品')).toBeVisible();
+      await results.getByRole('button', { name: '全部作品', exact: true }).click();
+      await expect(works.getByRole('listitem')).toHaveCount(1);
+      await expect(results.getByText('仅可引用当前商品的作品')).toBeVisible();
+      await expect(add).toBeDisabled();
+      await results.getByRole('button', { name: '当前商品', exact: true }).click();
+      await search.fill('70432f62');
+      await expect(selected).toHaveAttribute('aria-pressed', 'true');
+      await add.click();
+      await expect(results).toHaveCount(0);
+      await expect(material).toBeFocused();
+      if (width === 320) await page.setViewportSize({ width, height });
+    };
+    if (taskWorksOnly) {
+      await nav('批量制作');
+      await page.getByRole('list', { name: '生成项清单' })
+        .getByRole('button', { name: '编辑', exact: true }).first().click();
+      await verifyTaskWorks();
+      await expect(page.getByRole('list', { name: '本次生成素材' }).getByRole('listitem')).toHaveCount(1);
+      expect(sources).toEqual(['v1']);
+      expect(errors).toEqual([]);
+      await page.close();
+      console.log(`${width}px task works passed`);
+      continue;
+    }
     if (batchPublicOnly) {
       await nav('批量制作');
       const settings = page.getByRole('button', { name: '公共设置', exact: true });
@@ -613,21 +703,7 @@ try {
     await uploaded.getByRole('button', { name: /^移除图片/ }).click();
     await expect(attachments.getByRole('listitem')).toHaveCount(2);
     await expect(prompt.locator('[data-prompt-reference="upload"]')).toHaveCount(0);
-    const openResults = async () => {
-      await material.click();
-      await materialMenu.getByRole('menuitem', { name: '任务作品' }).click();
-      return page.getByRole('dialog', { name: '任务作品' });
-    };
-    const emptyResults = await openResults();
-    await expect(emptyResults.getByText('暂无任务作品', { exact: true })).toBeVisible();
-    await page.keyboard.press('Escape');
-    showTaskResults = true;
-    const results = await openResults();
-    const taskResult = results.getByRole('button', { name: /咖啡杯主图/ });
-    await expect.poll(() => taskResult.locator('img').evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
-    await taskResult.click();
-    await results.getByRole('button', { name: '引用到此项' }).click();
-    await expect(results).toHaveCount(0);
+    await verifyTaskWorks();
     await expect(attachments.getByRole('listitem')).toHaveCount(3);
     expect(sources).toEqual(['case', 'available', 'upload', 'v1']);
     await page.getByRole('button', { name: '关闭', exact: true }).click();

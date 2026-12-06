@@ -17,7 +17,7 @@ export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onRes
   onPhotos: () => void;
   onCases?: () => void;
   onUpload: () => void;
-  onResults?: () => void;
+  onResults?: (trigger: HTMLButtonElement | null) => void;
   onLibrary?: () => void;
   onCompanyAssets?: () => void;
   canvas?: 'image' | 'video';
@@ -59,7 +59,7 @@ export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onRes
           if (key === 'photos') onPhotos();
           if (key === 'cases') onCases?.();
           if (key === 'upload') onUpload();
-          if (key === 'results') onResults?.();
+          if (key === 'results') onResults?.(trigger.current);
           if (key === 'library') onLibrary?.();
           if (key === 'company-assets') onCompanyAssets?.();
         },
