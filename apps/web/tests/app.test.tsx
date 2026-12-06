@@ -76,7 +76,7 @@ test('an expired workspace session prompts for login and ignores late 401s from 
     }
   }));
   render(<App />);
-  const taskButton = () => screen.findByRole('button', { name: '用快捷生成继续：咖啡杯' });
+  const taskButton = () => screen.findByRole('button', { name: '继续制作：咖啡杯' });
   const first = await taskButton();
   expire = true;
   fireEvent.click(first);
@@ -126,20 +126,20 @@ test('each member starts on all tasks and uses their last available mode only wh
 
   member = { ...creator, user_id: 'other' };
   const second = render(<App />);
-  await screen.findByRole('button', { name: '用快捷生成继续：咖啡杯' });
+  await screen.findByRole('button', { name: '继续制作：咖啡杯' });
   active('全部任务');
   second.unmount();
 
   member = creator;
   const restored = render(<App />);
-  await screen.findByRole('button', { name: '用画布继续：咖啡杯' });
+  await screen.findByRole('button', { name: '继续制作：咖啡杯' });
   active('全部任务');
   fireEvent.click(sidebar().getByRole('button', { name: '批量制作' }));
   restored.unmount();
 
   member = session;
   render(<App />);
-  await screen.findByRole('button', { name: '用快捷生成查看：咖啡杯' });
+  await screen.findByRole('button', { name: '查看任务：咖啡杯' });
   active('全部任务');
   expect(sidebar().getByRole('button', { name: '批量制作' })).toBeDisabled();
 });

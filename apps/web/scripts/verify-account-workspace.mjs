@@ -67,7 +67,7 @@ try {
   const firstPrompt = 'A 账号的棚拍提示词';
   const secondPrompt = 'B 账号的生活场景提示词';
   const mine = await api(path, { ...input, prompt: firstPrompt });
-  const select = () => page.getByRole('button', { name: `用快捷生成继续：${task.name}` }).click();
+  const select = () => page.getByRole('button', { name: `继续制作：${task.name}` }).click();
 
   await page.reload();
   await landing();

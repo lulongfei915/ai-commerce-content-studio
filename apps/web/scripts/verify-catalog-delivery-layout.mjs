@@ -256,7 +256,7 @@ async function checkLibrary(page, width, height) {
 
 async function checkQuick(page, width, releasePreview, finishGeneration) {
   await enter(page, '全部任务');
-  await page.getByRole('button', { name: `用快捷生成继续：${task.name}` }).click();
+  await page.getByRole('button', { name: `继续制作：${task.name}` }).click();
   const gallery = page.getByRole('region', { name: '创作结果' });
   const cards = gallery.getByRole('article');
   const frames = gallery.locator('.studio-art');

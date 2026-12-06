@@ -10,12 +10,22 @@ import './task-progress.css';
 
 const columns = ['制作内容', '制作中', '待审核', '已批准', '交付配齐'];
 const searchLabel = '搜索任务、商品或 SKU';
-const unavailableCopy: Record<NonNullable<TaskListItem['lifecycle_reason']>, string> = {
-  not_task_owner: '仅任务负责人或主管可归档或删除',
-  task_delivery_incomplete: '交付未完成。需要提前结束任务时，请联系主管归档',
-  task_not_draft: '仅草稿可以删除',
-  restore_requires_supervisor: '仅主管可恢复任务',
-};
+function deliveryReady(task: TaskListItem) {
+  return Boolean(task.progress && task.progress.positions > 0
+    && task.progress.adopted === task.progress.positions);
+}
+
+function displayStatus(task: TaskListItem) {
+  if (task.status === 'archived') return '已归档';
+  if (task.status !== 'draft') return task.status;
+  if (task.progress?.in_progress) return '制作中';
+  if (task.progress?.pending_review) return '待审核';
+  if (deliveryReady(task)) return '交付配齐';
+  if (task.progress?.approved || task.progress?.adopted) return '待交付';
+  if (task.lifecycle_action === 'blocked' || task.lifecycle_action === 'archive'
+    || task.lifecycle_reason === 'task_delivery_incomplete') return '进行中';
+  return '草稿';
+}
 
 export function TaskSearch({ onSearch, inPicker = false }: {
   onSearch: (query: string) => void;
@@ -80,12 +90,14 @@ export function TaskSearch({ onSearch, inPicker = false }: {
 
 export function TaskList({
   onOpen,
-  action = '继续创作',
+  action = '继续制作',
+  actionHint,
   showProgressTable = false,
   lifecycle,
 }: {
   onOpen: (id: string) => void;
   action?: string;
+  actionHint?: string;
   showProgressTable?: boolean;
   lifecycle?: {
     token: string;
@@ -121,12 +133,12 @@ export function TaskList({
       ? [...matched, ...products.filter((product) => !matched.includes(product))]
       : products;
     const productLabel = ({ name, sku }: { name: string; sku: string }) => `${name} · ${sku}`;
-    const status = task.status === 'archived' ? '已归档' : task.status === 'draft' ? '草稿' : task.status;
+    const status = displayStatus(task);
     const contents = task.contents?.map((purpose) => purposeLabel[purpose]).join('、');
     const progress = task.progress;
-    const actionLabel = archived ? '查看交付' : action;
+    const actionLabel = archived ? '查看交付' : deliveryReady(task) ? '查看任务' : action;
     const open = (
-      <button type="button" aria-label={`${actionLabel}：${task.name}`}
+      <button type="button" aria-label={`${actionLabel}：${task.name}`} title={archived ? undefined : actionHint}
         onClick={() => archived ? lifecycle?.onViewArchived(task.id) : onOpen(task.id)}>
         {actionLabel}
       </button>
@@ -134,11 +146,11 @@ export function TaskList({
 
     if (showProgressTable) {
       const lifecycleAction = task.lifecycle_action;
-      const canChange = lifecycleAction && lifecycleAction !== 'blocked';
-      const reason = task.lifecycle_reason && unavailableCopy[task.lifecycle_reason];
-      const actionNote = lifecycle && !canChange
-        ? (lifecycleAction === 'blocked' ? '有未完成事项' : reason || '暂无可用操作')
-        : undefined;
+      const blockedReason = lifecycleAction === 'blocked' ? '有未完成事项，请处理后归档'
+        : task.lifecycle_reason === 'task_delivery_incomplete' ? '交付未完成，请完成交付或联系主管归档'
+          : task.lifecycle_reason === 'task_not_draft' ? '仅草稿可以删除' : undefined;
+      const menuAction = lifecycleAction && lifecycleAction !== 'blocked' ? lifecycleAction
+        : blockedReason ? (task.lifecycle_reason === 'task_not_draft' ? 'delete' : 'archive') : undefined;
       const values = [contents || '—', progress?.in_progress, progress?.pending_review,
         progress?.approved, progress && `${progress.adopted}/${progress.positions}`];
       return (
@@ -155,8 +167,8 @@ export function TaskList({
           <td className="task-progress-action" role="cell">
             <div className="task-progress-buttons">
               {open}
-              {lifecycle && canChange && (
-                <TaskLifecycleActions task={task} action={lifecycleAction}
+              {lifecycle && menuAction && (
+                <TaskLifecycleActions task={task} action={menuAction} disabledReason={blockedReason}
                   token={lifecycle.token} onRefresh={page.reload}
                   onChanged={(nextAction, message) => {
                     lifecycle.onChanged(task.id, nextAction);
@@ -164,7 +176,6 @@ export function TaskList({
                     page.reload();
                   }} />
               )}
-              {actionNote && <p className="task-progress-action-note">{actionNote}</p>}
             </div>
           </td>
         </tr>
@@ -229,7 +240,7 @@ export function TaskList({
             <tr role="row">
               <th scope="col" role="columnheader">任务 / 商品</th>
               {columns.map((label) => <th key={label} scope="col" role="columnheader">{label}</th>)}
-              <th scope="col" role="columnheader" aria-label="操作" />
+              <th scope="col" role="columnheader" className="task-progress-action">操作</th>
             </tr>
           </thead>
           <tbody role="rowgroup">

@@ -435,7 +435,7 @@ export function Workspace({
           />
         )}
         {view === 'tasks' && (
-          <TaskList action={resumeAction} onOpen={openTask} showProgressTable
+          <TaskList action={canCreate ? '继续制作' : '查看任务'} actionHint={resumeAction} onOpen={openTask} showProgressTable
             lifecycle={{
               token: session.csrf_token,
               archived: archivedScope,

@@ -22,9 +22,9 @@ afterEach(() => {
 
 test.each([
   ['not_task_owner', '仅任务负责人或主管可归档或删除'],
-  ['task_delivery_incomplete', '交付未完成。需要提前结束任务时，请联系主管归档'],
+  ['task_delivery_incomplete', '交付未完成'],
   [null, '暂无可用操作'],
-])('shows the restriction alongside the primary action (%s)', async (reason, label) => {
+])('keeps restrictions out of the task row (%s)', async (reason, label) => {
   const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
     items: [{
       id: 'draft', name: '咖啡杯', status: 'draft', version: 1,
@@ -40,12 +40,19 @@ test.each([
     onViewArchived: vi.fn(), onChanged: vi.fn(),
   }} />);
 
-  const open = await screen.findByRole('button', { name: '继续创作：咖啡杯' });
-  const note = screen.getByText(label);
-  expect(note).toBeVisible();
-  expect(note.closest('td')).toBe(open.closest('td'));
-  expect(screen.queryByRole('button', { name: /更多任务操作/ })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /删除草稿/ })).not.toBeInTheDocument();
+  const open = await screen.findByRole('button', { name: '继续制作：咖啡杯' });
+  expect(within(open.closest('tr')!).queryByText(label, { exact: false })).not.toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: '操作' })).toHaveTextContent('操作');
+  if (reason === 'task_delivery_incomplete') {
+    fireEvent.click(screen.getByRole('button', { name: /更多任务操作/ }));
+    const item = await screen.findByRole('menuitem', { name: /归档任务/ });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent('交付未完成');
+    fireEvent.click(item);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  } else {
+    expect(screen.queryByRole('button', { name: /更多任务操作/ })).not.toBeInTheDocument();
+  }
   expect(request.mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true);
 });
 
@@ -109,6 +116,10 @@ test('task rows confirm lifecycle changes and preserve the empty table after the
       ).map(({ action, ...task }) => ({
         ...task, status: archived ? 'archived' : 'draft', lifecycle_action: action,
         created_at: '2026-11-30T08:30:45Z',
+        progress: {
+          in_progress: Number(action === 'blocked'), pending_review: 0,
+          approved: Number(action === 'archive' || action === 'restore'), adopted: 0, positions: 1,
+        },
       }));
       return Response.json({ items });
     }
@@ -145,16 +156,16 @@ test('task rows confirm lifecycle changes and preserve the empty table after the
     return screen.findByRole('menuitem', { name: action });
   }
   const blockedRow = within(await within(table()).findByRole('row', { name: /制作中任务/ }));
-  expect(blockedRow.queryByRole('button', { name: /更多任务操作/ })).not.toBeInTheDocument();
-  expect(blockedRow.getByText('有未完成事项')).toBeVisible();
+  expect(blockedRow.queryByText('有未完成事项')).not.toBeInTheDocument();
+  fireEvent.click(blockedRow.getByRole('button', { name: /更多任务操作/ }));
+  expect(await screen.findByRole('menuitem', { name: /归档任务/ })).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(blockedRow.getByRole('button', { name: /更多任务操作/ }));
   expect(writes).not.toHaveBeenCalled();
   const draftRow = await within(table()).findByRole('row', { name: /误建草稿/ });
-  const deleteDraft = within(draftRow).getByRole('button', { name: '删除草稿：误建草稿' });
-  expect(deleteDraft.textContent).toBe('');
-  expect(deleteDraft.querySelector('[data-icon="delete"]')).toBeInTheDocument();
-  expect(within(draftRow).queryByRole('button', { name: /更多任务操作/ })).not.toBeInTheDocument();
+  const deleteDraft = within(draftRow).getByRole('button', { name: '更多任务操作：误建草稿' });
   deleteDraft.focus();
   fireEvent.click(deleteDraft);
+  fireEvent.click(await screen.findByRole('menuitem', { name: '删除草稿' }));
   let dialog = screen.getByRole('dialog', { name: '删除草稿' });
   expect(within(dialog).getByText('误建草稿')).toBeVisible();
   expect(within(dialog).getByText(/创建时间/)).toBeVisible();
@@ -163,6 +174,7 @@ test('task rows confirm lifecycle changes and preserve the empty table after the
   expect(writes).not.toHaveBeenCalled();
   expect(deleteDraft).toHaveFocus();
   fireEvent.click(deleteDraft);
+  fireEvent.click(await screen.findByRole('menuitem', { name: '删除草稿' }));
   dialog = screen.getByRole('dialog', { name: '删除草稿' });
   fireEvent.click(within(dialog).getByRole('button', { name: '确认删除' }));
   await screen.findByText('草稿已删除');
@@ -170,6 +182,7 @@ test('task rows confirm lifecycle changes and preserve the empty table after the
   expect(within(table()).queryByRole('row', { name: /误建草稿/ })).not.toBeInTheDocument();
 
   fireEvent.click(await open('已出图任务', '归档任务'));
+  expect(screen.getByRole('dialog', { name: '归档任务' })).toHaveTextContent('交付尚未配齐');
   fireEvent.click(within(screen.getByRole('dialog', { name: '归档任务' }))
     .getByRole('button', { name: '确认归档' }));
   await screen.findByText('任务已归档');

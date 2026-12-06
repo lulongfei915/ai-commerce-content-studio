@@ -65,7 +65,7 @@ try {
   }, { session, taskId: task.id });
   const reloadBatch = async () => {
     await page.reload();
-    await page.getByRole('button', { name: `用批量制作继续：${task.name}` }).click();
+    await page.getByRole('button', { name: `继续制作：${task.name}` }).click();
   };
   await reloadBatch();
   const rows = page.getByRole('list', { name: '生成项清单' }).locator(':scope > li');

@@ -14,7 +14,8 @@
 .task-progress-buttons {
   --task-action-size: 34px;
   display: grid;
-  grid-template-columns: max-content var(--task-action-size);
+  grid-template-columns: 88px var(--task-action-size);
+  align-items: center;
   justify-content: end;
   gap: 6px;
 }
@@ -34,7 +35,7 @@
   background: var(--color-accent-selected);
 }
 .task-progress-notice { margin: 0; color: var(--work-muted); }
-.workspace .task-progress-buttons :is(.task-progress-more, .task-progress-delete) {
+.workspace .task-progress-buttons .task-progress-more {
   display: grid;
   place-items: center;
   width: var(--task-action-size);
@@ -44,14 +45,19 @@
   color: var(--work-muted);
   font-size: 16px;
 }
-.workspace .task-progress-buttons .task-progress-delete { color: var(--color-danger); }
-.workspace .task-progress-buttons .task-progress-delete:is(:hover, :focus-visible) {
-  border-color: var(--color-danger);
-  background: var(--color-danger-bg);
-}
 .workspace .task-progress-buttons .task-progress-more:is(:hover, :focus-visible, [aria-expanded='true']) {
   background: var(--color-accent-selected);
   color: var(--color-focus);
+}
+.task-lifecycle-unavailable {
+  display: grid;
+  gap: 2px;
+  max-width: min(220px, calc(100vw - 64px));
+  white-space: normal;
+}
+.task-lifecycle-unavailable small {
+  font-size: 12px;
+  line-height: 1.5;
 }
 .studio-dialog .task-lifecycle-name { overflow-wrap: anywhere; }
 .studio-dialog .task-lifecycle-danger {
@@ -161,16 +167,8 @@
   padding-inline-start: 20px;
 }
 .task-progress-details li + li { margin-top: 4px; }
-.task-progress-action-note {
-  grid-column: 1 / -1;
-  justify-self: end;
-  max-inline-size: 16em;
-  margin: 0;
-  color: var(--work-muted);
-  font-size: 12px;
-  line-height: 1.4;
-}
-.task-progress-action { text-align: right; }
+.task-progress-action { text-align: right; width: 152px; }
+.task-progress-head .task-progress-action { text-align: center; }
 .task-progress-table .task-progress-empty { grid-column: 1 / -1; padding: 0; }
 .task-progress-empty > p { margin: 0; padding: 32px 12px; text-align: center; }
 .task-progress-empty .task-empty { border: 0; }

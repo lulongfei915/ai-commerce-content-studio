@@ -103,7 +103,7 @@ test.each(['task list', 'last task'] as const)(
     render(<StrictMode><Workspace session={session} busy={false} error={null} onLogout={vi.fn()} /></StrictMode>);
 
     fireEvent.click(entry === 'task list'
-      ? await screen.findByRole('button', { name: `用快捷生成继续：${task.name}` })
+      ? await screen.findByRole('button', { name: `继续制作：${task.name}` })
       : screen.getByRole('button', { name: '快捷生成' }));
     const requests = (path: string) => fetchMock.mock.calls.filter(([url]) => url === path);
     await waitFor(() => expect(requests(`${base}/results?scope=mine`)).toHaveLength(1));
@@ -156,7 +156,7 @@ test('a failed task switch cancels only the target prefetch', async () => {
     return Response.json([]);
   }));
   render(<Workspace session={session} busy={false} error={null} onLogout={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: `用快捷生成继续：${red.task.name}` }));
+  fireEvent.click(await screen.findByRole('button', { name: `继续制作：${red.task.name}` }));
   fireEvent.click(await screen.findByRole('button', { name: `切换任务，当前：${red.task.name}` }));
   fireEvent.click(await within(await screen.findByRole('menu')).findByText(blue.task.name));
 
@@ -196,7 +196,7 @@ test('switching tasks from the workbench keeps the entry and loads only the targ
 
   const menuTrigger = (current: string) =>
     screen.findByRole('button', { name: `切换任务，当前：${current}` });
-  fireEvent.click(await screen.findByRole('button', { name: `用快捷生成继续：${red.task.name}` }));
+  fireEvent.click(await screen.findByRole('button', { name: `继续制作：${red.task.name}` }));
   const trigger = await menuTrigger(red.task.name);
   expect(screen.queryByRole('button', { name: '新建制作' })).not.toBeInTheDocument();
   fireEvent.click(trigger);
@@ -218,7 +218,7 @@ test('switching tasks from the workbench keeps the entry and loads only the targ
   expect(within(blueRow).getByText(/蓝色帆布鞋.*blue/)).toBeVisible();
   expect(within(blueRow).getByText('主图')).toBeVisible();
   expect(within(blueRow).getByRole('cell', { name: '1' })).toBeVisible();
-  fireEvent.click(within(blueRow).getByRole('button', { name: `用快捷生成继续：${blue.task.name}` }));
+  fireEvent.click(within(blueRow).getByRole('button', { name: `继续制作：${blue.task.name}` }));
   expect(await screen.findByText(blue.result.label)).toBeVisible();
   const blueTrigger = await menuTrigger(blue.task.name);
   expect(blueTrigger.textContent).toBe('秋季上新');
@@ -277,7 +277,7 @@ test('task actions open the specific form and save a rename without leaving the 
   vi.stubGlobal('fetch', fetchMock);
   const confirm = vi.spyOn(window, 'confirm');
   render(<Workspace session={session} busy={false} error={null} onLogout={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: `用快捷生成继续：${task.name}` }));
+  fireEvent.click(await screen.findByRole('button', { name: `继续制作：${task.name}` }));
 
   const prompt = await waitFor(() => {
     const field = screen.getByRole('textbox', { name: '提示词' });
@@ -323,7 +323,7 @@ test('read-only members can view the task without mutation actions', async () =>
     return Response.json([]);
   }));
   render(<Workspace session={{ ...session, permissions: ['view'] }} busy={false} error={null} onLogout={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: `用快捷生成查看：${task.name}` }));
+  fireEvent.click(await screen.findByRole('button', { name: `查看任务：${task.name}` }));
   expect(await screen.findByText(result.label)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }));
   const menu = await screen.findByRole('menu');
@@ -347,13 +347,13 @@ test('canvas leaves creation method selection to the workbench', async () => {
     return Response.json([]);
   }));
   render(<Workspace session={session} busy={false} error={null} onLogout={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: `用快捷生成继续：${red.task.name}` }));
+  fireEvent.click(await screen.findByRole('button', { name: `继续制作：${red.task.name}` }));
   await screen.findByRole('heading', { name: red.task.name, level: 2 });
   const nav = screen.getByRole('navigation', { name: '工作区' });
   fireEvent.click(within(nav).getByRole('button', { name: '画布' }));
   fireEvent.click(screen.getByRole('button', { name: '返回全部任务' }));
   expect(screen.getByRole('heading', { name: '全部任务' })).toBeVisible();
-  fireEvent.click(await screen.findByRole('button', { name: `用画布继续：${blue.task.name}` }));
+  fireEvent.click(await screen.findByRole('button', { name: `继续制作：${blue.task.name}` }));
   expect(await screen.findByRole('heading', { name: blue.task.name, level: 2 })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '更多任务操作' }));
   const actions = await screen.findByRole('menu');

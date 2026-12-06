@@ -566,11 +566,11 @@ try {
       throw new Error(`Unexpected write ${method} ${path}`);
     });
 
-    const openTask = (mode = '画布') => page
-      .getByRole('button', { name: `用${mode}继续：${task.name}` }).click();
-    const reloadTask = async (mode) => {
+    const openTask = () => page
+      .getByRole('button', { name: `继续制作：${task.name}` }).click();
+    const reloadTask = async () => {
       await page.reload();
-      await openTask(mode);
+      await openTask();
     };
     await page.goto(origin);
     await openTask();
@@ -1724,7 +1724,7 @@ try {
         ...initialDraft, entry: 'quick', purpose: 'video', video_parameters: defaultVideo,
       };
       await page.evaluate(() => localStorage.setItem('zaowu-studio-entry:studio:user', 'quick'));
-      await reloadTask('快捷生成');
+      await reloadTask();
       const quickEditor = page.getByRole('region', { name: '快捷创作' });
       await quickEditor.getByRole('textbox', { name: '提示词' }).fill('镜头跟随人物缓慢前进。');
       const quickGenerate = quickEditor.getByRole('button', { name: '生成视频' });

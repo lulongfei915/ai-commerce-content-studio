@@ -1,5 +1,5 @@
-import { DeleteOutlined, EllipsisOutlined } from '@ant-design/icons';
-import { Dropdown, Tooltip } from 'antd';
+import { EllipsisOutlined } from '@ant-design/icons';
+import { Dropdown } from 'antd';
 import { useRef, useState } from 'react';
 import { ApiError } from '../../shared/api/client';
 import { Modal } from '../../shared/ui/Modal';
@@ -20,9 +20,10 @@ const copy = {
   },
 };
 
-export function TaskLifecycleActions({ task, action, token, onChanged, onRefresh }: {
+export function TaskLifecycleActions({ task, action, disabledReason, token, onChanged, onRefresh }: {
   task: TaskListItem;
   action: TaskLifecycleAction;
+  disabledReason?: string;
   token: string;
   onChanged: (action: TaskLifecycleAction, message: string) => void;
   onRefresh: () => void;
@@ -34,8 +35,10 @@ export function TaskLifecycleActions({ task, action, token, onChanged, onRefresh
   const [stale, setStale] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const text = copy[action];
+  const earlyArchive = action === 'archive' && task.progress?.adopted < task.progress?.positions;
 
   function openConfirmation() {
+    if (disabledReason) return;
     setOpen(false);
     setError('');
     setStale(false);
@@ -62,32 +65,33 @@ export function TaskLifecycleActions({ task, action, token, onChanged, onRefresh
 
   return (
     <>
-      {action === 'delete' ? (
-        <Tooltip title={confirming ? null : text.label} trigger={['hover', 'focus']} mouseEnterDelay={0.2}>
-          <button ref={trigger} type="button" className="task-progress-delete"
-            aria-label={`${text.label}：${task.name}`} onClick={openConfirmation}>
-            <DeleteOutlined aria-hidden="true" />
-          </button>
-        </Tooltip>
-      ) : (
-        <Dropdown
-          autoFocus
-          open={open}
-          onOpenChange={setOpen}
-          placement="bottomRight"
-          trigger={['click']}
-          menu={{
-            items: [{ key: action, label: text.label }],
-            onClick: openConfirmation,
-          }}
-        >
-          <button ref={trigger} type="button" className="task-progress-more"
-            title="更多任务操作" aria-label={`更多任务操作：${task.name}`}
-            aria-haspopup="menu" aria-expanded={open}>
-            <EllipsisOutlined aria-hidden="true" />
-          </button>
-        </Dropdown>
-      )}
+      <Dropdown
+        autoFocus
+        open={open}
+        onOpenChange={setOpen}
+        placement="bottomRight"
+        trigger={['click']}
+        menu={{
+          items: [{
+            key: action,
+            label: disabledReason ? (
+              <span className="task-lifecycle-unavailable">
+                {text.label}
+                <small>{disabledReason}</small>
+              </span>
+            ) : text.label,
+            disabled: Boolean(disabledReason),
+            danger: action === 'delete',
+          }],
+          onClick: openConfirmation,
+        }}
+      >
+        <button ref={trigger} type="button" className="task-progress-more"
+          title={disabledReason || '更多任务操作'} aria-label={`更多任务操作：${task.name}`}
+          aria-haspopup="menu" aria-expanded={open}>
+          <EllipsisOutlined aria-hidden="true" />
+        </button>
+      </Dropdown>
       {confirming && (
         <Modal title={text.label} onClose={() => setConfirming(false)} busy={busy}>
           <div className="work-form">
@@ -100,6 +104,7 @@ export function TaskLifecycleActions({ task, action, token, onChanged, onRefresh
               </div>
             )}
             <p>{text.detail}</p>
+            {earlyArchive && <p className="work-muted">交付尚未配齐，归档后将停止当前任务的制作。请确认是否提前结束任务。</p>}
             {error && <p className="work-error" role="alert">{error}</p>}
             <footer className="work-actions">
               <button disabled={busy} type="button" data-initial-focus onClick={() => setConfirming(false)}>

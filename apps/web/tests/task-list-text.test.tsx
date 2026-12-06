@@ -61,6 +61,22 @@ test('a single product is shown inline without a details button', async () => {
   expect(cell.queryByRole('button')).not.toBeInTheDocument();
 });
 
+test.each([
+  [{ in_progress: 1 }, '制作中', '继续制作'],
+  [{ pending_review: 1 }, '待审核', '继续制作'],
+  [{ approved: 1 }, '待交付', '继续制作'],
+  [{ approved: 3, adopted: 3 }, '交付配齐', '查看任务'],
+] as const)('shows the current production status from progress (%s)', async (progress, status, action) => {
+  const onOpen = vi.fn();
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    items: [{ ...task, progress: { ...task.progress, ...progress } }],
+  })));
+  render(<TaskList showProgressTable onOpen={onOpen} />);
+  expect(within(await screen.findByRole('rowheader')).getByText(status)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: `${action}：${task.name}` }));
+  expect(onOpen).toHaveBeenCalledWith(task.id);
+});
+
 test('a search match takes the single visible product slot', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ items: [task], next_cursor: null })));
   render(<TaskList showProgressTable onOpen={vi.fn()} />);

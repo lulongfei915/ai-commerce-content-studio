@@ -333,7 +333,7 @@ try {
       throw new Error(`Unexpected write ${method} ${path}`);
     });
 
-    const openTask = () => page.getByRole('button', { name: `用快捷生成继续：${task.name}` }).click();
+    const openTask = () => page.getByRole('button', { name: `继续制作：${task.name}` }).click();
     await page.goto(pageOrigin, downloadsOnly ? { waitUntil: 'domcontentloaded', timeout: 120_000 } : {});
     await openTask();
     if (downloadsOnly) {
