@@ -31,7 +31,6 @@ export function ProductDetails({ product, category, onClose, onEdit, onStart }: 
     )
     .join(' · ');
   const confirmed = Boolean(product.photos.length && facts.length);
-  const tags = [color, ...specs.map(([, fact]) => fact.value)].filter(Boolean).slice(0, 3);
   const evidence = new Map<string, string[]>();
   for (const [key, fact] of facts) {
     const label = key === colorKey ? '商品颜色' : factLabel(key, category);
@@ -82,55 +81,46 @@ export function ProductDetails({ product, category, onClose, onEdit, onStart }: 
                   </button>
                 )}
               </div>
-              <p className="work-muted">{product.sku}</p>
-              {tags.length > 0 && (
-                <ul className="product-detail-tags" aria-label="商品特征">
-                  {tags.map((tag, index) => (
-                    <li key={index} title={tag}>
-                      {tag}
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <p className="product-detail-sku">SKU {product.sku}</p>
               <span className="product-status" data-confirmed={confirmed}>
                 {confirmed && <SafetyCertificateOutlined aria-hidden="true" />}
                 {confirmed ? '商品事实已确认' : '商品资料待完善'}
               </span>
             </div>
           </div>
-          <dl className="product-detail-facts">
-            <dt>所属品类</dt>
-            <dd>{category?.label ?? product.category}</dd>
-            {color && (
-              <>
-                <dt>商品颜色</dt>
-                <dd>{color}</dd>
-              </>
-            )}
-            <dt>确认规格</dt>
-            <dd>{specText || '尚未填写规格'}</dd>
-            {evidence.size > 0 && (
-              <>
-                <dt>确认依据</dt>
-                <dd>
-                  {[...evidence].map(([source, labels]) => (
-                    <div key={source}>
-                      {evidence.size > 1 ? `${labels.join('、')}：${source}` : source}
-                    </div>
-                  ))}
-                </dd>
-              </>
-            )}
-            <dt>应用边界</dt>
-            <dd>
-              {product.category === 'beauty'
-                ? '以已确认的商品资料为准，不推断未确认的成分或功效。'
-                : '保持实拍颜色、轮廓与结构，不增加未知材质或性能。'}
-            </dd>
-          </dl>
-          {confirmed && (
-            <p className="product-detail-note">这份已确认资料会作为生成与人工审核的依据。</p>
-          )}
+          <section className="product-detail-record" aria-label="已录入资料">
+            <h3>已录入资料</h3>
+            <dl className="product-detail-facts">
+              <dt>所属品类</dt>
+              <dd>{category?.label ?? product.category}</dd>
+              {color && (
+                <>
+                  <dt>商品颜色</dt>
+                  <dd>{color}</dd>
+                </>
+              )}
+              <dt>确认规格</dt>
+              <dd>{specText || <span className="work-muted">尚未填写规格</span>}</dd>
+              {evidence.size > 0 && (
+                <>
+                  <dt>确认依据</dt>
+                  <dd>
+                    {[...evidence].map(([source, labels]) => (
+                      <div key={source}>
+                        {evidence.size > 1 ? `${labels.join('、')}：${source}` : source}
+                      </div>
+                    ))}
+                  </dd>
+                </>
+              )}
+              <dt>应用边界</dt>
+              <dd>
+                {product.category === 'beauty'
+                  ? '以已确认的商品资料为准，不推断未确认的成分或功效。'
+                  : '保持实拍颜色、轮廓与结构，不增加未知材质或性能。'}
+              </dd>
+            </dl>
+          </section>
         </div>
         <footer className="product-dialog-footer">
           <button type="button" onClick={onClose}>

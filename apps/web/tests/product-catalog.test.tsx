@@ -94,6 +94,9 @@ test('shows legacy color, specs and shared evidence in the details and keeps all
   );
 
   expect(screen.getByText('所属品类')).toBeVisible();
+  expect(screen.getByText(`SKU ${product.sku}`)).toBeVisible();
+  expect(screen.getAllByText('米白', { exact: true })).toHaveLength(1);
+  expect(screen.getByRole('region', { name: '已录入资料' })).toHaveTextContent('商品确认单');
   expect(screen.getByText('商品颜色')).toBeVisible();
   expect(screen.getByText('确认规格')).toBeVisible();
   expect(screen.getByText('商品确认单')).toBeVisible();
