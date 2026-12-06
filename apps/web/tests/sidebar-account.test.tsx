@@ -36,6 +36,7 @@ test('the operator guide shows how to submit and download approved delivery', ()
   expect(steps[1]).toHaveTextContent(/快捷生成.*画布.*批量制作/);
   expect(steps[2]).toHaveTextContent(/本次交付.*选齐.*提交任务给运营主管审核/);
   expect(steps[3]).toHaveTextContent('交付清单全部通过后，可下载单件或导出交付包。');
+  expect(steps[3]).toHaveTextContent(/公司素材仅收录已批准版本.*同 SKU.*来源和版本.*单独审核/);
 });
 
 test('the supervisor guide points to review and delivery actions', () => {

@@ -41,12 +41,12 @@
   padding: 4px 8px;
   font-size: 11px;
 }
-.workspace .library-heading-actions button {
-  background: transparent;
-  border: none;
-  padding: 4px;
-  width: 32px;
-  font-size: 18px;
+.library-empty p {
+  margin: 0 0 8px;
+  color: var(--color-text-primary);
+}
+.library-empty small {
+  font-size: 12px;
 }
 .library-team {
   color: var(--work-muted);
@@ -54,7 +54,7 @@
 }
 .resource-toolbar.library-controls {
   display: grid;
-  grid-template-columns: minmax(0, 360px) 112px;
+  grid-template-columns: minmax(0, 290px) 112px;
   gap: 10px;
 }
 .workspace .library-controls .resource-search {

@@ -6,7 +6,6 @@ import {
   EyeOutlined,
   LinkOutlined,
   PlayCircleOutlined,
-  QuestionCircleOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
 import { Tooltip } from 'antd';
@@ -58,6 +57,7 @@ function CompanyResultsContent({
   review,
   session,
   current,
+  showLibraryReturn = false,
   onReturn,
   onTasks,
   onSelectTask,
@@ -68,6 +68,7 @@ function CompanyResultsContent({
   review: boolean;
   session: Session;
   current?: Task;
+  showLibraryReturn?: boolean;
   onReturn: () => void;
   onTasks?: () => void;
   onSelectTask?: (id: string) => void;
@@ -76,7 +77,6 @@ function CompanyResultsContent({
   onReferenced?: (draft: Draft) => void;
 }) {
   const [library, setLibrary] = useState(false);
-  const [libraryHelp, setLibraryHelp] = useState(false);
   const archived = current?.status === 'archived';
   const delivery = !review && !library;
   const [allTasks, setAllTasks] = useState(!current);
@@ -233,10 +233,9 @@ function CompanyResultsContent({
             </div>
           )}
         </div>
-        {library && <div className="library-heading-actions">
-          {current && <button title="返回创作" aria-label="返回创作" onClick={onReturn}><ArrowLeftOutlined /></button>}
-          <button title="公司素材使用说明" aria-label="公司素材使用说明" onClick={() => setLibraryHelp(true)}><QuestionCircleOutlined /></button>
-        </div>}
+        {library && current && showLibraryReturn && (
+          <button type="button" onClick={onReturn}><ArrowLeftOutlined aria-hidden="true" /> 返回创作</button>
+        )}
         {current && !library && !archived && (
           <button onClick={onReturn}>{review || library ? '返回创作' : '返回此任务创作'}</button>
         )}
@@ -447,7 +446,14 @@ function CompanyResultsContent({
                 </article>
               ))}
             </div>
-            {!rows.length && <p className="resource-empty">没有符合条件的公司素材</p>}
+            {!rows.length && (items.some((item) => item.status === 'approved') ? (
+              <p className="resource-empty">没有符合条件的公司素材</p>
+            ) : (
+              <div className="resource-empty library-empty">
+                <p>暂无已批准的公司素材</p>
+                <small>素材通过审核后会自动收录到公司素材。</small>
+              </div>
+            ))}
           </>
         ))}
       {selected && (review || (delivery && selected.status === 'pending_review')) && (
@@ -480,14 +486,6 @@ function CompanyResultsContent({
           detailError={detailError} onRetrySource={() => setDetailRevision((value) => value + 1)}
           onClose={() => setSelected(undefined)}
           onRefresh={() => setRevision((n) => n + 1)} />
-      )}
-      {libraryHelp && (
-        <Modal title="公司素材使用说明" onClose={() => setLibraryHelp(false)}>
-          <p>
-            公司素材仅收录已批准版本。选择同 SKU
-            的兼容草稿即可引用，来源和版本会随引用保存，新产出单独审核。
-          </p>
-        </Modal>
       )}
       {exporting && current && (
         <Modal title="核对交付包" onClose={() => setExporting(false)}>

@@ -52,6 +52,37 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('company library offers return to creation only when opened from an active workbench', async () => {
+  const { task, result } = fixture('red', '春季上新', '红色帆布鞋');
+  localStorage.setItem('zaowu-studio-task:company:person', task.id);
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.startsWith('/api/v1/tasks?')) return Response.json({ items: [task] });
+    if (url === `/api/v1/tasks/${task.id}`) return Response.json(task);
+    if (url.endsWith('/results?scope=mine')) return Response.json([result]);
+    if (url.endsWith('/adoption')) return Response.json(null);
+    return Response.json([]);
+  });
+  render(<Workspace session={session} busy={false} error={null} onLogout={vi.fn()} />);
+  const nav = within(screen.getByRole('navigation', { name: '工作区' }));
+  const openLibrary = async () => {
+    fireEvent.click(nav.getByRole('button', { name: '资产与交付' }));
+    fireEvent.click(await screen.findByRole('button', { name: '公司素材' }));
+    await screen.findByText('找到 0 份已批准素材');
+  };
+  await openLibrary();
+  await waitFor(() => expect(screen.queryByRole('button', { name: '返回创作', exact: true })).not.toBeInTheDocument());
+  fireEvent.click(nav.getByRole('button', { name: '快捷生成' }));
+  expect(await screen.findByText(result.label)).toBeVisible();
+  await openLibrary();
+  const back = screen.getByRole('button', { name: '返回创作', exact: true });
+  expect(back).toHaveTextContent('返回创作');
+  fireEvent.click(back);
+  expect(await screen.findByText(result.label)).toBeVisible();
+  fireEvent.click(nav.getByRole('button', { name: '全部任务' }));
+  await openLibrary();
+  expect(screen.queryByRole('button', { name: '返回创作', exact: true })).not.toBeInTheDocument();
+});
+
 test('switching tasks from the workbench keeps the entry and loads only the target task context', async () => {
   const red = fixture('red', '春季上新', '红色帆布鞋');
   const blue = fixture('blue', '秋季上新 · 主图、详情素材 · 2026-11-29', '蓝色帆布鞋');

@@ -42,6 +42,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('an empty company library explains which assets are included', async () => {
+  vi.stubGlobal('fetch', async () => Response.json([]));
+  render(<CompanyResults review={false} session={session} onReturn={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: '公司素材' }));
+  expect(await screen.findByText('暂无已批准的公司素材')).toBeVisible();
+  expect(screen.getByText('素材通过审核后会自动收录到公司素材。')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '公司素材使用说明' })).not.toBeInTheDocument();
+});
+
 test('company library searches business names and filters approved assets by type', async () => {
   const image = {
     version_id: 'image', task_id: 'previous-task', task_name: '春季上新',

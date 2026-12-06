@@ -57,6 +57,7 @@ export function Workspace({
   const [entry, setEntry] = useState(() => readEntry(session));
   const [feedback, feedbackHolder] = message.useMessage();
   const [view, setView] = useState<View>('tasks');
+  const [assetReturnEntry, setAssetReturnEntry] = useState<CreationEntry>();
   const workbench = isCreationEntry(view);
   const [navigationOpen, setNavigationOpen] = useState(false);
   const { collapsed, mobile, toggle } = useSidebarLayout();
@@ -186,6 +187,7 @@ export function Workspace({
       return;
     }
     if (view !== next && !canLeave()) return;
+    setAssetReturnEntry(next === 'assets' && isCreationEntry(view) && current ? view : undefined);
     canvasEntry.current?.cancel();
     canvasEntry.current = undefined;
     const nextEntry = isCreationEntry(next);
@@ -221,6 +223,7 @@ export function Workspace({
     void getTask(id, request.signal)
       .then((task) => {
         if (!request.signal.aborted) {
+          setAssetReturnEntry(undefined);
           if (task.status === 'archived') {
             forgetTask(session, id);
             if (current?.id === id) setCurrent(undefined);
@@ -440,7 +443,8 @@ export function Workspace({
             review={view === 'reviews'}
             session={session}
             current={archivedDelivery ?? current}
-            onReturn={() => navigate(entry)}
+            showLibraryReturn={!!assetReturnEntry}
+            onReturn={() => navigate(assetReturnEntry ?? entry)}
             onTasks={() => navigate('tasks')}
             onSelectTask={archivedDelivery ? undefined : (id) => openTask(id, 'assets')}
             onCreatePosition={(position) => navigate('quick', position)}

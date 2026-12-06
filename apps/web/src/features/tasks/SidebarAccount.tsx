@@ -91,6 +91,7 @@ export function SidebarAccount({
             <p>在「资产与交付 → 本次交付」，按 SKU 查看配齐进度。
               {canDownload && (sharedStudio ? ' 交付清单全部通过后，可下载单件或导出交付包。'
                 : ' 有已采用的版本即可导出交付包。')}</p>
+            <p>公司素材仅收录已批准版本。{canCreate && '选择同 SKU 的兼容草稿即可引用，来源和版本会随引用保存，新产出单独审核。'}</p>
           </li>
         </ol>
       </Modal>
