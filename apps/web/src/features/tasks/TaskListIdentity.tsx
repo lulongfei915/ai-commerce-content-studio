@@ -1,19 +1,19 @@
-import { InfoCircleOutlined } from '@ant-design/icons';
 import { Popover } from 'antd';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 
-const detailsLabel = '完整任务和商品信息';
+const detailsLabel = '关联商品';
 
-export function TaskListIdentity({ name, status, products, actionNote }: {
+export function TaskListIdentity({ name, status, products }: {
   name: string;
   status: string;
   products: string[];
-  actionNote?: string;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLElement>(null);
   const [productLabel] = products;
+  const additionalProducts = products.length - 1;
 
   function onEscape(event: KeyboardEvent) {
     if (!open || event.key !== 'Escape') return;
@@ -31,33 +31,29 @@ export function TaskListIdentity({ name, status, products, actionNote }: {
       {productLabel && (
         <div className="task-progress-product work-muted">
           <span className="task-progress-ellipsis" title={productLabel}>{productLabel}</span>
-          {products.length > 1 && (
-            <span className="task-progress-product-count" aria-label={`另有 ${products.length - 1} 件商品`}>
-              +{products.length - 1}
-            </span>
+          {additionalProducts > 0 && (
+            <Popover trigger="click" placement="bottomLeft" open={open} onOpenChange={setOpen}
+              afterOpenChange={(visible) => {
+                if (visible) panel.current?.focus({ preventScroll: true });
+              }}
+              destroyOnHidden align={{ overflow: { shiftX: true, shiftY: true } }}
+              content={(
+                <section ref={panel} id={panelId} className="task-progress-details"
+                  aria-label={detailsLabel} tabIndex={-1} onKeyDown={onEscape}>
+                  <ul>
+                    {products.map((product, index) => <li key={index}>{product}</li>)}
+                  </ul>
+                </section>
+              )}>
+              <button ref={trigger} type="button" className="task-progress-product-count"
+                title={`查看${detailsLabel}`} aria-label={`查看${detailsLabel}（另有 ${additionalProducts} 件）`}
+                aria-expanded={open} aria-controls={open ? panelId : undefined} onKeyDown={onEscape}>
+                +{additionalProducts}
+              </button>
+            </Popover>
           )}
         </div>
       )}
-      <Popover trigger="click" placement="bottomLeft" open={open} onOpenChange={setOpen}
-        destroyOnHidden align={{ overflow: { shiftX: true, shiftY: true } }}
-        content={(
-          <section id={panelId} className="task-progress-details" aria-label={detailsLabel}
-            tabIndex={0} onKeyDown={onEscape}>
-            <strong>{name}</strong>
-            {products.length > 0 && (
-              <ul aria-label="关联商品">
-                {products.map((product) => <li key={product}>{product}</li>)}
-              </ul>
-            )}
-            {actionNote && <p className="task-progress-action-note">{actionNote}</p>}
-          </section>
-        )}>
-        <button ref={trigger} type="button" className="task-progress-details-trigger"
-          title={`查看${detailsLabel}`} aria-label={`查看${detailsLabel}：${name}`}
-          aria-expanded={open} aria-controls={open ? panelId : undefined} onKeyDown={onEscape}>
-          <InfoCircleOutlined aria-hidden="true" />
-        </button>
-      </Popover>
     </div>
   );
 }

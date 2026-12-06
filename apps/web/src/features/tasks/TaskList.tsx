@@ -136,15 +136,15 @@ export function TaskList({
       const lifecycleAction = task.lifecycle_action;
       const canChange = lifecycleAction && lifecycleAction !== 'blocked';
       const reason = task.lifecycle_reason && unavailableCopy[task.lifecycle_reason];
+      const actionNote = lifecycle && !canChange
+        ? (lifecycleAction === 'blocked' ? '有未完成事项' : reason || '暂无可用操作')
+        : undefined;
       const values = [contents || '—', progress?.in_progress, progress?.pending_review,
         progress?.approved, progress && `${progress.adopted}/${progress.positions}`];
       return (
         <tr key={task.id} role="row">
           <th scope="row" role="rowheader">
-            <TaskListIdentity name={task.name} status={status} products={ordered.map(productLabel)}
-              actionNote={lifecycle && !canChange
-                ? (lifecycleAction === 'blocked' ? '有未完成事项' : reason || '暂无可用操作')
-                : undefined} />
+            <TaskListIdentity name={task.name} status={status} products={ordered.map(productLabel)} />
           </th>
           {columns.map((label, index) => (
             <td key={label} role="cell">
@@ -164,6 +164,7 @@ export function TaskList({
                     page.reload();
                   }} />
               )}
+              {actionNote && <p className="task-progress-action-note">{actionNote}</p>}
             </div>
           </td>
         </tr>

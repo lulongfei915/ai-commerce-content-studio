@@ -24,7 +24,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('the task table keeps the summary short and discloses the complete name and products', async () => {
+test('the product count opens the full list of associated products', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ items: [task], next_cursor: null })));
   render(<TaskList showProgressTable onOpen={vi.fn()} />);
 
@@ -32,18 +32,33 @@ test('the task table keeps the summary short and discloses the complete name and
   expect(within(cell).getByRole('heading')).toHaveTextContent(task.name);
   expect(within(cell).getByText('草稿')).toBeVisible();
   expect(within(cell).getByText('咖啡杯 · 001')).toBeVisible();
-  expect(within(cell).getByText('+2')).toBeVisible();
   expect(within(cell).queryByText(/PRESET-/)).not.toBeInTheDocument();
 
-  const details = within(cell).getByRole('button', { name: /查看完整任务和商品信息/ });
+  const details = within(cell).getByRole('button', { name: '查看关联商品（另有 2 件）' });
+  expect(details).toHaveTextContent('+2');
+  expect(details).toHaveAttribute('aria-expanded', 'false');
+  details.focus();
   fireEvent.click(details);
   expect(details).toHaveAttribute('aria-expanded', 'true');
-  const panel = await screen.findByRole('region', { name: '完整任务和商品信息' });
-  await waitFor(() => expect(within(panel).getByText(task.name)).toBeVisible());
+  const panel = await screen.findByRole('region', { name: '关联商品' });
+  await waitFor(() => expect(panel).toHaveFocus());
+  expect(within(panel).getByText('咖啡杯 · 001')).toBeVisible();
   expect(within(panel).getByText('预设验收样品 · PRESET-1795768523963')).toBeVisible();
   expect(within(panel).getByText('礼盒 · GIFT-001')).toBeVisible();
-  fireEvent.keyDown(details, { key: 'Escape' });
+  fireEvent.keyDown(panel, { key: 'Escape' });
   expect(details).toHaveAttribute('aria-expanded', 'false');
+  expect(details).toHaveFocus();
+});
+
+test('a single product is shown inline without a details button', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    items: [{ ...task, products: products.slice(0, 1) }], next_cursor: null,
+  })));
+  render(<TaskList showProgressTable onOpen={vi.fn()} />);
+
+  const cell = within(await screen.findByRole('rowheader'));
+  expect(cell.getByText('咖啡杯 · 001')).toBeVisible();
+  expect(cell.queryByRole('button')).not.toBeInTheDocument();
 });
 
 test('a search match takes the single visible product slot', async () => {

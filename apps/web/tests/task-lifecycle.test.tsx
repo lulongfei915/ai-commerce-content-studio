@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import type { Session } from '../src/features/auth/session';
@@ -24,7 +24,7 @@ test.each([
   ['not_task_owner', '仅任务负责人或主管可归档或删除'],
   ['task_delivery_incomplete', '交付未完成。需要提前结束任务时，请联系主管归档'],
   [null, '暂无可用操作'],
-])('shows the restriction in task details without a row action (%s)', async (reason, label) => {
+])('shows the restriction alongside the primary action (%s)', async (reason, label) => {
   const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
     items: [{
       id: 'draft', name: '咖啡杯', status: 'draft', version: 1,
@@ -40,11 +40,12 @@ test.each([
     onViewArchived: vi.fn(), onChanged: vi.fn(),
   }} />);
 
-  fireEvent.click(await screen.findByRole('button', { name: '查看完整任务和商品信息：咖啡杯' }));
+  const open = await screen.findByRole('button', { name: '继续创作：咖啡杯' });
+  const note = screen.getByText(label);
+  expect(note).toBeVisible();
+  expect(note.closest('td')).toBe(open.closest('td'));
   expect(screen.queryByRole('button', { name: /更多任务操作/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /删除草稿/ })).not.toBeInTheDocument();
-  const details = await screen.findByRole('region', { name: '完整任务和商品信息' });
-  await waitFor(() => expect(within(details).getByText(label)).toBeVisible());
   expect(request.mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true);
 });
 
@@ -143,9 +144,9 @@ test('task rows confirm lifecycle changes and preserve the empty table after the
     fireEvent.click(within(row).getByRole('button', { name: `更多任务操作：${name}` }));
     return screen.findByRole('menuitem', { name: action });
   }
-  fireEvent.click(await screen.findByRole('button', { name: '查看完整任务和商品信息：制作中任务' }));
-  expect(screen.queryByRole('button', { name: '更多任务操作：制作中任务' })).not.toBeInTheDocument();
-  await waitFor(() => expect(screen.getByText('有未完成事项')).toBeVisible());
+  const blockedRow = within(await within(table()).findByRole('row', { name: /制作中任务/ }));
+  expect(blockedRow.queryByRole('button', { name: /更多任务操作/ })).not.toBeInTheDocument();
+  expect(blockedRow.getByText('有未完成事项')).toBeVisible();
   expect(writes).not.toHaveBeenCalled();
   const draftRow = await within(table()).findByRole('row', { name: /误建草稿/ });
   const deleteDraft = within(draftRow).getByRole('button', { name: '删除草稿：误建草稿' });
