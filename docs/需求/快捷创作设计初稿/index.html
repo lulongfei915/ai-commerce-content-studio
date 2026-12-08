@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>快捷生成 · 造物 Studio</title>
+  <link rel="stylesheet" href="studio.css">
+  <script src="studio.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="index.html">
+        <img src="../../../apps/web/src/features/tasks/studio-mark.svg" alt="" width="38" height="38">
+        <span><strong>造物</strong><small>STUDIO</small></span>
+      </a>
+      <nav aria-label="工作区">
+        <span data-icon="list">全部任务</span>
+        <button type="button" class="current" aria-current="page" data-home data-icon="zap">快捷生成</button>
+        <span data-icon="nodes">画布</span>
+        <span data-icon="grid">批量制作</span>
+        <hr>
+        <span data-icon="bag">商品资料</span>
+        <button type="button" data-gallery data-icon="gallery">案例灵感</button>
+        <span data-icon="box">资产与交付</span>
+      </nav>
+      <div class="member"><span class="avatar">T</span><span><strong>运营成员</strong><small>普通运营</small></span></div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div class="breadcrumbs"><span>全部任务</span><span data-icon="chevron"></span><strong>快捷生成</strong></div>
+        <span class="prototype-label">交互设计稿</span>
+      </header>
+      <div class="content">
+        <header class="heading">
+          <div>
+            <h1>快捷生成</h1>
+            <div class="task">
+              <img src="../../../prototype/assets/sneaker-white.jpg" alt="">
+              <strong>轻量跑鞋</strong><span class="task-divider"></span><span class="sku">SHOE-023</span>
+              <span class="task-state">制作中</span>
+            </div>
+          </div>
+          <button class="button quiet review" type="button" data-review><span data-icon="shield"></span>交付与送审<span data-icon="chevron"></span></button>
+        </header>
+
+        <div class="purpose-row">
+          <div class="filters" id="purposes" aria-label="制作内容">
+            <button class="filter" data-purpose="main" aria-pressed="false">商品主图</button>
+            <button class="filter" data-purpose="detail" aria-pressed="true">详情素材</button>
+            <button class="filter" data-purpose="video" aria-pressed="false">带货视频</button>
+          </div>
+          <span class="draft-state" id="draft-state"><span></span>待生成</span>
+        </div>
+        <section class="composer" aria-label="创作编辑器">
+          <div class="editor-head">
+            <label for="prompt">提示词</label>
+            <span id="source-name" class="source-name" hidden></span>
+          </div>
+          <textarea id="prompt" spellcheck="false" placeholder="描述商品、画面和想突出的卖点，或从下方选择模板。"></textarea>
+          <div id="attachments" class="attachments" aria-label="生成素材"></div>
+          <div class="composer-bar">
+            <div class="parameters">
+              <button class="icon-button add" type="button" data-add aria-label="添加素材" title="添加素材" data-icon="plus"></button>
+              <span class="parameter media" id="medium"><span data-icon="image"></span>图片生成</span>
+              <span class="parameter model" id="model">Seedream 5.5</span>
+              <span class="parameter specs" id="specs">1:1 <i></i> 2K <i></i> 1 张</span>
+            </div>
+            <button class="button primary generate" id="generate" type="button" disabled><span data-icon="arrow-right"></span><span>生成图片</span></button>
+          </div>
+        </section>
+        <div class="shortcuts">
+          <div class="preset-group">
+            <span class="shortcut-label">快捷模板</span>
+            <div class="preset-buttons" id="presets"></div>
+          </div>
+          <div class="entry-group">
+            <button class="button quiet" type="button" data-tools><span data-icon="wrench"></span>快捷工具</button>
+            <button class="button accent" type="button" data-gallery><span data-icon="gallery"></span>精选案例<span data-icon="chevron"></span></button>
+          </div>
+        </div>
+
+        <section class="results" aria-labelledby="results-title">
+          <div class="results-header">
+            <div class="results-heading"><h2 id="results-title">创作结果</h2><span class="count" id="count">0</span></div>
+            <div class="result-actions">
+              <button class="button quiet" id="compare" disabled><span data-icon="columns"></span>对比</button>
+              <button class="button quiet" id="download" disabled><span data-icon="download"></span>下载</button>
+            </div>
+          </div>
+          <div class="results-content" id="results-content"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <dialog id="drawer" class="drawer" aria-labelledby="drawer-title"></dialog>
+  <dialog id="decision" class="decision" aria-labelledby="decision-title"></dialog>
+  <div id="toast" class="toast" role="status" hidden><span data-icon="check"></span><span id="toast-text"></span><button type="button" id="undo" hidden>撤销</button></div>
+</body>
+</html>

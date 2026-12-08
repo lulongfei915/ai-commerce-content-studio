@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>快捷工具 · 局部设计稿</title>
+<style>
+  :root { color-scheme:dark; font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+    --bg:#121212; --surface:#1e1e1e; --inset:#191919; --line:#343434; --muted:#aaa; --text:#f7f7f7; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); padding:20px; }
+  button,select,input,textarea { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  :focus-visible { outline:2px solid #f7f7f7; outline-offset:2px; }
+  p,h1,h2,h3,figure { margin:0; }
+  [hidden] { display:none !important; }
+  .demo-context,.entry { width:min(100%,920px); margin:0 auto; }
+  .demo-context { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-bottom:16px; color:var(--muted); }
+  .demo-context .control { width:auto; }
+  .entry { min-height:50px; padding:8px 12px; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; border-bottom:1px solid var(--line); }
+  .entry-presets,.entry-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  .entry-actions { padding-inline-start:12px; border-inline-start:1px solid var(--line); }
+  .entry .preset,.entry .entry-button { display:inline-flex; align-items:center; gap:7px; min-height:32px; border-radius:16px; white-space:nowrap; }
+  .entry .preset { padding:3px 11px 3px 4px; background:#242424; }
+  .entry .preset img { width:32px; height:24px; border-radius:12px; object-fit:cover; }
+  .entry .entry-button { padding:0 10px; background:#181818; border:1px solid #313131; color:#c4c4c4; }
+  button.entry-button:hover,.entry-button[aria-expanded="true"] { background:#242424; color:var(--text); }
+  .entry .anticon { display:inline-flex; align-items:center; flex:none; }
+  .entry svg { width:15px; height:15px; }
+  .menu-anchor { position:relative; }
+  .tool-menu { position:absolute; z-index:1; top:calc(100% + 8px); right:0; width:176px; padding:4px; border:1px solid #3e3e3e;
+    border-radius:8px; background:#242424; box-shadow:0 8px 20px #0007; }
+  .tool-menu button { display:flex; align-items:center; gap:9px; width:100%; min-height:34px; padding:0 9px; text-align:left; border:0; border-radius:5px; background:none; }
+  .tool-menu button:hover,.tool-menu button:focus-visible { background:#343434; outline-offset:-2px; }
+  .drawer { width:min(calc(100% - 32px),840px); max-width:none; max-height:calc(100dvh - 32px); margin:auto; padding:0;
+    overflow:hidden; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); }
+  .drawer[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto; }
+  .drawer::backdrop { background:#0009; }
+  .top,.footer { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 20px; }
+  .top { border-bottom:1px solid var(--line); }
+  .heading,.footer-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  h1 { font-size:18px; font-weight:600; }
+  h2 { font-size:15px; font-weight:600; }
+  h3 { font-size:13px; font-weight:600; }
+  .muted,.label { color:var(--muted); font-size:12px; }
+  .secondary:hover,.close:hover { background:#2a2a2a; }
+  .work { min-width:0; overflow:auto; overscroll-behavior:contain; }
+  .content { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr); align-items:start; gap:16px; padding:12px 18px 18px; }
+  .drawer[data-layout="picker"] { width:min(calc(100% - 32px),440px); }
+  .content[data-layout="picker"],.content[data-layout="source"] { grid-template-columns:minmax(0,1fr); padding:14px 18px 16px; }
+  .drawer[data-reflection] { width:min(calc(100% - 32px),656px); height:min(404px,calc(100dvh - 32px)); }
+  .drawer[data-reflection] .top,.drawer[data-reflection] .footer { padding:10px 16px; min-height:57px; }
+  .drawer[data-reflection] .footer-actions { gap:6px; }
+  .drawer[data-reflection] .status { flex:1 1 100px; min-width:0; }
+  .drawer[data-reflection] .status:empty { display:none; }
+  .drawer[data-reflection] .content { padding:14px 16px; }
+  .drawer[data-reflection] .content[data-layout="picker"] { gap:0; }
+  .content[data-layout="advice"] { grid-template-columns:minmax(0,186px) minmax(0,1fr); gap:14px; }
+  .content[data-layout="advice"] .frame { height:120px; }
+  .drawer[data-reflection] .content[data-layout="source"] { gap:8px; }
+  .drawer[data-reflection] .content[data-layout="source"] .frame { height:202px; }
+  .drawer[data-reflection] .content[data-layout="source"] .visual:has(.source-picker) .frame { height:112px; }
+  .content[data-layout="advice"] textarea { height:172px; min-height:115px; resize:none; padding:9px 10px; }
+  .drawer[data-reflection] .file-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 8px; }
+  .drawer[data-reflection] .file-info { display:grid; gap:2px; }
+  .drawer[data-reflection] .file-info .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .drawer[data-reflection] .file-info .label { display:none; }
+  .drawer[data-reflection] .file-row button { white-space:nowrap; }
+  .content[data-layout="advice"] .file-row { grid-template-columns:minmax(0,1fr); }
+  .content[data-layout="advice"] .file-row button { justify-self:start; min-height:30px; }
+  .dropzone { display:grid; place-items:center; min-height:196px; padding:16px 12px; border:1px dashed #565656; border-radius:8px; background:#191919; }
+  .dropzone[data-drag] { border-color:#aaa; background:#292929; }
+  .drop-body { display:grid; justify-items:center; text-align:center; gap:6px; }
+  .drop-body .source-actions { justify-content:center; margin-top:4px; }
+  .drop-body .anticon { display:flex; color:#c4c4c4; margin-bottom:2px; }
+  .drop-body svg { width:24px; height:24px; }
+  .dropzone + .current-picker { padding-top:0; border:0; }
+  .reflection-wait { padding:6px 0; }
+  .content[data-comparison] { grid-template-columns:minmax(0,1fr); gap:10px; }
+  .content[data-comparison] .settings { display:flex; flex-wrap:wrap; align-items:baseline; gap:5px 12px; }
+  .visual,.settings,.result { min-width:0; display:grid; gap:9px; }
+  .setting { display:grid; gap:6px; }
+  .setting:empty { display:none; }
+  .frame { position:relative; display:grid; place-items:center; min-width:0; height:272px; overflow:hidden; background:var(--inset); border:1px solid var(--line); border-radius:8px; }
+  .frame img,.frame video { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:contain; }
+  .frame.drawing img { object-fit:contain; }
+  .frame video { background:var(--inset); }
+  .frame canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:crosshair; }
+  .frame canvas[aria-disabled="true"] { pointer-events:none; }
+  .comparison { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  .comparison .frame { height:244px; }
+  .comparison figure { display:grid; gap:4px; }
+  .frame.cut img { clip-path:polygon(27.3% 46.6%,27.7% 44.6%,29.8% 42.3%,34.0% 39.8%,36.6% 38.0%,38.8% 34.7%,41.6% 31.2%,44.5% 28.1%,47.2% 25.1%,49.9% 22.0%,51.6% 18.7%,52.8% 17.7%,53.9% 18.5%,55.2% 21.4%,56.4% 23.4%,58.1% 24.8%,60.1% 25.5%,61.8% 25.3%,62.7% 22.6%,63.6% 19.9%,64.6% 18.5%,65.7% 18.5%,66.9% 19.9%,67.6% 23.4%,68.4% 26.9%,69.1% 30.2%,69.5% 33.9%,70.2% 36.6%,70.8% 38.0%,71.4% 40.0%,71.9% 41.9%,71.5% 43.7%,70.3% 45.8%,68.3% 47.2%,65.6% 48.3%,62.2% 49.1%,59.2% 49.9%,56.3% 49.9%,54.4% 50.9%,51.0% 52.6%,47.5% 53.8%,43.6% 54.6%,39.4% 55.0%,34.9% 54.8%,31.6% 54.0%,29.3% 52.6%,28.0% 50.9%,27.2% 48.9%); }
+  .source-row { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+  .name { min-width:0; overflow-wrap:anywhere; }
+  .source-row .secondary { margin-left:auto; }
+  .file-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; }
+  .file-row .file-info { flex:1 1 130px; min-width:0; }
+  .file-row .name { display:block; }
+  .file-row .media-meta:empty { display:none; }
+  .source-picker { display:grid; gap:8px; }
+  .source-actions { display:flex; flex-wrap:wrap; gap:6px; }
+  .current-picker { display:grid; gap:8px; padding-top:8px; border-top:1px solid var(--line); }
+  .source-feedback:empty { display:none; }
+  .source-feedback[data-error] { color:#ffaca5; }
+  .visual .current-picker .source-row .secondary { margin-left:0; }
+  .secondary,.primary,.close { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:34px; padding:0 10px; border:1px solid #454545; border-radius:6px; background:transparent; }
+  .close { width:36px; padding:0; font-size:22px; color:#ccc; border-color:transparent; }
+  .primary { color:#121212; background:#fff; border-color:#fff; font-weight:600; }
+  button:disabled { cursor:default; opacity:.48; }
+  .control { width:100%; min-height:34px; padding:5px 8px; border:1px solid #454545; border-radius:6px; background:#252525; }
+  textarea.control { min-height:145px; resize:vertical; line-height:1.6; }
+  .section-line { border-top:1px solid var(--line); padding-top:10px; }
+  .local-modes { display:flex; flex-wrap:wrap; gap:6px; }
+  .local-modes [aria-pressed="true"] { background:#343434; border-color:#858585; }
+  .editor-instruction textarea.control { min-height:106px; }
+  .replacement-list { display:grid; gap:6px; }
+  .replacement-row { display:grid; grid-template-columns:2.2em minmax(0,1fr) auto 30px; align-items:center; gap:6px; min-height:36px; }
+  .replacement-row .secondary { white-space:nowrap; }
+  .replacement-row .remove-replacement { grid-column:4; width:30px; padding:0; font-size:18px; }
+  .demo-prompt { width:min(100%,920px); margin:16px auto; }
+  .demo-prompt textarea { margin-top:6px; }
+  .prompt-choice { display:flex; flex-wrap:wrap; gap:6px; }
+  .replacement-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  .reference-action { justify-self:start; }
+  .shot-summary summary { color:#c4c4c4; padding:4px 0; cursor:pointer; }
+  .shot-summary[open] summary { margin-bottom:6px; }
+  .cliplist { display:grid; gap:6px; margin:0; padding:0; list-style:none; }
+  .cliplist li { display:grid; grid-template-columns:64px minmax(0,1fr); gap:7px; padding:7px 8px; border-radius:6px; background:#252525; }
+  .footer { border-top:1px solid var(--line); flex-wrap:wrap; }
+  .footer-actions { margin-inline-start:auto; }
+  @media(max-width:600px) {
+    body { padding:8px; }
+    .entry-actions { padding-inline-start:0; border:0; }
+    .drawer { width:calc(100% - 16px); max-height:calc(100dvh - 16px); }
+    .top,.footer,.content { padding-inline:12px; }
+    .content { grid-template-columns:minmax(0,1fr); gap:14px; }
+    .content[data-layout="advice"] { grid-template-columns:minmax(0,1fr); }
+    .content[data-layout="advice"] .settings { grid-row:1; }
+    .drawer[data-reflection] { width:calc(100% - 16px); height:min(490px,calc(100dvh - 16px)); max-height:calc(100dvh - 16px); }
+    .drawer[data-reflection] .content { padding-inline:12px; }
+    .content[data-layout="advice"] .frame { height:112px; }
+    .content[data-layout="advice"] textarea { height:124px; }
+    .content[data-layout="advice"] .file-row { grid-template-columns:minmax(0,1fr) auto; }
+    .drawer[data-reflection] .footer { gap:4px 6px; }
+    .drawer[data-reflection] .footer-actions { justify-content:flex-end; }
+    .drawer[data-reflection] .status { flex:1 1 100%; }
+    .frame,.comparison .frame { height:190px; }
+  }
+  @media(pointer:coarse) { button,select { min-height:44px !important; } .local-modes .secondary { padding-inline:7px; } }
+</style>
+<label class="demo-context">设计稿场景
+  <select class="control" id="demo-media"><option value="image">图片 · 详情素材</option><option value="video">视频 · 带货视频</option></select>
+</label>
+<div class="entry" aria-label="编辑器下方入口">
+  <div class="entry-presets" aria-hidden="true"></div>
+  <div class="entry-actions">
+    <span class="entry-button case-label" aria-hidden="true"></span>
+    <div class="menu-anchor">
+      <button type="button" class="entry-button trigger" aria-haspopup="menu" aria-expanded="false" aria-controls="tool-menu"><span class="trigger-icon"></span>快捷工具</button>
+      <div id="tool-menu" class="tool-menu" role="menu" aria-label="快捷工具" hidden></div>
+    </div>
+  </div>
+</div>
+<div class="demo-prompt" hidden>
+  <label>提示词框（示意）<textarea class="control" id="demo-prompt"></textarea></label>
+</div>
+<dialog class="drawer" aria-labelledby="title">
+  <header class="top"><div class="heading"><h1 id="title"></h1><span class="muted context"></span></div><button type="button" class="close" aria-label="关闭">×</button></header>
+  <section class="work" aria-label="工具工作区">
+    <div class="content">
+      <section class="visual" aria-label="素材预览"></section>
+      <section class="settings" aria-label="工具输入和结果"></section>
+    </div>
+  </section>
+  <footer class="footer"><p class="muted status" role="status"></p><div class="footer-actions"></div></footer>
+  <input class="file" type="file" hidden aria-label="选择本地素材">
+  <input class="replacement-file" type="file" hidden aria-label="选择替换素材">
+  <input class="reference-file" type="file" hidden aria-label="添加编辑参考素材">
+</dialog>
+<template id="icon-ScanOutlined"><span role="img" aria-label="scan" aria-hidden="true" class="anticon anticon-scan"><svg viewBox="64 64 896 896" focusable="false" data-icon="scan" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M136 384h56c4.4 0 8-3.6 8-8V200h176c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H196c-37.6 0-68 30.4-68 68v180c0 4.4 3.6 8 8 8zm512-184h176v176c0 4.4 3.6 8 8 8h56c4.4 0 8-3.6 8-8V196c0-37.6-30.4-68-68-68H648c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zM376 824H200V648c0-4.4-3.6-8-8-8h-56c-4.4 0-8 3.6-8 8v180c0 37.6 30.4 68 68 68h180c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm512-184h-56c-4.4 0-8 3.6-8 8v176H648c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h180c37.6 0 68-30.4 68-68V648c0-4.4-3.6-8-8-8zm16-164H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8z"></path></svg></span></template>
+<template id="icon-ScissorOutlined"><span role="img" aria-label="scissor" aria-hidden="true" class="anticon anticon-scissor"><svg viewBox="64 64 896 896" focusable="false" data-icon="scissor" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M567.1 512l318.5-319.3c5-5 1.5-13.7-5.6-13.7h-90.5c-2.1 0-4.2.8-5.6 2.3l-273.3 274-90.2-90.5c12.5-22.1 19.7-47.6 19.7-74.8 0-83.9-68.1-152-152-152s-152 68.1-152 152 68.1 152 152 152c27.7 0 53.6-7.4 75.9-20.3l90 90.3-90.1 90.3A151.04 151.04 0 00288 582c-83.9 0-152 68.1-152 152s68.1 152 152 152 152-68.1 152-152c0-27.2-7.2-52.7-19.7-74.8l90.2-90.5 273.3 274c1.5 1.5 3.5 2.3 5.6 2.3H880c7.1 0 10.7-8.6 5.6-13.7L567.1 512zM288 370c-44.1 0-80-35.9-80-80s35.9-80 80-80 80 35.9 80 80-35.9 80-80 80zm0 444c-44.1 0-80-35.9-80-80s35.9-80 80-80 80 35.9 80 80-35.9 80-80 80z"></path></svg></span></template>
+<template id="icon-ExpandOutlined"><span role="img" aria-label="expand" aria-hidden="true" class="anticon anticon-expand"><svg viewBox="64 64 896 896" focusable="false" data-icon="expand" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M342 88H120c-17.7 0-32 14.3-32 32v224c0 8.8 7.2 16 16 16h48c8.8 0 16-7.2 16-16V168h174c8.8 0 16-7.2 16-16v-48c0-8.8-7.2-16-16-16zm578 576h-48c-8.8 0-16 7.2-16 16v176H682c-8.8 0-16 7.2-16 16v48c0 8.8 7.2 16 16 16h222c17.7 0 32-14.3 32-32V680c0-8.8-7.2-16-16-16zM342 856H168V680c0-8.8-7.2-16-16-16h-48c-8.8 0-16 7.2-16 16v224c0 17.7 14.3 32 32 32h222c8.8 0 16-7.2 16-16v-48c0-8.8-7.2-16-16-16zM904 88H682c-8.8 0-16 7.2-16 16v48c0 8.8 7.2 16 16 16h174v176c0 8.8 7.2 16 16 16h48c8.8 0 16-7.2 16-16V120c0-17.7-14.3-32-32-32z"></path></svg></span></template>
+<template id="icon-HighlightOutlined"><span role="img" aria-label="highlight" aria-hidden="true" class="anticon anticon-highlight"><svg viewBox="64 64 896 896" focusable="false" data-icon="highlight" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M957.6 507.4L603.2 158.2a7.9 7.9 0 00-11.2 0L353.3 393.4a8.03 8.03 0 00-.1 11.3l.1.1 40 39.4-117.2 115.3a8.03 8.03 0 00-.1 11.3l.1.1 39.5 38.9-189.1 187H72.1c-4.4 0-8.1 3.6-8.1 8V860c0 4.4 3.6 8 8 8h344.9c2.1 0 4.1-.8 5.6-2.3l76.1-75.6 40.4 39.8a7.9 7.9 0 0011.2 0l117.1-115.6 40.1 39.5a7.9 7.9 0 0011.2 0l238.7-235.2c3.4-3 3.4-8 .3-11.2zM389.8 796.2H229.6l134.4-133 80.1 78.9-54.3 54.1zm154.8-62.1L373.2 565.2l68.6-67.6 171.4 168.9-68.6 67.6zM713.1 658L450.3 399.1 597.6 254l262.8 259-147.3 145z"></path></svg></span></template>
+<template id="icon-CopyOutlined"><span role="img" aria-label="copy" aria-hidden="true" class="anticon anticon-copy"><svg viewBox="64 64 896 896" focusable="false" data-icon="copy" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M832 64H296c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h496v688c0 4.4 3.6 8 8 8h56c4.4 0 8-3.6 8-8V96c0-17.7-14.3-32-32-32zM704 192H192c-17.7 0-32 14.3-32 32v530.7c0 8.5 3.4 16.6 9.4 22.6l173.3 173.3c2.2 2.2 4.7 4 7.4 5.5v1.9h4.2c3.5 1.3 7.2 2 11 2H704c17.7 0 32-14.3 32-32V224c0-17.7-14.3-32-32-32zM350 856.2L263.9 770H350v86.2zM664 888H414V746c0-22.1-17.9-40-40-40H232V264h432v624z"></path></svg></span></template>
+<template id="icon-ToolOutlined"><span role="img" aria-label="tool" aria-hidden="true" class="anticon anticon-tool"><svg viewBox="64 64 896 896" focusable="false" data-icon="tool" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M876.6 239.5c-.5-.9-1.2-1.8-2-2.5-5-5-13.1-5-18.1 0L684.2 409.3l-67.9-67.9L788.7 169c.8-.8 1.4-1.6 2-2.5 3.6-6.1 1.6-13.9-4.5-17.5-98.2-58-226.8-44.7-311.3 39.7-67 67-89.2 162-66.5 247.4l-293 293c-3 3-2.8 7.9.3 11l169.7 169.7c3.1 3.1 8.1 3.3 11 .3l292.9-292.9c85.5 22.8 180.5.7 247.6-66.4 84.4-84.5 97.7-213.1 39.7-311.3zM786 499.8c-58.1 58.1-145.3 69.3-214.6 33.6l-8.8 8.8-.1-.1-274 274.1-79.2-79.2 230.1-230.1s0 .1.1.1l52.8-52.8c-35.7-69.3-24.5-156.5 33.6-214.6a184.2 184.2 0 01144-53.5L537 318.9a32.05 32.05 0 000 45.3l124.5 124.5a32.05 32.05 0 0045.3 0l132.8-132.8c3.7 51.8-14.4 104.8-53.6 143.9z"></path></svg></span></template>
+<template id="icon-PictureOutlined"><span role="img" aria-label="picture" aria-hidden="true" class="anticon anticon-picture"><svg viewBox="64 64 896 896" focusable="false" data-icon="picture" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M928 160H96c-17.7 0-32 14.3-32 32v640c0 17.7 14.3 32 32 32h832c17.7 0 32-14.3 32-32V192c0-17.7-14.3-32-32-32zm-40 632H136v-39.9l138.5-164.3 150.1 178L658.1 489 888 761.6V792zm0-129.8L664.2 396.8c-3.2-3.8-9-3.8-12.2 0L424.6 666.4l-144-170.7c-3.2-3.8-9-3.8-12.2 0L136 652.7V232h752v430.2zM304 456a88 88 0 100-176 88 88 0 000 176zm0-116c15.5 0 28 12.5 28 28s-12.5 28-28 28-28-12.5-28-28 12.5-28 28-28z"></path></svg></span></template>
+<script>
+  const shoe = "../../案例素材/floating-sneaker.jpg";
+  const warm = "../../案例素材/warm-vintage.jpg";
+  const video = "../快捷创作设计初稿/shoe-sample.mp4";
+  const glyph = { scan:"ScanOutlined", erase:"HighlightOutlined", copy:"CopyOutlined" };
+  const tools = {
+    image: [
+      { id:"image-prompt", name:"提示词反推", icon:"scan", run:"开始反推", done:"引入提示词框" },
+      { id:"image-edit", name:"精准编辑", icon:"erase", kind:"图片新版本", run:"生成编辑预览", done:"保存为新素材" }
+    ],
+    video: [
+      { id:"video-prompt", name:"提示词反推", icon:"scan", run:"开始反推", done:"引入提示词框" },
+      { id:"replica", name:"视频复刻", icon:"copy", run:"执行替换", done:"保存为新素材" },
+      { id:"video-edit", name:"智能编辑", icon:"erase", run:"生成编辑预览", done:"保存为新素材" }
+    ]
+  };
+  const $ = (selector) => document.querySelector(selector);
+  const status = $(".status");
+  const imageNames = ["侧光悬浮构图","暖调织物场景"], videoName = "商品展示";
+  const dialog = $(".drawer"), trigger = $(".trigger"), menu = $(".tool-menu"), scenario = $("#demo-media");
+  let active = "image", state, stroke = null, version = 0;
+  const paused = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const icon = (name) => document.getElementById("icon-" + name)?.innerHTML ?? "";
+  function source(name) {
+    return name === "暖调织物场景" ? warm : active === "video" ? video : shoe;
+  }
+  function nameOf() { return state.name ?? ""; }
+  function itemOf() { return tools[active].find(item => item.id === state.id); }
+  function updateEntry() {
+    const presets = scenario.value === "image" ? ["单卖点展示","卖点证据图","规格说明图"] : ["产品卖点演示","商品细节展示","使用场景演示"];
+    $(".entry-presets").innerHTML = presets.map((name,index) =>
+      '<span class="preset"><img src="' + (index === 1 ? warm : shoe) + '" alt="">' + name + '</span>').join("");
+  }
+  function setMenu(open, last = false) {
+    if (!open) {
+      menu.hidden = true;
+      trigger.setAttribute("aria-expanded","false");
+      return;
+    }
+    menu.innerHTML = tools[scenario.value].map(item =>
+      '<button type="button" role="menuitem" tabindex="-1" data-tool="' + item.id + '">' + icon(glyph[item.icon]) + item.name + '</button>').join("");
+    menu.hidden = false;
+    trigger.setAttribute("aria-expanded","true");
+    const items = menu.querySelectorAll("button");
+    items[last ? items.length - 1 : 0].focus();
+  }
+  function change(media, id) {
+    version++;
+    active = media;
+    state = { id, stage:"input", brush:26, mode:"box", marks:[], replacements:{}, picking:true };
+    stroke = null;
+    render();
+    dialog.showModal();
+    $('[data-action="upload"]').focus();
+  }
+  function frame({ styles = "", mask = false } = {}) {
+    const file = state.url || source(nameOf());
+    return '<div class="frame ' + styles + '">' + (active === "video" ?
+      '<video '+ (mask ? '' : 'controls ') +'playsinline preload="auto" poster="' + shoe + '" src="' + file + '" aria-label="参考视频"></video>' :
+      '<img src="' + file + '" alt="商品参考图">') +
+      (mask ? '<canvas width="440" height="272" aria-label="区域标记"></canvas>' : "") + '</div>';
+  }
+  function timeline() {
+    return '<ol class="cliplist"><li><span class="muted">0–2 秒</span>全貌定场</li><li><span class="muted">2–5 秒</span>推进至鞋面细节</li><li><span class="muted">5–8 秒</span>回到完整商品</li></ol>';
+  }
+  const regional = id => id === "image-edit";
+  const reflection = id => id.endsWith("-prompt");
+  const replacementTypes = {"item":"物品","person":"人物","scene":"场景","audio":"音频"};
+  function canRun() {
+    if (!state.name || state.picking || state.uploading) return false;
+    if (state.id === "replica") return Object.keys(state.replacements).length > 0;
+    if (reflection(state.id)) return true;
+    return Boolean(state.instruction?.trim()) && (!regional(state.id) || state.marks.length > 0);
+  }
+  function refreshRun() {
+    const run = $('[data-action="run"]');
+    if (run) run.disabled = !canRun();
+    const undo = $('[data-action="undo"]');
+    if (undo) undo.disabled = !state.marks.length;
+  }
+  function render() {
+    const tool = itemOf(), result = state.stage === "result", running = state.stage === "running";
+    const reflected = reflection(tool.id), comparison = result && !reflected;
+    const layout = !state.name ? "picker" : reflected ? (result ? "advice" : "source") : "edit";
+    $("#title").textContent = reflection(tool.id)
+      ? (active === "image" ? "图片" : "视频") + tool.name : tool.name;
+    $(".context").textContent = active === "image" ? "跑鞋 · 详情素材" : "跑鞋 · 带货视频";
+    dialog.dataset.layout = $(".content").dataset.layout = layout;
+    dialog.toggleAttribute("data-reflection", reflected);
+    $(".content").toggleAttribute("data-comparison", comparison);
+    const mediaTitle = active === "video" ? (tool.id === "video-edit" ? "原视频" : "参考视频") : (regional(tool.id) ? "原图" : "参考图");
+    $(".visual").innerHTML = comparison ? '<div class="comparison"><figure><figcaption class="label">处理前</figcaption>' + frame() + '</figure><figure><figcaption class="label">处理后 · 占位示意</figcaption>' + frame() + '</figure></div>'
+      : (state.name ? '<div class="file-row"><div class="file-info"><span class="label">'+mediaTitle+'</span><strong class="name"></strong><span class="muted media-meta"></span></div>' +
+          (running ? '' : '<button type="button" class="secondary" data-action="change-source"' + (state.uploading ? ' disabled' : '') + '>更换素材</button>') + '</div>' : '') +
+        (state.picking ? pickerContent(mediaTitle) : '') +
+        (state.name ? (regional(tool.id) && !running && !state.picking ? markupTools() : '') +
+          frame({styles:regional(tool.id) && !state.picking ? "drawing" : "", mask:regional(tool.id) && !state.picking}) : '');
+    if ($(".name")) $(".name").textContent = nameOf();
+    if ($(".media-meta")) $(".media-meta").textContent = state.meta ?? "";
+    if ($(".source-feedback")) {
+      $(".source-feedback").textContent = state.uploading ? "正在读取素材…" : state.sourceError ?? "";
+      $(".source-feedback").toggleAttribute("data-error", Boolean(state.sourceError));
+    }
+    $(".settings").hidden = !state.name || (reflected && !result);
+    $(".settings").innerHTML = $(".settings").hidden ? '' : running ? '<h3>正在处理…</h3>' : result ? resultContent(tool.id) : inputContent(tool.id);
+    const actions = $(".footer-actions");
+    actions.innerHTML = result
+      ? (reflected ? '' : '<button type="button" class="secondary" data-action="back">返回设置</button>') +
+        (reflection(tool.id) ? '<button type="button" class="secondary" data-action="copy">复制提示词</button>' : '') +
+        '<button type="button" class="primary" data-action="done">' + tool.done + '</button>'
+      : '<button type="button" class="primary" data-action="run"' + (running || !canRun() ? ' disabled' : '') + '>' + (running ? "处理中…" : tool.run) + '</button>';
+    status.textContent = running ? (reflected ? "正在解析素材…" : "原素材和草稿保持不变") : state.message ??
+      (result ? (reflected ? "尚未写入提示词框" : "示例预览 · 尚未应用") : "");
+    if (running) $(".visual").querySelectorAll("button").forEach(button => button.disabled = true);
+    if ($("canvas")) {
+      $("canvas").setAttribute("aria-disabled", String(running));
+      drawMarks();
+    }
+    if ($(".current-picker")) $(".current-picker").hidden = !state.showCurrent;
+    const suggestion = $("#advice");
+    if (suggestion && state.advice != null) suggestion.value = state.advice;
+    if ($("#instruction")) $("#instruction").value = state.instruction ?? "";
+    if ($("#saved-instruction")) $("#saved-instruction").textContent = state.instruction ?? "";
+    if ($("#edit-reference")) $("#edit-reference").value = state.reference ?? "";
+    if ($(".reference-name")) $(".reference-name").textContent = state.referenceName ?? "";
+    for (const [key,name] of Object.entries(state.replacements)) {
+      const target = $('[data-file-name="'+key+'"]');
+      if (target) target.textContent = name;
+    }
+    if (!running && !result) refreshRun();
+  }
+  function pickerContent(title) {
+    const options = active === "image" ? imageNames : [videoName];
+    const disabled = state.uploading ? " disabled" : "";
+    const drop = reflection(state.id) && !state.name;
+    const actions = '<div class="source-actions"><button type="button" class="'+(drop ? "primary" : "secondary")+'" data-action="upload"'+disabled+'>上传'+(active === "image" ? "图片" : "视频")+'</button>' +
+      '<button type="button" class="secondary" data-action="choose-current" aria-expanded="'+Boolean(state.showCurrent)+'"'+disabled+'>从当前素材选择</button>' +
+      (state.name ? '<button type="button" class="secondary" data-action="cancel-source"'+disabled+'>取消更换</button>' : '') + '</div>';
+    return '<div class="source-picker"'+(drop?' data-drop-target':'')+'>' +
+      (drop ? '<div class="dropzone"><div class="drop-body">'+icon(active === "image" ? "PictureOutlined" : "ScanOutlined")+
+        '<h2>拖放'+(active === "image" ? "图片" : "视频")+'到此处</h2><span class="muted">'+(active === "image" ? "JPG、PNG 或 WebP" : "MP4 视频")+'</span>'+actions+'</div></div>' :
+        (state.name ? '' : '<h2>选择'+title+'</h2>') + actions) +
+      '<div class="current-picker" hidden><label class="setting"><span class="label">当前素材</span><select class="control" id="from-draft" aria-label="当前素材"><option value="">请选择</option>' +
+      options.map(name=>'<option>'+name+'</option>').join("") + '</select></label></div>' +
+      '<p class="muted source-feedback" role="status"></p></div>';
+  }
+  function markupTools() {
+    return '<div class="local-modes" aria-label="区域标记工具"><button type="button" class="secondary" data-action="box" aria-pressed="'+(state.mode==="box")+'">框选</button><button type="button" class="secondary" data-action="brush" aria-pressed="'+(state.mode==="brush")+'">涂抹</button><button type="button" class="secondary" data-action="undo">撤回上一步</button><button type="button" class="secondary" data-action="clear">清空标记</button></div>' +
+      (state.mode==="brush" ? '<label class="setting" for="brush"><span class="label">画笔大小</span><input id="brush" type="range" min="10" max="65" value="'+state.brush+'"></label>' : "");
+  }
+  function inputContent(id) {
+    if (reflection(id)) return "";
+    const presets = regional(id) ? '<div class="local-modes"><button type="button" class="secondary" data-action="person">去人物</button><button type="button" class="secondary" data-action="object">去物品</button></div>' : "";
+    const replacements = id === "replica" ? '<div class="replacement-list"><h3>替换内容</h3>' +
+      Object.entries(replacementTypes).map(([key,label]) =>
+        '<div class="replacement-row"><span>'+label+'</span><span class="label replacement-name" data-file-name="'+key+'">不替换</span><button class="secondary" type="button" data-replace="'+key+'" aria-label="'+(state.replacements[key]?"更换":"选择")+label+'素材">'+(state.replacements[key]?"更换":"选择")+'</button>' +
+        (state.replacements[key] ? '<button class="secondary remove-replacement" type="button" data-remove="'+key+'" aria-label="移除'+label+'素材" title="移除'+label+'素材">×</button>' : '') + '</div>').join("") + '</div>' : "";
+    const placeholder = id === "image-edit" ? "例如：去掉区域 1 的物品，保留商品和其他区域。" : "例如：移除 2–4 秒右侧的路人，保留商品、运镜和其余镜头。";
+    const instruction = '<label class="setting editor-instruction'+(id==="replica"?" section-line":"")+'"><span class="label">'+(id==="replica"?"补充要求（可选）":"编辑提示词")+'</span><textarea class="control" id="instruction" placeholder="'+(id==="replica"?"例如：替换商品，保留原片运镜和节奏。":placeholder)+'"></textarea></label>';
+    const reference = id === "video-edit"
+      ? '<div class="setting"><button type="button" class="secondary reference-action" data-action="reference">添加参考素材（可选）</button><span class="muted reference-name"></span></div>'
+      : id === "image-edit" ? '<label class="setting"><span class="label">补充参考图（可选）</span><select id="edit-reference" class="control"><option value="">不添加</option><option>当前 SKU · 正侧面</option><option>当前 SKU · 鞋面细节</option></select></label>' : "";
+    return replacements + instruction + presets + reference;
+  }
+  function resultContent(id) {
+    if (id === "image-prompt" || id === "video-prompt") {
+      const hint = state.url ? "" : id === "video-prompt" ? "竖屏商品展示，以浅色背景中的单只运动鞋为主体，保持主体清晰，构图集中于画面中部。" : nameOf() === imageNames[1] ?
+        "斜俯视近景，两只鞋前后错落放在深绿色织物上，木桌保留暖色纹理；侧向自然光形成柔和阴影，突出鞋面的拼接材质。" :
+        "侧面近景，商品轻微悬浮；左上方侧光突出材质，浅灰背景留白，用底部平台和投影表现纵深。";
+      return '<label class="setting"><strong>提示词建议</strong><textarea id="advice" class="control"'+(state.url?' placeholder="本地素材未接入模型，可输入文字体验复制与引入。"':'')+'>'+hint+'</textarea></label>' +
+        (id === "video-prompt" && !state.url ? '<details class="shot-summary"><summary>镜头摘要（示例）</summary>'+timeline()+'</details>' : "");
+    }
+    const outputs = {"image-edit":"精准编辑", "video-edit":"智能编辑", replica:"视频复刻"};
+    return '<h3>输出预览</h3><p>'+outputs[id]+'</p><p class="muted">原素材不变</p>' +
+      '<p id="saved-instruction"></p>';
+  }
+  function drawMarks() {
+    const canvas = $("canvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    for (const [index,line] of state.marks.entries()) {
+      const [x,y] = line.points[0];
+      if (line.mode === "box") {
+        const [endX,endY] = line.points.at(-1);
+        ctx.strokeStyle = "#a99bff";
+        ctx.fillStyle = "rgba(169,155,255,.17)";
+        ctx.lineWidth = 2;
+        ctx.fillRect(x,y,endX-x,endY-y);
+        ctx.strokeRect(x,y,endX-x,endY-y);
+      } else {
+      ctx.strokeStyle = "rgba(169,155,255,.58)";
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.lineWidth = line.size;
+      ctx.lineCap = ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(...line.points[0]);
+      for (const point of line.points.slice(1)) ctx.lineTo(...point);
+      if (line.points.length === 1) { ctx.beginPath(); ctx.arc(...line.points[0],line.size/2,0,Math.PI*2); ctx.fill(); }
+      else ctx.stroke();
+      }
+      ctx.fillStyle = "#171717";
+      ctx.fillRect(Math.max(0,x-10),Math.max(0,y-19),20,19);
+      ctx.fillStyle = "#fff";
+      ctx.font = "12px sans-serif";
+      ctx.fillText(String(index+1),Math.max(0,x-10)+6,Math.max(0,y-19)+14);
+    }
+  }
+  function canvasPoint(canvas,event) {
+    const box = canvas.getBoundingClientRect();
+    const image = canvas.previousElementSibling;
+    if (!image.naturalWidth || !box.width || !box.height) return null;
+    const scale = Math.min(box.width/image.naturalWidth,box.height/image.naturalHeight);
+    const width = image.naturalWidth*scale, height = image.naturalHeight*scale;
+    const x = (box.width-width)/2, y = (box.height-height)/2;
+    const px = event.clientX-box.left, py = event.clientY-box.top;
+    if (event.type==="pointerdown" && (px<x || px>x+width || py<y || py>y+height)) return null;
+    return [Math.min(x+width,Math.max(x,px))/box.width*canvas.width,Math.min(y+height,Math.max(y,py))/box.height*canvas.height];
+  }
+  $(".visual").addEventListener("pointerdown", event => {
+    if (event.target.tagName !== "CANVAS" || state.stage !== "input") return;
+    const point = canvasPoint(event.target,event);
+    if (!point) return;
+    event.target.setPointerCapture(event.pointerId);
+    stroke={ mode:state.mode, size:state.brush, points:[point] };
+    state.marks.push(stroke);
+    refreshRun();
+    drawMarks();
+  });
+  $(".visual").addEventListener("pointermove", event => {
+    if (!stroke || event.target.tagName !== "CANVAS") return;
+    const point = canvasPoint(event.target,event);
+    if (!point) return;
+    if (stroke.mode === "box") stroke.points[1] = point;
+    else stroke.points.push(point);
+    drawMarks();
+  });
+  for (const type of ["pointerup","pointercancel"]) $(".visual").addEventListener(type,event=>{
+    if (!stroke) return;
+    const [x,y] = stroke.points[0], [endX,endY] = stroke.points.at(-1);
+    if (event.type === "pointercancel" || (stroke.mode === "box" && (Math.abs(endX-x)<3 || Math.abs(endY-y)<3))) {
+      state.marks.pop(); refreshRun(); drawMarks();
+    }
+    stroke=null;
+  });
+  function importPrompt(mode) {
+    const prompt = $("#demo-prompt"), text = $("#advice").value;
+    prompt.value = mode === "append" ? prompt.value.trimEnd() + "\n\n" + text : text;
+    $(".demo-prompt").hidden = false;
+    dialog.close("prompt");
+  }
+  function commitSource(name, url, meta) {
+    if (state.url) URL.revokeObjectURL(state.url);
+    Object.assign(state, { name, url, meta, stage:"input", marks:[], advice:undefined, picking:false, showCurrent:false,
+      uploading:false, sourceError:undefined, message:undefined });
+    render();
+    $('[data-action="change-source"]').focus();
+  }
+  function validateMedia(url) {
+    return new Promise((resolve,reject) => {
+      const media = document.createElement(active === "video" ? "video" : "img");
+      const timer = setTimeout(() => reject(new Error("读取超时")),6000);
+      media.onerror = () => { clearTimeout(timer); reject(new Error("无法读取该素材")); };
+      if (active === "video") {
+        media.preload = "metadata";
+        media.onloadedmetadata = () => {
+          clearTimeout(timer);
+          if (!Number.isFinite(media.duration) || !media.videoWidth) { reject(new Error("无有效视频画面")); return; }
+          const seconds = Math.round(media.duration);
+          resolve(String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0"));
+        };
+      } else media.onload = () => { clearTimeout(timer); resolve(media.naturalWidth+" × "+media.naturalHeight); };
+      media.src = url;
+    });
+  }
+  document.addEventListener("click", async event => {
+    const button=event.target.closest("button");
+    if (!button) return;
+    if(button===trigger) { setMenu(menu.hidden); return; }
+    if(button.dataset.tool) { setMenu(false); change(scenario.value,button.dataset.tool); return; }
+    if(button.classList.contains("close")) { dialog.close(); return; }
+    if(button.dataset.replace) {
+      const input = $(".replacement-file"), key = button.dataset.replace;
+      input.dataset.type = key;
+      input.accept = key === "audio" ? "audio/*" : "image/*,video/mp4";
+      input.click();
+      return;
+    }
+    if(button.dataset.remove) {
+      const key = button.dataset.remove;
+      delete state.replacements[key];
+      render();
+      $('[data-replace="'+key+'"]').focus();
+      return;
+    }
+    const action=button.dataset.action;
+    if(action==="upload") {
+      $(".file").accept=active==="image" ? "image/jpeg,image/png,image/webp" : "video/mp4";
+      $(".file").click();
+    } else if(action==="change-source" || action==="cancel-source") {
+      state.picking=action==="change-source"; state.showCurrent=false; state.sourceError=undefined;
+      render(); $('[data-action="'+(state.picking?"upload":"change-source")+'"]').focus();
+    } else if(action==="choose-current") {
+      state.showCurrent=!state.showCurrent;
+      button.setAttribute("aria-expanded",String(state.showCurrent));
+      $(".current-picker").hidden=!state.showCurrent;
+      if(state.showCurrent) $("#from-draft").focus();
+    } else if(action==="reference") {
+      $(".reference-file").accept="image/*,video/mp4,audio/*";
+      $(".reference-file").click();
+    } else if(action==="clear") {
+      state.marks=[]; drawMarks(); refreshRun();
+    } else if(action==="undo") {
+      state.marks.pop(); drawMarks(); refreshRun();
+      if (button.disabled) $('[data-action="'+state.mode+'"]').focus();
+    } else if(action==="box" || action==="brush") {
+      state.mode=action; render(); $('[data-action="'+action+'"]').focus();
+    } else if(action==="person" || action==="object") {
+      const subject=action==="person"?"人物":"物品";
+      state.instruction="移除"+(state.marks.length ? "区域 "+state.marks.length+" 内的" : "选区内的")+subject+"，保持商品和其他区域不变。";
+      $("#instruction").value=state.instruction;
+      $("#instruction").focus();
+      refreshRun();
+    } else if(action==="run") {
+      if (!canRun()) return;
+      const pending=state, marker=++version;
+      pending.stage="running"; pending.message=undefined; render();
+      setTimeout(()=>{
+        pending.stage="result";
+        if (marker!==version || !dialog.open) return;
+        render();
+        $('[data-action="done"]').focus();
+      },paused()?30:420);
+    } else if(action==="back") { state.stage="input"; state.message=undefined; render(); $('[data-action="run"]').focus(); }
+    else if(action==="copy") {
+      const advice = $("#advice");
+      if (!advice.value.trim()) return;
+      try {
+        await navigator.clipboard.writeText(advice.value);
+        if (advice.isConnected) status.textContent = "已复制提示词";
+      } catch {
+        advice.focus();
+        advice.select();
+        if (advice.isConnected) status.textContent = "无法访问剪贴板，已选中提示词";
+      }
+    } else if(action==="append" || action==="replace") {
+      importPrompt(action);
+    } else if(action==="cancel-import") {
+      $(".prompt-choice").remove();
+      $('[data-action="done"]').focus();
+    } else if(action==="done") {
+      if (reflection(state.id)) {
+        if (!$("#advice").value.trim()) return;
+        if (!$("#demo-prompt").value.trim()) importPrompt("replace");
+        else if (!$(".prompt-choice")) {
+          $(".settings").insertAdjacentHTML("beforeend",'<div class="prompt-choice" role="group" aria-label="写入已有提示词"><button class="secondary" type="button" data-action="append">追加</button><button class="secondary" type="button" data-action="replace">替换</button><button class="secondary" type="button" data-action="cancel-import">取消</button></div>');
+          $('[data-action="append"]').focus();
+        }
+      } else {
+        state.message="设计示意 · 已确认保存";
+        status.textContent=state.message;
+      }
+    }
+  });
+  document.addEventListener("click", event => {
+    if (!event.target.closest(".menu-anchor") && !menu.hidden) setMenu(false);
+  });
+  trigger.addEventListener("keydown", event => {
+    if (!["ArrowDown","ArrowUp"].includes(event.key)) return;
+    event.preventDefault();
+    setMenu(true,event.key==="ArrowUp");
+  });
+  menu.addEventListener("keydown", event => {
+    const items = [...menu.querySelectorAll("button")], index = items.indexOf(document.activeElement);
+    if (event.key === "Escape" || event.key === "Tab") {
+      if (event.key === "Escape") event.preventDefault();
+      setMenu(false); trigger.focus(); return;
+    }
+    const next = { ArrowDown:(index+1)%items.length, ArrowUp:(index+items.length-1)%items.length, Home:0, End:items.length-1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault(); items[next]?.focus();
+  });
+  dialog.addEventListener("close", () => {
+    version++;
+    if (state?.url) URL.revokeObjectURL(state.url);
+    state = undefined;
+    if (dialog.returnValue === "prompt") $("#demo-prompt").focus();
+    else trigger.focus();
+    dialog.returnValue = "";
+  });
+  scenario.addEventListener("change", () => { setMenu(false); updateEntry(); });
+  $(".settings").addEventListener("change", event => {
+    if (event.target.id==="edit-reference") state.reference=event.target.value;
+  });
+  $(".visual").addEventListener("change", event => {
+    if (event.target.id!=="from-draft" || !event.target.value || state.uploading) return;
+    commitSource(event.target.value,undefined,active==="video"?"00:08":"1152 × 896");
+  });
+  $(".content").addEventListener("input", event => {
+    if(event.target.id==="brush") state.brush=Number(event.target.value);
+    if(event.target.id==="advice") state.advice=event.target.value;
+    if(event.target.id==="instruction") { state.instruction=event.target.value; refreshRun(); }
+  });
+  async function acceptSource(file) {
+    if(!file || !state || state.uploading || !state.picking) return;
+    const valid = active==="image" ? ["image/jpeg","image/png","image/webp"].includes(file.type) : file.type==="video/mp4";
+    if (!valid) {
+      state.sourceError=active==="image"?"请选择 JPG、PNG 或 WebP 图片。":"请选择 MP4 视频。";
+      render(); $('[data-action="upload"]').focus(); return;
+    }
+    const pending=state, url=URL.createObjectURL(file);
+    state.uploading=true; state.sourceError=undefined; render();
+    try {
+      const meta = await validateMedia(url);
+      if(state!==pending) { URL.revokeObjectURL(url); return; }
+      commitSource(file.name,url,meta);
+    } catch {
+      URL.revokeObjectURL(url);
+      if (state!==pending) return;
+      state.uploading=false; state.sourceError="无法读取此文件，请重新选择。";
+      render(); $('[data-action="upload"]').focus();
+    }
+  }
+  $(".file").addEventListener("change", event => {
+    const file=event.target.files[0];
+    event.target.value="";
+    void acceptSource(file);
+  });
+  $(".visual").addEventListener("dragover", event => {
+    const zone = event.target.closest(".dropzone");
+    if (!zone || !event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    zone.setAttribute("data-drag","");
+  });
+  $(".visual").addEventListener("dragleave", event => {
+    const zone = event.target.closest(".dropzone");
+    if (zone && !zone.contains(event.relatedTarget)) zone.removeAttribute("data-drag");
+  });
+  $(".visual").addEventListener("drop", event => {
+    const zone = event.target.closest(".dropzone");
+    if (!zone || !event.dataTransfer.files.length) return;
+    event.preventDefault();
+    zone.removeAttribute("data-drag");
+    void acceptSource(event.dataTransfer.files[0]);
+  });
+  $(".replacement-file").addEventListener("change", event => {
+    const { files, dataset } = event.target;
+    if (!files[0]) return;
+    const key = dataset.type;
+    const valid = key === "audio" ? files[0].type.startsWith("audio/")
+      : files[0].type.startsWith("image/") || files[0].type === "video/mp4";
+    if (!valid) {
+      status.textContent = key === "audio" ? "请选择音频文件" : "请选择图片或 MP4 视频";
+      event.target.value = "";
+      return;
+    }
+    state.replacements[key] = files[0].name;
+    event.target.value = "";
+    render();
+    $('[data-replace="'+key+'"]').focus();
+  });
+  $(".reference-file").addEventListener("change", event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    state.referenceName = file.name;
+    event.target.value = "";
+    $(".reference-name").textContent = file.name;
+  });
+  $(".trigger-icon").innerHTML = icon("ToolOutlined");
+  $(".case-label").innerHTML = icon("PictureOutlined") + "精选案例";
+  updateEntry();
+</script>
+</html>
