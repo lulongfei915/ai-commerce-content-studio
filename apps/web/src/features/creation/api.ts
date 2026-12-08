@@ -43,12 +43,21 @@ export function imageModelLabel(model: Parameters['model']) {
 export function loadCapabilities(signal: AbortSignal) {
   return apiFetch<Capabilities>('/creation-capabilities', { signal });
 }
-export function listDrafts(
+export async function listDrafts(
   task: string,
   signal: AbortSignal,
   entry: NonNullable<Draft['entry']> = 'quick',
 ) {
-  return apiFetch<Draft[]>(`/tasks/${task}/creations?entry=${entry}&primary=false`, { signal });
+  const path = `/tasks/${task}/creations?entry=${entry}&primary=false`;
+  const rows = await apiFetch<Draft[]>(path, { signal });
+  if (entry !== 'batch') return rows;
+  let page = rows;
+  while (page.length === 100) {
+    const cursor = encodeURIComponent(page[page.length - 1].id);
+    page = await apiFetch<Draft[]>(`${path}&cursor=${cursor}`, { signal });
+    rows.push(...page);
+  }
+  return rows;
 }
 export function createDraft(
   task: string,
@@ -141,6 +150,15 @@ const messages: Record<string, string> = {
   delivery_version_changed: '当前交付版本已变化，请重新选择并确认。',
   delivery_replacement_confirmation_required: '此位置已有交付版本，请确认更换后重试。',
   batch_item_submitted: '此项已提交，可在清单中查看进度。',
+  import_file_type: '请选择 Markdown（.md）或 Word（.docx）文档。',
+  import_file_too_large: '文档超过 5 MB，请拆分后重新上传。',
+  import_file_invalid: '文档无法读取，请重新保存为 UTF-8 Markdown 或 Word（.docx）。',
+  import_no_items: '未识别到顶层编号提示词，请参照下方示例。',
+  import_document_item_limit: '一份文档最多识别 1,000 条提示词，请拆分后导入。',
+  import_prompt_empty: '请补写提示词或取消勾选空条目。',
+  import_prompt_too_long: '每条提示词最多 6,000 字符，请缩短后重试。',
+  import_binding_duplicate: '同一参考编号只能选择一张图。',
+  import_reference_missing: '请补齐文档中的编号参考图。',
   paid_calls_paused: '当前环境已暂停付费模型调用，请联系管理员恢复生成。',
   budget_not_configured: 'Studio 尚未配置调用额度，请联系管理员。',
   budget_unavailable: 'Studio 可用调用额度不足，请联系管理员。',
@@ -176,6 +194,18 @@ const messages: Record<string, string> = {
   reason_required: '请填写驳回原因。',
   template_disabled: '模板已停用，请重新选择模板或取消应用。',
   template_incompatible: '模板与当前商品品类或用途不匹配。',
+  case_prompt_unavailable: '案例授权或发布状态已变化，请重新打开精选案例。',
+  case_prompt_invalid: '可复用的正文需要附带案例，并须移除私有素材引用标签。',
+  quick_tool_model_not_configured: '快捷工具尚未配置方舟 API Key，请联系管理员。',
+  quick_tool_media_unsupported: '该工具不支持此素材格式，请更换素材。',
+  quick_tool_image_too_large: '工具输入图片上限为 10 MB。',
+  quick_tool_video_too_large: '视频反推支持 45 MB 以内的 MP4。',
+  quick_tool_video_duration: '编辑的参考视频和音频需各为 2–15 秒，同类型素材合计最多 15 秒。',
+  quick_tool_request_changed: '本次操作的素材或设置已变化，请重新开始。',
+  quick_tool_processing_failed: '模型未返回可用结果，请核对素材及要求后重试。',
+  quick_tool_poll_failed: '暂时无法读取处理进度，请重试读取。',
+  quick_tool_status_unknown: '无法确认上一项处理结果，请检查素材后再试。',
+  quick_tool_preview_unavailable: '处理结果暂不可用，请重试。',
   case_not_licensed: '案例尚未授权生产。',
   case_incompatible: '案例的品类或媒体类型不匹配。',
   reference_not_ready: '文件尚未就绪或不可用。',

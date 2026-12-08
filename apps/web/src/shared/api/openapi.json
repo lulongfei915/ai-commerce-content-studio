@@ -2273,6 +2273,165 @@
         }
       }
     },
+    "/api/v1/cases/featured": {
+      "get": {
+        "tags": [
+          "案例"
+        ],
+        "summary": "List Featured Cases",
+        "operationId": "list_featured_cases_api_v1_cases_featured_get",
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "apparel",
+                "beauty",
+                "home",
+                "digital"
+              ],
+              "type": "string",
+              "title": "Category"
+            }
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "main",
+                "detail",
+                "video"
+              ],
+              "type": "string",
+              "title": "Purpose"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 38
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeaturedCasePage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cases/{case_id}/prompt": {
+      "get": {
+        "tags": [
+          "案例"
+        ],
+        "summary": "Featured Prompt",
+        "operationId": "featured_prompt_api_v1_cases__case_id__prompt_get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "title": "Product Id"
+            }
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "main",
+                "detail",
+                "video"
+              ],
+              "type": "string",
+              "title": "Purpose"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeaturedPrompt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cases": {
       "get": {
         "tags": [
@@ -2332,6 +2491,27 @@
                 }
               ],
               "title": "Media"
+            }
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "main",
+                    "detail",
+                    "video"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Purpose"
             }
           },
           {
@@ -2522,6 +2702,16 @@
             "schema": {
               "type": "string",
               "title": "Case Id"
+            }
+          },
+          {
+            "name": "detailed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Detailed"
             }
           }
         ],
@@ -3829,6 +4019,218 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BatchExecutionRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/batches/{media}/prompt-imports/preview": {
+      "post": {
+        "tags": [
+          "批量制作"
+        ],
+        "summary": "Preview Prompt Import",
+        "operationId": "preview_prompt_import_api_v1_tasks__task_id__batches__media__prompt_imports_preview_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "media",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "image",
+                "video"
+              ],
+              "type": "string",
+              "title": "Media"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_preview_prompt_import_api_v1_tasks__task_id__batches__media__prompt_imports_preview_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptDocument"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/batches/{media}/prompt-imports": {
+      "post": {
+        "tags": [
+          "批量制作"
+        ],
+        "summary": "Confirm Prompt Import",
+        "operationId": "confirm_prompt_import_api_v1_tasks__task_id__batches__media__prompt_imports_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "media",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "image",
+                "video"
+              ],
+              "type": "string",
+              "title": "Media"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptImportInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CreationView"
+                  },
+                  "title": "Response Confirm Prompt Import Api V1 Tasks  Task Id  Batches  Media  Prompt Imports Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/batches/{media}/prompt-imports/{import_id}/references": {
+      "patch": {
+        "tags": [
+          "批量制作"
+        ],
+        "summary": "Bind Prompt Import Images",
+        "operationId": "bind_prompt_import_images_api_v1_tasks__task_id__batches__media__prompt_imports__import_id__references_patch",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "media",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "image",
+                "video"
+              ],
+              "type": "string",
+              "title": "Media"
+            }
+          },
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Import Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptImportBind"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CreationView"
+                  },
+                  "title": "Response Bind Prompt Import Images Api V1 Tasks  Task Id  Batches  Media  Prompt Imports  Import Id  References Patch"
                 }
               }
             }
@@ -6537,6 +6939,287 @@
           }
         }
       }
+    },
+    "/api/v1/quick-tools": {
+      "post": {
+        "tags": [
+          "快捷工具"
+        ],
+        "summary": "Start Tool",
+        "operationId": "start_tool_api_v1_quick_tools_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quick-tools/{run_id}/poll": {
+      "post": {
+        "tags": [
+          "快捷工具"
+        ],
+        "summary": "Poll Tool",
+        "operationId": "poll_tool_api_v1_quick_tools__run_id__poll_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quick-tools/current/{draft_id}/{reference_id}/preview": {
+      "get": {
+        "tags": [
+          "快捷工具"
+        ],
+        "summary": "Tool Reference Preview",
+        "operationId": "tool_reference_preview_api_v1_quick_tools_current__draft_id___reference_id__preview_get",
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft Id"
+            }
+          },
+          {
+            "name": "reference_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Reference Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quick-tools/uploads/{file_id}/preview": {
+      "get": {
+        "tags": [
+          "快捷工具"
+        ],
+        "summary": "Tool Upload Preview",
+        "operationId": "tool_upload_preview_api_v1_quick_tools_uploads__file_id__preview_get",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "File Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quick-tools/{run_id}/preview": {
+      "get": {
+        "tags": [
+          "快捷工具"
+        ],
+        "summary": "Tool Preview",
+        "operationId": "tool_preview_api_v1_quick_tools__run_id__preview_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "快捷工具"
+        ],
+        "summary": "Discard Tool Preview",
+        "operationId": "discard_tool_preview_api_v1_quick_tools__run_id__preview_delete",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quick-tools/{run_id}/save": {
+      "post": {
+        "tags": [
+          "快捷工具"
+        ],
+        "summary": "Save Tool",
+        "operationId": "save_tool_api_v1_quick_tools__run_id__save_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFile"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6980,6 +7663,20 @@
         ],
         "title": "BatchSubmission"
       },
+      "Body_preview_prompt_import_api_v1_tasks__task_id__batches__media__prompt_imports_preview_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_preview_prompt_import_api_v1_tasks__task_id__batches__media__prompt_imports_preview_post"
+      },
       "CanvasEdge": {
         "properties": {
           "id": {
@@ -7421,6 +8118,19 @@
       },
       "CaseLicense": {
         "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
           "expected_version": {
             "type": "integer",
             "minimum": 1.0,
@@ -7948,6 +8658,16 @@
               }
             ],
             "title": "Batch Overrides"
+          },
+          "batch_import": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptImportSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -8077,6 +8797,36 @@
         ],
         "title": "Decision"
       },
+      "DocumentItem": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 0.0,
+            "title": "Number"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "images": {
+            "items": {
+              "type": "integer",
+              "maximum": 999999.0,
+              "minimum": 0.0
+            },
+            "type": "array",
+            "title": "Images"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "prompt",
+          "images"
+        ],
+        "title": "DocumentItem"
+      },
       "ExecutionState": {
         "properties": {
           "id": {
@@ -8184,6 +8934,147 @@
           "expected_version"
         ],
         "title": "FactsUpdate"
+      },
+      "FeaturedCase": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "apparel",
+              "beauty",
+              "home",
+              "digital"
+            ],
+            "title": "Category"
+          },
+          "file_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "File Id"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Source"
+          },
+          "usage_scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usage Scope"
+          },
+          "usage_purposes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "main",
+                "detail",
+                "video"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Usage Purposes"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "media": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "title": "Media"
+          },
+          "file_version": {
+            "type": "integer",
+            "title": "File Version"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "can_add_reference": {
+            "type": "boolean",
+            "title": "Can Add Reference"
+          },
+          "can_import_prompt": {
+            "type": "boolean",
+            "title": "Can Import Prompt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "category",
+          "file_id",
+          "source",
+          "id",
+          "media",
+          "file_version",
+          "version",
+          "can_add_reference",
+          "can_import_prompt"
+        ],
+        "title": "FeaturedCase"
+      },
+      "FeaturedCasePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FeaturedCase"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "FeaturedCasePage"
+      },
+      "FeaturedPrompt": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompt"
+        ],
+        "title": "FeaturedPrompt"
       },
       "FieldIssue": {
         "properties": {
@@ -9242,6 +10133,296 @@
           "name"
         ],
         "title": "ProductUpdate"
+      },
+      "PromptDocument": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "items"
+        ],
+        "title": "PromptDocument"
+      },
+      "PromptImageBinding": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "upload",
+              "result"
+            ],
+            "title": "Kind"
+          },
+          "source_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Source Id"
+          },
+          "usage": {
+            "type": "string",
+            "enum": [
+              "product",
+              "expression"
+            ],
+            "title": "Usage",
+            "default": "expression"
+          },
+          "number": {
+            "type": "integer",
+            "maximum": 999999.0,
+            "minimum": 0.0,
+            "title": "Number"
+          },
+          "file_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Version"
+          },
+          "source_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "source_id",
+          "number"
+        ],
+        "title": "PromptImageBinding"
+      },
+      "PromptImageSize": {
+        "properties": {
+          "ratio": {
+            "type": "string",
+            "enum": [
+              "1:1",
+              "3:4",
+              "9:16"
+            ],
+            "title": "Ratio"
+          },
+          "resolution": {
+            "type": "string",
+            "title": "Resolution"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ratio",
+          "resolution"
+        ],
+        "title": "PromptImageSize"
+      },
+      "PromptImportBind": {
+        "properties": {
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/PromptImageBinding"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Bindings"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PromptImportDraft"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bindings",
+          "items"
+        ],
+        "title": "PromptImportBind"
+      },
+      "PromptImportDraft": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "expected_version"
+        ],
+        "title": "PromptImportDraft"
+      },
+      "PromptImportInput": {
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Idempotency Key"
+          },
+          "filename": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Filename"
+          },
+          "position_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Position Id"
+          },
+          "image_size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptImageSize"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "video_parameters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoParameters"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PromptImportItem"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items"
+          },
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/PromptImageBinding"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Bindings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "idempotency_key",
+          "filename",
+          "position_id",
+          "items"
+        ],
+        "title": "PromptImportInput"
+      },
+      "PromptImportItem": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 0.0,
+            "title": "Number"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 6000,
+            "minLength": 1,
+            "title": "Prompt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "number",
+          "prompt"
+        ],
+        "title": "PromptImportItem"
+      },
+      "PromptImportSource": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "missing_images": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Missing Images"
+          },
+          "bound_images": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Bound Images"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "filename",
+          "number"
+        ],
+        "title": "PromptImportSource"
       },
       "PublicEdit": {
         "properties": {
@@ -11001,6 +12182,17 @@
           "parameters": {
             "$ref": "#/components/schemas/ImageParameters"
           },
+          "case_prompt_reusable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Prompt Reusable"
+          },
           "case_ids": {
             "items": {
               "type": "string",
@@ -11081,6 +12273,17 @@
           },
           "parameters": {
             "$ref": "#/components/schemas/ImageParameters"
+          },
+          "case_prompt_reusable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Prompt Reusable"
           },
           "case_ids": {
             "items": {
@@ -11315,6 +12518,314 @@
         ],
         "title": "TimeNote"
       },
+      "ToolRegion": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "box",
+              "brush"
+            ],
+            "title": "Kind"
+          },
+          "points": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number",
+                  "maximum": 1.0,
+                  "minimum": 0.0
+                },
+                {
+                  "type": "number",
+                  "maximum": 1.0,
+                  "minimum": 0.0
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "maxItems": 160,
+            "minItems": 1,
+            "title": "Points"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "points"
+        ],
+        "title": "ToolRegion"
+      },
+      "ToolReplacements": {
+        "properties": {
+          "object": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "audio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ToolReplacements"
+      },
+      "ToolRequest": {
+        "properties": {
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id"
+          },
+          "draft_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Id"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "image-reverse",
+              "video-reverse",
+              "image-edit",
+              "video-remake",
+              "video-edit"
+            ],
+            "title": "Kind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ToolSource"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 2500,
+            "title": "Prompt",
+            "default": ""
+          },
+          "regions": {
+            "items": {
+              "$ref": "#/components/schemas/ToolRegion"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Regions"
+          },
+          "references": {
+            "items": {
+              "$ref": "#/components/schemas/ToolSource"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "References"
+          },
+          "replacements": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolReplacements"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id",
+          "kind",
+          "source"
+        ],
+        "title": "ToolRequest"
+      },
+      "ToolSource": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "upload",
+              "photo",
+              "reference"
+            ],
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "version"
+        ],
+        "title": "ToolSource"
+      },
+      "ToolView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "image-reverse",
+              "video-reverse",
+              "image-edit",
+              "video-remake",
+              "video-edit"
+            ],
+            "title": "Kind"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "processing",
+              "ready",
+              "failed",
+              "saved",
+              "discarded"
+            ],
+            "title": "Status"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestion"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "previewable": {
+            "type": "boolean",
+            "title": "Previewable",
+            "default": false
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MediaFile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status"
+        ],
+        "title": "ToolView"
+      },
       "UploadRequest": {
         "properties": {
           "filename": {
@@ -11330,7 +12841,9 @@
               "image/png",
               "image/webp",
               "video/mp4",
-              "video/quicktime"
+              "video/quicktime",
+              "audio/mpeg",
+              "audio/wav"
             ],
             "title": "Content Type"
           },

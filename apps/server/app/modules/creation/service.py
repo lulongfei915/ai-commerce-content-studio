@@ -6,7 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.modules.products.models import Product
+from app.modules.products.facts import SPECIFICATION, missing_inputs
+from app.modules.products.models import Product, ProductFact
 from app.modules.products.schemas import ProductPhoto
 from app.modules.products.service import get_fact, get_product, require_generation_inputs
 from app.modules.tasks.models import Task, TaskProduct
@@ -18,10 +19,15 @@ from app.shared.studio_errors import FieldIssue, reject
 from .batch_domain import override
 from .capabilities import ImageParameters, validate_parameters
 from .models import Creation
+from .prompt_documents import image_mentions
 from .references import resolve_reference, validate_references
 from .schemas import ApplyTemplate, CreationView, InputSnapshot, ReferenceInput, ReferenceView
 
 REFERENCE_TAG = re.compile(r"\[\[ref:([^\]\r\n]+)\]\]")
+FACT_TOKEN = re.compile(r"\{\{(商品事实|确认规格|确认卖点)\}\}")
+SPEC_FIELD = {
+    "apparel": "size", "beauty": "capacity", "home": "dimensions", "digital": "dimensions",
+}
 _QUICK_SLOT_NAMESPACE = UUID("d8c3643f-e80d-4144-9602-049b684fcda3")
 
 
@@ -80,11 +86,29 @@ def member_product(db: Session, tenant: str, task: str, product: str) -> Product
 
 def view(item: Creation) -> CreationView:
     draft = CreationView.model_validate(item, from_attributes=True)
+    if draft.batch_import and item.batch_import:
+        draft.batch_import.missing_images = image_mentions(item.prompt)
+        draft.batch_import.bound_images = [
+            int(number) for number, ref_id in item.batch_import.get("bindings", {}).items()
+            if f"[[ref:{ref_id}]]" in item.prompt
+        ]
     if draft.slot in {"quick-primary", "canvas-primary", "batch-primary"} or (
         item.owner_id and draft.slot == personal_quick_slot(item.owner_id)
     ):
         draft.slot = "primary"
     return draft
+
+
+def unbind_import_images(item: Creation, reference_id: str | None = None) -> None:
+    if not item.batch_import:
+        return
+    remaining = {}
+    for number, identifier in item.batch_import.get("bindings", {}).items():
+        if reference_id is None or identifier == reference_id:
+            item.prompt = item.prompt.replace(f"[[ref:{identifier}]]", f"@图{number}")
+        else:
+            remaining[number] = identifier
+    item.batch_import = {**item.batch_import, "bindings": remaining}
 
 
 def save(
@@ -138,17 +162,44 @@ def apply_template(
         override(item, *item.video_parameters)
     if data.prompt_action == "replace":
         override(item, "prompt")
-        facts = get_fact(db, product, product.fact_version).facts
-        values = {
-            "商品名称": product.name,
-            "SKU": product.sku,
-            "商品事实": "、".join(str(f["value"]) for f in facts.values()) or "已确认的商品外观",
-        }
-        item.prompt = re.sub(
-            r"\{\{(商品名称|SKU|商品事实)\}\}", lambda m: values[m[1]], content.prompt
-        )
+        item.prompt = render_template_prompt(db, product, content.prompt)
     override(item, *content.parameters.model_dump())
     return save(db, item, product, refs, content.parameters)
+
+
+def render_template_prompt(
+    db: Session, product: Product, prompt: str, *, keep_fact_slots: bool = False,
+) -> str:
+    facts = {} if keep_fact_slots else get_fact(db, product, product.fact_version).facts
+    values = {
+        "商品名称": product.name,
+        "SKU": product.sku,
+        "商品事实": "、".join(str(f["value"]) for f in facts.values()) or "已确认的商品外观",
+    }
+    if keep_fact_slots:
+        values["商品事实"] = "{{商品事实}}"
+    return re.sub(r"\{\{(商品名称|SKU|商品事实)\}\}", lambda match: values[match[1]], prompt)
+
+
+def replace_fact_slots(product: Product, fact: ProductFact, draft: CreationView) -> str:
+    facts = fact.facts
+    keys = set(facts)
+    spec = SPECIFICATION if SPECIFICATION in keys else SPEC_FIELD[product.category]
+    issues = {
+        "商品事实": missing_inputs(product.category, keys, True, draft.purpose),
+        "确认规格": [] if spec in keys else [spec],
+        "确认卖点": [] if "selling_point" in keys else ["selling_point"],
+    }
+    required = set(FACT_TOKEN.findall(draft.prompt))
+    missing = list(dict.fromkeys(field for token in sorted(required) for field in issues[token]))
+    if missing:
+        raise HTTPException(422, {"code": "product_inputs_incomplete", "fields": missing})
+    values = {
+        "商品事实": "、".join(str(entry["value"]) for entry in facts.values()),
+        "确认规格": str(facts.get(spec, {}).get("value", "")),
+        "确认卖点": str(facts.get("selling_point", {}).get("value", "")),
+    }
+    return FACT_TOKEN.sub(lambda match: values[match[1]], draft.prompt)
 
 
 def template_check(db: Session, item: Creation) -> None:
@@ -202,8 +253,13 @@ def build_input_snapshot(
     product = get_product(db, item.tenant_id, item.product_id)
     if not draft.prompt.strip():
         reject("prompt", "prompt_required")
+    if draft.batch_import and draft.batch_import.missing_images:
+        reject("references", "import_reference_missing")
     if set(REFERENCE_TAG.findall(draft.prompt)) - {ref.id for ref in draft.references}:
         reject("prompt", "reference_label_dangling")
+    if item.entry == "quick" and FACT_TOKEN.search(draft.prompt):
+        fact = get_fact(db, product, product.fact_version)
+        draft.prompt = replace_fact_slots(product, fact, draft)
     if uses_explicit_references(item.entry, item.purpose):
         photos = [
             ProductPhoto(file_id=ref.file_id, version=ref.file_version)

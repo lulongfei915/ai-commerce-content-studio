@@ -657,6 +657,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cases/featured": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Featured Cases */
+        get: operations["list_featured_cases_api_v1_cases_featured_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cases/{case_id}/prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Featured Prompt */
+        get: operations["featured_prompt_api_v1_cases__case_id__prompt_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cases": {
         parameters: {
             query?: never;
@@ -1003,6 +1037,57 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/batches/{media}/prompt-imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Prompt Import */
+        post: operations["preview_prompt_import_api_v1_tasks__task_id__batches__media__prompt_imports_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/batches/{media}/prompt-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Prompt Import */
+        post: operations["confirm_prompt_import_api_v1_tasks__task_id__batches__media__prompt_imports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/batches/{media}/prompt-imports/{import_id}/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Bind Prompt Import Images */
+        patch: operations["bind_prompt_import_images_api_v1_tasks__task_id__batches__media__prompt_imports__import_id__references_patch"];
         trace?: never;
     };
     "/api/v1/outputs/{identifier}/reconcile": {
@@ -1746,6 +1831,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/quick-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Tool */
+        post: operations["start_tool_api_v1_quick_tools_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quick-tools/{run_id}/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Poll Tool */
+        post: operations["poll_tool_api_v1_quick_tools__run_id__poll_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quick-tools/current/{draft_id}/{reference_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tool Reference Preview */
+        get: operations["tool_reference_preview_api_v1_quick_tools_current__draft_id___reference_id__preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quick-tools/uploads/{file_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tool Upload Preview */
+        get: operations["tool_upload_preview_api_v1_quick_tools_uploads__file_id__preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quick-tools/{run_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tool Preview */
+        get: operations["tool_preview_api_v1_quick_tools__run_id__preview_get"];
+        put?: never;
+        post?: never;
+        /** Discard Tool Preview */
+        delete: operations["discard_tool_preview_api_v1_quick_tools__run_id__preview_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quick-tools/{run_id}/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Tool */
+        post: operations["save_tool_api_v1_quick_tools__run_id__save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1920,6 +2108,11 @@ export interface components {
             /** Items */
             items: components["schemas"]["ItemInput"][];
         };
+        /** Body_preview_prompt_import_api_v1_tasks__task_id__batches__media__prompt_imports_preview_post */
+        Body_preview_prompt_import_api_v1_tasks__task_id__batches__media__prompt_imports_preview_post: {
+            /** File */
+            file: string;
+        };
         /** CanvasEdge */
         CanvasEdge: {
             /** Id */
@@ -2054,6 +2247,8 @@ export interface components {
         };
         /** CaseLicense */
         CaseLicense: {
+            /** Source */
+            source?: string | null;
             /** Expected Version */
             expected_version: number;
             /** Usage Scope */
@@ -2207,6 +2402,7 @@ export interface components {
             batch_position_id?: string | null;
             /** Batch Overrides */
             batch_overrides?: string[] | null;
+            batch_import?: components["schemas"]["PromptImportSource"] | null;
         };
         /** Credentials */
         Credentials: {
@@ -2250,6 +2446,15 @@ export interface components {
             /** Time Notes */
             time_notes?: components["schemas"]["TimeNote"][];
         };
+        /** DocumentItem */
+        DocumentItem: {
+            /** Number */
+            number: number;
+            /** Prompt */
+            prompt: string;
+            /** Images */
+            images: number[];
+        };
         /** ExecutionState */
         ExecutionState: {
             /** Id */
@@ -2284,6 +2489,51 @@ export interface components {
             } | null;
             /** Photo Ids */
             photo_ids?: string[] | null;
+        };
+        /** FeaturedCase */
+        FeaturedCase: {
+            /** Name */
+            name: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "apparel" | "beauty" | "home" | "digital";
+            /** File Id */
+            file_id: string;
+            /** Source */
+            source: string;
+            /** Usage Scope */
+            usage_scope?: string | null;
+            /** Usage Purposes */
+            usage_purposes?: ("main" | "detail" | "video")[];
+            /** Id */
+            id: string;
+            /**
+             * Media
+             * @enum {string}
+             */
+            media: "image" | "video";
+            /** File Version */
+            file_version: number;
+            /** Version */
+            version: number;
+            /** Can Add Reference */
+            can_add_reference: boolean;
+            /** Can Import Prompt */
+            can_import_prompt: boolean;
+        };
+        /** FeaturedCasePage */
+        FeaturedCasePage: {
+            /** Items */
+            items: components["schemas"]["FeaturedCase"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** FeaturedPrompt */
+        FeaturedPrompt: {
+            /** Prompt */
+            prompt: string;
         };
         /** FieldIssue */
         FieldIssue: {
@@ -2648,6 +2898,94 @@ export interface components {
             expected_version: number;
             /** Name */
             name: string;
+        };
+        /** PromptDocument */
+        PromptDocument: {
+            /** Filename */
+            filename: string;
+            /** Items */
+            items: components["schemas"]["DocumentItem"][];
+        };
+        /** PromptImageBinding */
+        PromptImageBinding: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "upload" | "result";
+            /** Source Id */
+            source_id: string;
+            /**
+             * Usage
+             * @default expression
+             * @enum {string}
+             */
+            usage: "product" | "expression";
+            /** Number */
+            number: number;
+            /** File Version */
+            file_version?: number | null;
+            /** Source Version */
+            source_version?: number | null;
+        };
+        /** PromptImageSize */
+        PromptImageSize: {
+            /**
+             * Ratio
+             * @enum {string}
+             */
+            ratio: "1:1" | "3:4" | "9:16";
+            /** Resolution */
+            resolution: string;
+        };
+        /** PromptImportBind */
+        PromptImportBind: {
+            /** Bindings */
+            bindings: components["schemas"]["PromptImageBinding"][];
+            /** Items */
+            items: components["schemas"]["PromptImportDraft"][];
+        };
+        /** PromptImportDraft */
+        PromptImportDraft: {
+            /** Id */
+            id: string;
+            /** Expected Version */
+            expected_version: number;
+        };
+        /** PromptImportInput */
+        PromptImportInput: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Filename */
+            filename: string;
+            /** Position Id */
+            position_id: string;
+            image_size?: components["schemas"]["PromptImageSize"] | null;
+            video_parameters?: components["schemas"]["VideoParameters"] | null;
+            /** Items */
+            items: components["schemas"]["PromptImportItem"][];
+            /** Bindings */
+            bindings?: components["schemas"]["PromptImageBinding"][];
+        };
+        /** PromptImportItem */
+        PromptImportItem: {
+            /** Number */
+            number: number;
+            /** Prompt */
+            prompt: string;
+        };
+        /** PromptImportSource */
+        PromptImportSource: {
+            /** Id */
+            id: string;
+            /** Filename */
+            filename: string;
+            /** Number */
+            number: number;
+            /** Missing Images */
+            missing_images?: number[];
+            /** Bound Images */
+            bound_images?: number[];
         };
         /** PublicEdit */
         PublicEdit: {
@@ -3240,6 +3578,8 @@ export interface components {
              */
             prompt: string;
             parameters?: components["schemas"]["ImageParameters"];
+            /** Case Prompt Reusable */
+            case_prompt_reusable?: boolean | null;
             /** Case Ids */
             case_ids?: string[];
             /** Check Rules */
@@ -3268,6 +3608,8 @@ export interface components {
              */
             prompt: string;
             parameters?: components["schemas"]["ImageParameters"];
+            /** Case Prompt Reusable */
+            case_prompt_reusable?: boolean | null;
             /** Case Ids */
             case_ids?: string[];
             /** Check Rules */
@@ -3337,6 +3679,95 @@ export interface components {
             /** Note */
             note: string;
         };
+        /** ToolRegion */
+        ToolRegion: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "box" | "brush";
+            /** Points */
+            points: [
+                number,
+                number
+            ][];
+        };
+        /** ToolReplacements */
+        ToolReplacements: {
+            object?: components["schemas"]["ToolSource"] | null;
+            person?: components["schemas"]["ToolSource"] | null;
+            scene?: components["schemas"]["ToolSource"] | null;
+            audio?: components["schemas"]["ToolSource"] | null;
+        };
+        /** ToolRequest */
+        ToolRequest: {
+            /** Task Id */
+            task_id?: string | null;
+            /** Product Id */
+            product_id?: string | null;
+            /** Draft Id */
+            draft_id?: string | null;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "image-reverse" | "video-reverse" | "image-edit" | "video-remake" | "video-edit";
+            source: components["schemas"]["ToolSource"];
+            /**
+             * Prompt
+             * @default
+             */
+            prompt: string;
+            /** Regions */
+            regions?: components["schemas"]["ToolRegion"][];
+            /** References */
+            references?: components["schemas"]["ToolSource"][];
+            replacements?: components["schemas"]["ToolReplacements"] | null;
+        };
+        /** ToolSource */
+        ToolSource: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "upload" | "photo" | "reference";
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
+        };
+        /** ToolView */
+        ToolView: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "image-reverse" | "video-reverse" | "image-edit" | "video-remake" | "video-edit";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "processing" | "ready" | "failed" | "saved" | "discarded";
+            /** Suggestion */
+            suggestion?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Error */
+            error?: string | null;
+            /**
+             * Previewable
+             * @default false
+             */
+            previewable: boolean;
+            file?: components["schemas"]["MediaFile"] | null;
+        };
         /** UploadRequest */
         UploadRequest: {
             /** Filename */
@@ -3345,7 +3776,7 @@ export interface components {
              * Content Type
              * @enum {string}
              */
-            content_type: "image/jpeg" | "image/png" | "image/webp" | "video/mp4" | "video/quicktime";
+            content_type: "image/jpeg" | "image/png" | "image/webp" | "video/mp4" | "video/quicktime" | "audio/mpeg" | "audio/wav";
             /** Size Bytes */
             size_bytes: number;
         };
@@ -4880,12 +5311,81 @@ export interface operations {
             };
         };
     };
+    list_featured_cases_api_v1_cases_featured_get: {
+        parameters: {
+            query: {
+                category: "apparel" | "beauty" | "home" | "digital";
+                purpose: "main" | "detail" | "video";
+                q?: string;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeaturedCasePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    featured_prompt_api_v1_cases__case_id__prompt_get: {
+        parameters: {
+            query: {
+                product_id: string;
+                purpose: "main" | "detail" | "video";
+            };
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeaturedPrompt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_cases_api_v1_cases_get: {
         parameters: {
             query?: {
                 q?: string;
                 category?: ("apparel" | "beauty" | "home" | "digital") | null;
                 media?: ("image" | "video") | null;
+                purpose?: ("main" | "detail" | "video") | null;
                 cursor?: string | null;
             };
             header?: never;
@@ -5015,7 +5515,9 @@ export interface operations {
     };
     case_preview_api_v1_cases__case_id__preview_get: {
         parameters: {
-            query?: never;
+            query?: {
+                detailed?: boolean;
+            };
             header?: never;
             path: {
                 case_id: string;
@@ -5802,6 +6304,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchExecutionRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_prompt_import_api_v1_tasks__task_id__batches__media__prompt_imports_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                media: "image" | "video";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_preview_prompt_import_api_v1_tasks__task_id__batches__media__prompt_imports_preview_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_prompt_import_api_v1_tasks__task_id__batches__media__prompt_imports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                media: "image" | "video";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromptImportInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreationView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bind_prompt_import_images_api_v1_tasks__task_id__batches__media__prompt_imports__import_id__references_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                media: "image" | "video";
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromptImportBind"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreationView"][];
                 };
             };
             /** @description Validation Error */
@@ -7513,6 +8124,220 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TemplateContent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_tool_api_v1_quick_tools_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    poll_tool_api_v1_quick_tools__run_id__poll_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tool_reference_preview_api_v1_quick_tools_current__draft_id___reference_id__preview_get: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                draft_id: string;
+                reference_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tool_upload_preview_api_v1_quick_tools_uploads__file_id__preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tool_preview_api_v1_quick_tools__run_id__preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discard_tool_preview_api_v1_quick_tools__run_id__preview_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_tool_api_v1_quick_tools__run_id__save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaFile"];
                 };
             };
             /** @description Validation Error */

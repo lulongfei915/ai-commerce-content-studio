@@ -6,6 +6,7 @@ export class ApiError extends Error {
     readonly code?: string,
     readonly field?: string,
     readonly itemId?: string,
+    readonly available?: number,
   ) {
     super(`API request failed with status ${status}`);
   }
@@ -58,7 +59,9 @@ async function apiResponse(url: string, init?: RequestInit): Promise<Response> {
       && requestSession === sessionVersion && !init?.signal?.aborted) {
       for (const listener of sessionExpiredListeners) listener();
     }
-    throw new ApiError(response.status, code, field, itemId);
+    const available = detail && typeof detail === 'object' && 'available' in detail &&
+      typeof detail.available === 'number' ? detail.available : undefined;
+    throw new ApiError(response.status, code, field, itemId, available);
   }
   return response;
 }

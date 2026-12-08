@@ -263,8 +263,8 @@
   flex: 0 0 30px;
   height: 30px;
   border-radius: 50%;
-  background: var(--color-brand);
-  color: var(--color-text-inverse);
+  background: var(--color-surface-pressed);
+  color: var(--color-text-primary);
   font-weight: 650;
 }
 .work-profile-details, .work-account-info {
