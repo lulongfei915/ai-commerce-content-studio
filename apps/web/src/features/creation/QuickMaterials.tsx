@@ -1,18 +1,19 @@
 import { useRef, useState } from 'react';
 import {
   CameraOutlined, CheckOutlined, CloseOutlined, FolderOpenOutlined, PictureOutlined, PlusOutlined,
-  SettingOutlined, UploadOutlined, VideoCameraOutlined,
+  SettingOutlined, ToolOutlined, UploadOutlined, VideoCameraOutlined,
 } from '@ant-design/icons';
 import { Dropdown, Popover } from 'antd';
 import { Modal } from '../../shared/ui/Modal';
 import type { Product } from '../products/api';
 import { photoPreviewUrl } from '../products/preview';
 import { referencePreview, usageLabel, type Draft, type Reference } from './api';
+import { toolLabels, type ToolKind } from './quickTools/api';
 import './quick-materials.css';
 
 const materialPopup = (node: HTMLElement) => node.closest('dialog') ?? document.body;
 
-export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onResults, onLibrary, onCompanyAssets, canvas }: {
+export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onResults, onLibrary, onCompanyAssets, canvas, label, ariaLabel }: {
   disabled: boolean;
   onPhotos: () => void;
   onCases?: () => void;
@@ -21,11 +22,13 @@ export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onRes
   onLibrary?: () => void;
   onCompanyAssets?: () => void;
   canvas?: 'image' | 'video';
+  label?: string;
+  ariaLabel?: string;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const expanded = open && !disabled;
-  const label = canvas ? '添加参考' : '参考素材';
+  const menuLabel = label ?? (canvas ? '添加参考' : '参考素材');
   return (
     <Dropdown
       trigger={['click']}
@@ -69,7 +72,7 @@ export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onRes
         ref={trigger}
         type="button"
         className={canvas ? undefined : 'studio-reference'}
-        aria-label={label}
+        aria-label={ariaLabel ?? menuLabel}
         title="添加参考"
         aria-haspopup="menu"
         aria-expanded={expanded}
@@ -77,14 +80,14 @@ export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onRes
         disabled={disabled}
       >
         <PlusOutlined aria-hidden="true" />
-        {canvas && '添加参考'}
+        {label ?? (canvas && '添加参考')}
       </button>
     </Dropdown>
   );
 }
 
 export function QuickPhotoPicker({
-  product, references, busy, error, onClose, onAdd, onUpload,
+  product, references, busy, error, onClose, onAdd, onUpload, single = false,
 }: {
   product: Product;
   references: Reference[];
@@ -93,6 +96,7 @@ export function QuickPhotoPicker({
   onClose: () => void;
   onAdd: (photos: Product['photos']) => void;
   onUpload: () => void;
+  single?: boolean;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const attached = new Set(references.map((ref) => ref.file_id));
@@ -118,7 +122,7 @@ export function QuickPhotoPicker({
                     aria-label={`实拍 ${index + 1}${added ? ' · 已添加' : ''}`}
                     onClick={() => setSelected((items) => items.includes(photo.file_id)
                       ? items.filter((item) => item !== photo.file_id)
-                      : [...items, photo.file_id])}
+                      : single ? [photo.file_id] : [...items, photo.file_id])}
                   >
                     <img src={photoPreviewUrl(product.id, photo.file_id)} alt="" />
                     {checked && <span className="studio-photo-check"><CheckOutlined aria-hidden="true" /></span>}
@@ -158,6 +162,7 @@ export function SelectedQuickMaterials({
   remove,
   updateUsage,
   compact,
+  onTool,
 }: {
   draft: Draft;
   references: Reference[];
@@ -166,11 +171,15 @@ export function SelectedQuickMaterials({
   remove: (ref: Reference) => void;
   updateUsage?: (ref: Reference, usage: string) => void;
   compact?: boolean;
+  onTool?: (ref: Reference, kind: ToolKind, trigger: HTMLElement) => void;
 }) {
+  const toolTriggers = useRef(new Map<string, HTMLButtonElement>());
   if (!references.length) return null;
   return (
     <ul className={`studio-materials${compact ? ' studio-materials-compact' : ''}`} aria-label="本次生成素材">
       {references.map((ref) => {
+        const tools: ToolKind[] = ref.media === 'video'
+          ? ['video-reverse', 'video-remake', 'video-edit'] : ['image-reverse', 'image-edit'];
         const thumbnail = (
           <li key={ref.id} title={!compact || ref.media === 'video' ? ref.label : undefined}>
             {ref.media === 'video' ? (
@@ -189,6 +198,25 @@ export function SelectedQuickMaterials({
               >
                 <CloseOutlined aria-hidden="true" />
               </button>
+            )}
+            {onTool && (
+              <Dropdown trigger={['click']} placement="bottomLeft" autoFocus
+                getPopupContainer={materialPopup} menu={{
+                  items: tools.map((key) => ({ key, label: toolLabels[key] })),
+                  onClick: ({ key, domEvent }) => {
+                    domEvent.stopPropagation();
+                    const trigger = toolTriggers.current.get(ref.id);
+                    if (trigger) onTool(ref, key as ToolKind, trigger);
+                  },
+                }}>
+                <button type="button" className="studio-material-tool" disabled={disabled}
+                  ref={(node) => {
+                    if (node) toolTriggers.current.set(ref.id, node);
+                    else toolTriggers.current.delete(ref.id);
+                  }} aria-haspopup="menu" aria-label={`${label(ref)} 快捷工具`}>
+                  <ToolOutlined aria-hidden="true" />
+                </button>
+              </Dropdown>
             )}
             {updateUsage && ref.origin === 'independent' && (
               <Dropdown trigger={['click']} placement="bottomLeft" autoFocus

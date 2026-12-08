@@ -348,6 +348,7 @@ export function TaskStudio({
               editorId={editorId}
               categories={categories}
               token={token}
+              canPlayCaseVideo={session.permissions.includes('download')}
               selected={selected}
               targetSpec={target?.purpose !== 'video' && target?.ratio && target.resolution
                 ? { ratio: target.ratio, resolution: target.resolution } : undefined}

@@ -20,6 +20,7 @@ from app.modules.identity.models import Tenant, User, new_id
 from app.modules.identity.team import add_record
 from app.modules.products.schemas import ResourceId
 from app.modules.products.service import get_fact, get_product
+from app.modules.quick_tools.models import QuickToolRun
 from app.modules.tasks.models import DeliveryPosition
 from app.modules.tasks.service import get_task
 from app.modules.templates.schemas import VersionInput
@@ -129,6 +130,10 @@ def require_budget(
                 .with_for_update()
             )
         )
+    budgets = ("video",) if for_video else ("image", "assistance")
+    committed += sum(db.scalars(select(QuickToolRun.reserved_cents).where(
+        QuickToolRun.tenant_id == tenant, QuickToolRun.budget.in_(budgets),
+    ).with_for_update()))
     if committed + amount > budget:
         raise HTTPException(402, "video_budget_unavailable" if for_video else "budget_unavailable")
 

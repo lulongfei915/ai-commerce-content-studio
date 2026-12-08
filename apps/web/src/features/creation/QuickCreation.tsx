@@ -10,8 +10,7 @@ import {
 } from '@ant-design/icons';
 import { apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
-import { Modal } from '../../shared/ui/Modal';
-import { CaseBrowser } from '../cases/CaseBrowser';
+import { FeaturedCases } from '../cases/FeaturedCases';
 import type { Category, Product } from '../products/api';
 import type { Task } from '../tasks/api';
 import { TemplateOptions } from '../templates/TemplatePicker';
@@ -20,6 +19,10 @@ import { CanvasPromptField } from './CanvasPromptField';
 import { QuickMaterialMenu, QuickPhotoPicker, SelectedQuickMaterials } from './QuickMaterials';
 import { QuickParameterPopover } from './QuickParameterPopover';
 import { QuickParameters } from './QuickParameters';
+import { QuickShortcuts } from './QuickShortcuts';
+import { PromptInsertDialog, PROMPT_LIMIT } from './PromptInsertDialog';
+import { currentMaterials, toolReference, type Material, type ToolKind } from './quickTools/api';
+import { QuickToolDialog } from './quickTools/QuickToolDialog';
 import { imageReferenceCount } from './imageOptions';
 import { CreationAssetLibrary } from './CreationAssetLibrary';
 import {
@@ -46,6 +49,7 @@ type Props = {
   editorId: string;
   categories: Category[];
   token: string;
+  canPlayCaseVideo?: boolean;
   selected?: Draft;
   targetSpec?: { ratio: string; resolution: string };
   targetVideoSpec?: Pick<VideoParameters, 'ratio' | 'resolution' | 'duration'>;
@@ -69,8 +73,8 @@ export function QuickCreation({
   product,
   purpose,
   editorId,
-  categories,
   token,
+  canPlayCaseVideo = false,
   selected,
   targetSpec,
   targetVideoSpec,
@@ -84,13 +88,19 @@ export function QuickCreation({
   execution,
   onSubmitting,
 }: Props) {
-  const [panel, setPanel] = useState<'photos' | 'inspiration' | 'template' | 'library'>();
+  const [panel, setPanel] = useState<'photos' | 'featured' | 'template' | 'library'>();
   const [feedback, setFeedback] = useState<{ id: string; message: string; error?: boolean }>();
   const [optimizing, setOptimizing] = useState(false);
+  const scope = `${task.id}:${product.id}:${purpose}`;
+  const [featuredScope, setFeaturedScope] = useState<string>();
+  const [tool, setTool] = useState<{ scope: string; kind: ToolKind; initial?: Material; trigger?: HTMLElement }>();
+  const [insert, setInsert] = useState<{ scope: string; prompt: string; fromTool: boolean }>();
   const isVideo = purpose === 'video';
   const working = useRef(false);
   const localFile = useRef<HTMLInputElement>(null);
   const generateButton = useRef<HTMLButtonElement>(null);
+  const featuredButton = useRef<HTMLButtonElement>(null);
+  const toolsButton = useRef<HTMLButtonElement>(null);
   const preferred = selected?.parameters ?? defaults;
   const base: DraftEdits = edits ?? {
     prompt: selected?.prompt ?? '',
@@ -104,37 +114,30 @@ export function QuickCreation({
       model: (targetVideoSpec?.duration ?? 0) > 15 ? 'seedance-2.5' : video.model } }
     : { ...base, video: undefined, parameters: targetSpec ? { ...base.parameters, ...targetSpec } : base.parameters };
   const spec = value.video ?? value.parameters;
-  const labels = isVideo
-    ? ['商品环绕', '细节推进', '全景与细节']
-    : ['简洁棚拍', '生活场景', '细节特写'];
-  const phrases = isVideo
-    ? [
-        '镜头平稳环绕，展示商品全貌。',
-        '镜头缓慢推进，展现实拍可见的细节。',
-        '从全貌切入细节，再回到完整商品。',
-      ]
-    : [
-        '简洁暖灰背景，柔和自然光，突出商品真实轮廓与细节，画面留出适当呼吸空间。',
-        '置于符合实际用途的日常场景中，采用自然光，保持商品颜色和结构一致。',
-        '近距离拍摄商品结构，用柔和侧光表现层次。',
-      ];
   const references = selected?.references ?? [];
   const orderedReferences = isVideo ? references : [
     ...references.filter((ref) => ref.usage === 'product'),
     ...references.filter((ref) => ref.usage !== 'product'),
   ];
-  const hasPhotos = references.some((ref) => ref.usage === 'product');
-  const prompts = phrases.map(
-    (phrase) => `以${product.name}${hasPhotos ? '实拍' : ''}为主体，${phrase}`,
-  );
   const disabled = busy || loading || execution.inProgress;
   const editorFeedback = feedback?.id === editorId ? feedback : undefined;
+  const factDraft = edits && /\{\{(?:商品事实|确认规格|确认卖点)\}\}/.test(value.prompt);
 
   function change(next: DraftEdits) {
     if (disabled || working.current) return;
     onEdit(editorId, next);
     setFeedback(undefined);
   }
+  function insertPrompt(text: string, fromTool = false) {
+    if (disabled || working.current || !text.trim()) return;
+    if (value.prompt.trim() || Array.from(text).length > PROMPT_LIMIT) {
+      setInsert({ scope, prompt: text, fromTool });
+    } else {
+      change({ ...value, prompt: text });
+      if (fromTool) setTool(undefined);
+    }
+  }
+
   async function withDraft(operation: (draft: Draft) => Promise<void>, outputCount = 0) {
     if (disabled || working.current) return;
     working.current = true;
@@ -227,10 +230,10 @@ export function QuickCreation({
     });
   }
 
-  function addMaterial(operation: (draft: Draft) => Promise<Draft>) {
+  function addMaterial(operation: (draft: Draft) => Promise<Draft>, keepOpen = false) {
     void withDraft(async (draft) => {
       onSaved(await operation(draft));
-      setPanel(undefined);
+      if (!keepOpen) setPanel(undefined);
     });
   }
 
@@ -305,7 +308,10 @@ export function QuickCreation({
             preview={selected ? (ref) => referencePreview(selected, ref) : undefined}
             inlineMaterials={selected && (
               <SelectedQuickMaterials draft={selected} references={orderedReferences}
-                label={referenceLabel} disabled={disabled} remove={removeMaterial} compact />
+                label={referenceLabel} disabled={disabled} remove={removeMaterial} compact
+                onTool={(ref, kind, trigger) => setTool({
+                  scope, kind, initial: toolReference(selected, ref), trigger,
+                })} />
             )}
             onChange={(prompt) => change({ ...value, prompt })}
           />
@@ -314,9 +320,6 @@ export function QuickCreation({
           <QuickMaterialMenu disabled={disabled} onPhotos={() => {
             setFeedback(undefined);
             setPanel('photos');
-          }} onCases={() => {
-            setFeedback(undefined);
-            setPanel('inspiration');
           }} onLibrary={() => {
             setFeedback(undefined);
             setPanel('library');
@@ -401,18 +404,22 @@ export function QuickCreation({
           </div>
         )}
       </div>
-      <div className="studio-shortcuts" aria-label="快捷提示词">
-        {labels.map((label, i) => (
-          <button
-            key={label}
-            disabled={disabled}
-            aria-pressed={value.prompt === prompts[i]}
-            onClick={() => change({ ...value, prompt: prompts[i] })}
-          >
-            / &nbsp;{label}
-          </button>
-        ))}
-      </div>
+      <QuickShortcuts product={product} purpose={purpose} current={value.prompt}
+        disabled={disabled} featuredButton={featuredButton} toolsButton={toolsButton}
+        onStarter={insertPrompt} onFeatured={() => {
+          setFeedback(undefined);
+          setFeaturedScope(scope);
+          setPanel('featured');
+        }} onTool={(kind) => {
+          setFeedback(undefined);
+          setTool({ scope, kind, trigger: toolsButton.current ?? undefined });
+        }} />
+      {factDraft && <div className="quick-save-fact-draft">
+        <button type="button" disabled={disabled} onClick={() => void withDraft(async (draft) => {
+          const saved = await saveInputs(draft);
+          setFeedback({ id: saved.id, message: '草稿已保存' });
+        })}>保存草稿</button>
+      </div>}
       {panel === 'photos' && (
         <QuickPhotoPicker
           key={product.id}
@@ -425,17 +432,31 @@ export function QuickCreation({
           onUpload={openLocalUpload}
         />
       )}
-      {panel === 'inspiration' && (
-        <Modal title="案例灵感" busy={disabled} onClose={closePromptTool}
-          className="quick-inspiration-dialog studio-dialog-plain-close">
-          {editorFeedback?.error && <p role="alert" className="work-error">{editorFeedback.message}</p>}
-          <CaseBrowser categories={categories} category={product.category} purpose={purpose}
-            imageOnly={!isVideo} allowVideo={isVideo} disabled={disabled}
-            onPick={(item) => addMaterial((draft) =>
-              draftWrite(draft, token, '/references', { kind: 'case', source_id: item.id }),
-            )}
-          />
-        </Modal>
+      {panel === 'featured' && featuredScope === scope && (
+        <FeaturedCases product={product} purpose={purpose} busy={disabled}
+          error={editorFeedback?.error ? editorFeedback.message : undefined}
+          existingFiles={new Set(references.map((ref) => ref.file_id))} canPlayVideo={canPlayCaseVideo}
+          trigger={featuredButton.current ?? undefined} onClose={closePromptTool}
+          onPrompt={insertPrompt} onReference={(item) => addMaterial((draft) =>
+            draftWrite(draft, token, '/references', {
+              kind: 'case', source_id: item.id,
+              source_version: item.version, file_version: item.file_version,
+            }), true)}
+        />
+      )}
+      {tool?.scope === scope && (
+        <QuickToolDialog key={`${scope}:${tool.kind}:${tool.initial?.input.id ?? ''}`}
+          kind={tool.kind} taskId={task.id} productId={product.id} draftId={selected?.id} token={token}
+          current={currentMaterials(product, selected)} initial={tool.initial} trigger={tool.trigger}
+          onClose={() => setTool(undefined)} onPrompt={(prompt) => insertPrompt(prompt, true)} />
+      )}
+      {insert?.scope === scope && (
+        <PromptInsertDialog current={value.prompt} suggestion={insert.prompt}
+          onClose={() => setInsert(undefined)} onApply={(prompt) => {
+            change({ ...value, prompt });
+            if (insert.fromTool) setTool(undefined);
+            setInsert(undefined);
+          }} />
       )}
       {panel === 'library' && (
         <CreationAssetLibrary key={product.id} taskId={task.id} productId={product.id} sku={product.sku}

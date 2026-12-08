@@ -24,19 +24,22 @@ def assistance_model(settings: Settings, *, reference: bool) -> str:
 
 
 def suggest(
-    settings: Settings, instruction: str, context: dict[str, Any], images: list[str]
+    settings: Settings, instruction: str, context: dict[str, Any], images: list[str],
+    *, video: str | None = None,
 ) -> tuple[str, str, dict[str, Any]]:
-    model = assistance_model(settings, reference=bool(images))
+    model = assistance_model(settings, reference=bool(images or video))
     api_key = settings.ark_api_key.get_secret_value().strip() if settings.ark_api_key else ""
     if not api_key or not model:
         raise AssistanceModelUnconfigured()
     text_context = json.dumps(context, ensure_ascii=False)
     content: str | list[dict[str, Any]] = text_context
-    if images:
+    if images or video:
         content = [
             {"type": "text", "text": text_context},
             *({"type": "image_url", "image_url": {"url": image}} for image in images),
         ]
+        if video:
+            content.append({"type": "video_url", "video_url": {"url": video, "fps": 2}})
     payload: dict[str, Any] = {
         "model": model,
         "messages": [
@@ -45,7 +48,7 @@ def suggest(
         ],
         "max_tokens": 1500,
     }
-    if not images and model == DEFAULT_ARK_PROMPT_MODEL:
+    if not (images or video) and model == DEFAULT_ARK_PROMPT_MODEL:
         payload["thinking"] = {"type": "disabled"}
     response = httpx.post(
         f"{settings.ark_base_url.rstrip('/')}/chat/completions",

@@ -132,3 +132,17 @@
     opacity: 0;
   }
 }
+
+:is(.workspace, .studio-dialog) .studio-materials-compact .studio-material-tool {
+  top: 1px;
+  right: auto;
+  left: -1px;
+}
+.studio-materials-compact li:has(.studio-material-tool) { padding-inline-start: 16px; width: 54px; }
+.studio-materials-compact li:has(.studio-material-tool):not(:has(.studio-material-remove)) {
+  padding-inline-end: 1px;
+  width: 38px;
+}
+@media (hover: hover) {
+  .studio-materials li:not(:hover, :focus-within) .studio-material-tool { opacity: 0; }
+}

@@ -1,4 +1,5 @@
 /* global console, document, FormData, getComputedStyle, localStorage, NodeFilter, process, URL */
+import { Buffer } from 'node:buffer';
 import { mkdir, readFile } from 'node:fs/promises';
 import { createServer, request as httpRequest } from 'node:http';
 import { resolve } from 'node:path';
@@ -10,6 +11,7 @@ const countsOnly = process.argv.includes('--counts-only');
 const materialsOnly = process.argv.includes('--materials-only');
 const promptOnly = process.argv.includes('--prompt-only');
 const downloadsOnly = process.argv.includes('--result-download-only');
+const resultActionsOnly = process.argv.includes('--result-actions-only');
 const emptyOnly = process.argv.includes('--result-empty-only');
 const artifacts = resolve(import.meta.dirname, '../../../output/playwright/quick-composer');
 const fixtureAssets = resolve(import.meta.dirname, '../../../prototype/assets');
@@ -116,7 +118,7 @@ try {
   }
   for (const [width, media] of [[1600, 'image'], [1280, 'image'], [390, 'image'], [320, 'image'], [390, 'video']]) {
     if (materialsOnly && media === 'video') continue;
-    if (downloadsOnly && ![1600, 320].includes(width)) continue;
+    if ((downloadsOnly || resultActionsOnly) && ![1600, 320].includes(width)) continue;
     if (emptyOnly && ![1600, 320].includes(width)) continue;
     const purpose = media === 'image' ? 'main' : 'video';
     const photos = media === 'image' && (width === 1280 || width === 390) ? skuPhotos : [];
@@ -134,6 +136,7 @@ try {
       ...(downloadsOnly && index === 0 ? {
         status: 'candidate', downloadable: true, removal: 'allowed',
       } : {}),
+      ...(resultActionsOnly ? { downloadable: index !== 3 } : {}),
     }));
     let draft = {
       id: 'd', task_id: 't', product_id: product.id, entry: 'quick', purpose, slot: 'primary',
@@ -172,7 +175,7 @@ try {
       if (path === '/me') return reply({
         tenant: { id: 'studio', slug: 'studio', name: '造物' }, user_id: 'user',
         email: 'test@example.test', csrf_token: 'test', role: downloadsOnly ? 'designer' : 'admin',
-        permissions: ['view', 'create', downloadsOnly ? 'download' : 'manage'],
+        permissions: ['view', 'create', downloadsOnly || resultActionsOnly ? 'download' : 'manage'],
       });
       if (path === '/tasks') {
         const ids = new URL(request.url()).searchParams.getAll('ids');
@@ -203,6 +206,14 @@ try {
         return reply(historyProduct ? galleryResults.slice(0, 1) : galleryResults);
       }
       if (downloadsOnly && path === '/assets/sneaker-white') return reply(galleryResults[0]);
+      if (resultActionsOnly && path.startsWith('/assets/')) {
+        const asset = galleryResults.find(({ version_id }) => path === `/assets/${version_id}`);
+        return reply(asset ?? {});
+      }
+      if (resultActionsOnly && path === '/tasks/t/results/batch-download' && method === 'POST') {
+        expect(request.postDataJSON().items.map(({ version_id }) => version_id)).toEqual(artwork.slice(0, 2));
+        return route.fulfill({ contentType: 'application/zip', body: Buffer.from('504b0506' + '00'.repeat(18), 'hex') });
+      }
       if (downloadsOnly && (
         (method === 'DELETE' && path === '/tasks/t/results/sneaker-white') ||
         (method === 'POST' && path === '/tasks/t/results/sneaker-white/restore')
@@ -217,6 +228,10 @@ try {
       }
       if (path === '/tasks/t/creations' && method === 'GET') return reply(draftCreated ? [draft] : []);
       if (path === '/creation-capabilities') return reply(capabilities);
+      if (path === '/cases/featured') return reply({
+        items: [{ ...licensedCase, can_add_reference: true, can_import_prompt: false }],
+        next_cursor: null,
+      });
       if (path === '/cases') return reply({ items: [licensedCase], next_cursor: null });
       if (path === '/templates') return reply({
         items: [{ id: 'template', published_version: 1, content: {
@@ -344,8 +359,69 @@ try {
     });
 
     const openTask = () => page.getByRole('button', { name: `继续制作：${task.name}` }).click();
-    await page.goto(pageOrigin, downloadsOnly ? { waitUntil: 'domcontentloaded', timeout: 120_000 } : {});
+    await page.goto(pageOrigin, downloadsOnly || resultActionsOnly ? { waitUntil: 'domcontentloaded', timeout: 120_000 } : {});
     await openTask();
+    if (resultActionsOnly) {
+      const results = page.getByRole('region', { name: '创作结果' });
+      const header = results.locator('header');
+      const download = header.getByRole('button', { name: '下载已选', exact: true });
+      const compare = header.getByRole('button', { name: '并排对比', exact: true });
+      await expect(download).toBeEnabled();
+      await results.getByRole('article').first().scrollIntoViewIfNeeded();
+      await page.screenshot({ path: resolve(artifacts, `result-actions-${width}.png`) });
+      await download.click();
+      await expect(download).toBeDisabled();
+      await expect(results.getByRole('button', { name: /^选择 帆布鞋/ })).toHaveCount(3);
+      const select = (number) => results.getByRole('button', { name: `选择 帆布鞋 · 方案 ${number}` });
+      await select(1).click();
+      await select(2).click();
+      const selectedDownload = header.getByRole('button', { name: '下载已选（2）' });
+      await expect(selectedDownload).toBeEnabled();
+      await page.screenshot({ path: resolve(artifacts, `result-download-selection-${width}.png`) });
+      const [archive] = await Promise.all([page.waitForEvent('download'), selectedDownload.click()]);
+      expect(archive.suggestedFilename()).toBe('studio-originals.zip');
+      await expect(download).toBeFocused();
+      await expect(results.getByText('已开始下载 2 张原图')).toBeVisible();
+      await results.getByRole('button', { name: '关闭下载提示' }).click();
+
+      await compare.scrollIntoViewIfNeeded();
+      const anchor = await compare.boundingBox();
+      await compare.click();
+      await expect(compare).toBeDisabled();
+      expect(await compare.boundingBox()).toEqual(anchor);
+      await select(3).click();
+      await select(1).click();
+      await expect(compare).toBeEnabled();
+      await page.screenshot({ path: resolve(artifacts, `result-compare-selection-${width}.png`) });
+      await compare.click();
+      const dialog = page.getByRole('dialog', { name: '并排对比' });
+      const emptyForms = dialog.locator('fieldset').filter({ hasText: '版本处理' });
+      await expect(emptyForms).toHaveCount(2);
+      for (const emptyForm of await emptyForms.all()) {
+        await expect(emptyForm).toBeHidden();
+      }
+      const panes = dialog.getByRole('figure');
+      await expect(panes.nth(0)).toContainText('帆布鞋 · 方案 3');
+      await expect(panes.nth(1)).toContainText('帆布鞋 · 方案 1');
+      const pictures = dialog.getByRole('img');
+      await expect(pictures).toHaveCount(2);
+      for (const picture of await pictures.all()) {
+        await expect(picture).toHaveCSS('object-fit', 'contain');
+        await expect.poll(() => picture.evaluate((element) => element.naturalWidth)).toBeGreaterThan(0);
+      }
+      const [left, right] = await Promise.all([panes.nth(0).boundingBox(), panes.nth(1).boundingBox()]);
+      expect(left.x + left.width).toBeLessThan(right.x);
+      expect(right.x + right.width).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: resolve(artifacts, `result-comparison-${width}.png`) });
+      await page.keyboard.press('Escape');
+      await expect(compare).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(compare).toBeFocused();
+      expect(errors).toEqual([]);
+      await page.close();
+      console.log(`${width}px: result download and comparison passed`);
+      continue;
+    }
     if (emptyOnly) {
       const results = page.getByRole('region', { name: '创作结果' });
       const title = results.getByRole('heading', { name: '暂无创作结果' });
@@ -395,7 +471,7 @@ try {
         await expect(actions).toHaveCSS('opacity', '1');
         await page.mouse.move(0, 0);
         await expect(actions).toHaveCSS('opacity', '0');
-        await results.getByRole('button', { name: '对比', exact: true }).focus();
+        await results.getByRole('button', { name: '并排对比', exact: true }).focus();
         await page.keyboard.press('Tab');
         await expect(image).toBeFocused();
         await expect(actions).toHaveCSS('opacity', '1');
@@ -743,7 +819,7 @@ try {
 
       await attachment.click();
       await expect(materialMenu.getByRole('menuitem')).toHaveText([
-        '选择商品实拍', '从案例灵感选取', '本地上传', '资产库',
+        '选择商品实拍', '本地上传', '资产库',
       ]);
       await expect(materialMenu).toBeInViewport({ ratio: 1 });
       await expect(page.locator('.studio-material-menu').filter({ visible: true })).toHaveCSS('opacity', '1');
@@ -853,24 +929,26 @@ try {
       expect(writes.some((path) => path.endsWith('/facts'))).toBe(false);
       const casePrompt = '保留当前草稿的手写提示词。';
       await prompt.fill(casePrompt);
-      await expect(editor.locator('.studio-shortcuts').getByRole('button')).toHaveCount(3);
-      await attachment.click();
-      await materialMenu.getByRole('menuitem', { name: '从案例灵感选取' }).click();
-      const inspiration = page.getByRole('dialog', { name: '案例灵感' });
+      await expect(editor.locator('.studio-shortcuts button[aria-pressed]')).toHaveCount(3);
+      const featured = editor.getByRole('button', { name: '精选案例' });
+      await featured.click();
+      const inspiration = page.getByRole('dialog', { name: '精选案例' });
       await expect(inspiration.getByRole('region', { name: '案例列表' })).toBeVisible();
+      await inspiration.getByRole('button', { name: /柔和侧光构图/ }).click();
       const addCase = inspiration.getByRole('button', { name: '添加为参考' });
       await expect(addCase).toBeInViewport({ ratio: 1 });
       await page.screenshot({ path: resolve(artifacts, `case-picker-${width}.png`) });
       await addCase.click();
+      await expect(inspiration.getByRole('button', { name: '已添加为参考' })).toBeDisabled();
+      await page.keyboard.press('Escape');
       await expect(inspiration).toBeHidden();
       await expect(thumbnails.locator('img')).toHaveCount(3);
       await expect(prompt).toHaveText(casePrompt);
       await thumbnails.getByRole('button', { name: '移除图片 3' }).click();
       await expect(thumbnails.locator('img')).toHaveCount(2);
-      await attachment.click();
-      await materialMenu.getByRole('menuitem', { name: '从案例灵感选取' }).click();
+      await featured.click();
       await page.keyboard.press('Escape');
-      await expect(attachment).toBeFocused();
+      await expect(featured).toBeFocused();
       await expect.poll(() => thumbnails.locator('img')
         .evaluateAll((images) => images.every((image) => image.naturalWidth > 0))).toBe(true);
       if (materialsOnly) {

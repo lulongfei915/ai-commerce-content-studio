@@ -205,7 +205,7 @@ test('quick generation reserves result slots before submission and replaces them
   const prompt = editor.getByRole('textbox', { name: '提示词' });
   const remove = editor.getByRole('button', { name: '移除图片 1' });
   const attach = editor.getByRole('button', { name: '参考素材' });
-  const preset = editor.getByRole('button', { name: /简洁棚拍/ });
+  const preset = editor.getByRole('button', { name: '简洁棚拍' });
   expect(prompt).toHaveAttribute('contenteditable', 'false');
   history.resolve(Response.json([]));
   await waitFor(() => expect(prompt).toHaveAttribute('contenteditable', 'true'));
@@ -558,7 +558,7 @@ test('quick material sources add SKU photos in one selection and upload only to 
   fireEvent.click(screen.getByRole('button', { name: '参考素材' }));
   const menu = await screen.findByRole('menu');
   expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent))
-    .toEqual(['选择商品实拍', '从案例灵感选取', '本地上传', '资产库']);
+    .toEqual(['选择商品实拍', '本地上传', '资产库']);
   fireEvent.click(within(menu).getByRole('menuitem', { name: '选择商品实拍' }));
   const dialog = screen.getByRole('dialog', { name: '选择商品实拍' });
   fireEvent.click(within(dialog).getByRole('button', { name: '实拍 1' }));
@@ -628,33 +628,43 @@ test('quick material sources add SKU photos in one selection and upload only to 
     }],
   };
   fetch.mockImplementation(async (url) => {
-    if (url.includes('/cases?')) return Response.json({
-      items: [caseItem, { ...caseItem, id: 'restricted', name: '待授权案例', usage_scope: null }],
+    if (url.includes('/cases/featured?')) return Response.json({
+      items: [
+        { ...caseItem, can_add_reference: true, can_import_prompt: false },
+        { ...caseItem, id: 'restricted', name: '跨品类案例', can_add_reference: false, can_import_prompt: false },
+      ],
       next_cursor: null,
     });
     if (url.endsWith('/references')) return Response.json(withCase);
     return Response.json([]);
   });
   page.rerender(<QuickEditorFixture {...props} selected={uploaded} edits={manualEdits} />);
-  expect(screen.getByLabelText('快捷提示词').querySelectorAll('button')).toHaveLength(3);
-  fireEvent.click(screen.getByRole('button', { name: '参考素材' }));
-  fireEvent.click(await screen.findByRole('menuitem', { name: '从案例灵感选取' }));
-  const inspiration = screen.getByRole('dialog', { name: '案例灵感' });
+  expect(within(screen.getByLabelText('快捷提示词')).getAllByRole('button', { pressed: false })).toHaveLength(3);
+  const featured = screen.getByRole('button', { name: '精选案例' });
+  featured.focus();
+  fireEvent.click(featured);
+  const inspiration = screen.getByRole('dialog', { name: '精选案例' });
   const [licensed, restricted] = await within(inspiration).findAllByRole('article');
   expect(licensed).toHaveTextContent(caseItem.name);
-  expect(licensed).toHaveTextContent(caseItem.usage_scope);
-  expect(restricted).toHaveTextContent('仅供浏览 · 授权待确认');
-  expect(within(restricted).getByRole('button', { name: '暂不可引用' })).toBeDisabled();
-  fireEvent.click(within(licensed).getByRole('button', { name: '添加为参考' }));
+  expect(licensed).toHaveTextContent('可作参考');
+  expect(restricted).toHaveTextContent('仅供浏览');
+  fireEvent.click(within(restricted).getByRole('button'));
+  expect(within(inspiration).queryByRole('button', { name: '添加为参考' })).not.toBeInTheDocument();
+  fireEvent.click(within(inspiration).getByRole('button', { name: '返回案例' }));
+  fireEvent.click(within(licensed).getByRole('button'));
+  expect(within(inspiration).getByText(caseItem.usage_scope, { exact: false })).toBeVisible();
+  fireEvent.click(within(inspiration).getByRole('button', { name: '添加为参考' }));
   await waitFor(() => expect(props.onSaved).toHaveBeenLastCalledWith(withCase));
-  expect(fetch.mock.calls.filter(([url]) => url.includes('/cases?')).at(-1)?.[0])
-    .toContain('category=apparel&media=image');
+  expect(fetch.mock.calls.filter(([url]) => url.includes('/cases/featured?')).at(-1)?.[0])
+    .toContain('category=apparel&purpose=main');
   const caseWrite = fetch.mock.calls.filter(([url]) => url.endsWith('/references')).at(-1);
   expect(caseWrite?.[0]).toMatch(/\/creations\/draft-one\/references$/);
   expect(JSON.parse(String(caseWrite?.[1]?.body))).toEqual({
-    expected_version: 5, kind: 'case', source_id: caseItem.id,
+    expected_version: 5, kind: 'case', source_id: caseItem.id, source_version: 1, file_version: 1,
   });
   page.rerender(<QuickEditorFixture {...props} selected={withCase} edits={manualEdits} />);
+  expect(within(inspiration).getByRole('button', { name: '已添加为参考' })).toBeDisabled();
+  fireEvent.click(within(inspiration).getByRole('button', { name: '关闭' }));
   expect(inspiration).not.toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: '提示词' })).toHaveTextContent(manualEdits.prompt);
   expect(within(screen.getByRole('list', { name: '本次生成素材' })).getAllByRole('img'))
