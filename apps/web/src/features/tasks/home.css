@@ -357,23 +357,6 @@
 .workspace .studio-toolbar .template-options .work-primary:hover:not(:disabled) {
   background: var(--color-action-primary-hover);
 }
-.studio-shortcuts {
-  margin-top: 7px;
-  gap: 6px;
-}
-.workspace .studio-shortcuts button {
-  min-height: 28px;
-  padding: 3px 12px;
-  border: 0;
-  border-radius: 20px;
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-  font-size: 11px;
-}
-.workspace .studio-shortcuts button[aria-pressed='true'] {
-  background: var(--color-accent-selected);
-  color: var(--color-focus);
-}
 .studio-generation-feedback {
   display: flex;
   align-items: baseline;
@@ -397,12 +380,6 @@
   gap: 4px 24px;
   border-bottom: 1px solid var(--color-border);
   min-height: 38px;
-}
-.studio-results[data-comparing='true'] > header {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  background: var(--color-bg);
 }
 .studio-results h2 {
   font-size: 15px;
@@ -445,26 +422,6 @@
 }
 .studio-scope-filter {
   width: 148px;
-}
-.studio-compare-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-inline-start: auto;
-  padding-block: 3px;
-  white-space: nowrap;
-}
-.studio-compare-actions > span {
-  color: var(--work-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.workspace .studio-compare-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 36px;
-  padding-inline: 8px;
 }
 .studio-result-grid {
   display: grid;
@@ -605,35 +562,6 @@
   font-size: 10px;
   pointer-events: none;
 }
-.workspace .studio-check {
-  position: absolute;
-  inset: 4px auto auto 4px;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-.studio-check-mark {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border: 1px solid rgb(0 0 0 / 60%);
-  border-radius: 4px;
-  background: rgb(255 255 255 / 85%);
-  color: #181818;
-  font-size: 12px;
-}
-.studio-check:is(:enabled:hover, [aria-pressed='true']) .studio-check-mark {
-  border-color: #181818;
-}
-.studio-check[aria-pressed='true'] .studio-check-mark {
-  background: #fff;
-}
 .studio-result-video {
   position: absolute;
   top: 8px;
@@ -647,9 +575,6 @@
   color: var(--color-media-text);
   font-size: 11px;
   pointer-events: none;
-}
-.studio-results[data-comparing='true'] .studio-result-video {
-  top: 42px;
 }
 .studio-result-caption {
   position: absolute;
@@ -844,19 +769,6 @@
   aspect-ratio: 1;
   border-radius: 8px;
   background: var(--work-surface);
-}
-.studio-comparison {
-  display: flex;
-  gap: 12px;
-}
-.studio-comparison figure {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-}
-.studio-comparison figcaption {
-  padding: 6px 0;
-  font-size: 12px;
 }
 .studio-media-dialog h2 {
   min-width: 0;

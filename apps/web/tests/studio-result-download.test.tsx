@@ -5,6 +5,7 @@ import { StudioResults } from '../src/features/tasks/StudioResults';
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -86,7 +87,49 @@ test('hides download for a colleague image and a saving output', () => {
   expect(screen.queryByRole('link', { name: '下载原图' })).not.toBeInTheDocument();
 });
 
-test('batch mode selects only eligible visible originals and keeps valid picks when one expires', async () => {
+test('only downloads explicitly selected originals', async () => {
+  const fetch = vi.fn(async () => new Response('archive', {
+    headers: { 'Content-Type': 'application/zip' },
+  }));
+  vi.stubGlobal('fetch', fetch);
+  const BrowserURL = URL;
+  vi.stubGlobal('URL', class extends BrowserURL {
+    static createObjectURL() { return 'blob:archive'; }
+    static revokeObjectURL() {}
+  });
+  const save = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  render(<StudioResults taskId="task" scope="team" session={session} results={[
+    image,
+    { ...image, version_id: 'second', label: '产品细节' },
+    { ...image, version_id: 'third', label: '另一个可下载结果' },
+    { ...image, version_id: 'colleague', label: '同事图片', downloadable: false },
+    { ...image, version_id: 'approved', label: '通过的图片', status: 'approved' },
+  ]} status="candidate" />);
+
+  const download = screen.getByRole('button', { name: '下载已选' });
+  fireEvent.click(download);
+  expect(download).toBeDisabled();
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '选择 棚拍成品' }));
+  fireEvent.click(screen.getByRole('button', { name: '选择 产品细节' }));
+  expect(screen.getByRole('button', { name: '下载已选（2）' })).toBe(download);
+  fireEvent.click(download);
+  expect(fetch).toHaveBeenCalledWith('/api/v1/tasks/task/results/batch-download', expect.objectContaining({
+    method: 'POST',
+    body: JSON.stringify({ items: [
+      { version_id: 'draft-image', file_version: 2, source_version: 3 },
+      { version_id: 'second', file_version: 2, source_version: 3 },
+    ] }),
+  }));
+  const notice = await screen.findByRole('status');
+  expect(notice).toHaveTextContent('已开始下载 2 张原图');
+  expect(notice.closest('header')).toBeNull();
+  expect(save.mock.instances[0]).toHaveAttribute('download', 'studio-originals.zip');
+  expect(screen.queryByRole('button', { name: /^选择 / })).not.toBeInTheDocument();
+  expect(download).toHaveFocus();
+});
+
+test('selection keeps valid picks when one expires and clears them when filters change', async () => {
   const fetch = vi.fn(async () => new Response(JSON.stringify({
     detail: { code: 'result_download_unavailable', item_id: 'second' },
   }), { status: 404 }));
@@ -98,10 +141,10 @@ test('batch mode selects only eligible visible originals and keeps valid picks w
     { ...image, version_id: 'approved', label: '通过的图片', status: 'approved' },
   ]} status="candidate" onStatus={() => {}} />);
 
-  fireEvent.click(screen.getByRole('button', { name: '批量下载' }));
-  expect(screen.getAllByRole('checkbox', { name: /^选择 / })).toHaveLength(2);
-  fireEvent.click(screen.getByRole('checkbox', { name: '全选可下载图片（2）' }));
-  fireEvent.click(screen.getByRole('button', { name: '下载 2 张' }));
+  fireEvent.click(screen.getByRole('button', { name: '下载已选' }));
+  expect(screen.getAllByRole('button', { name: /^选择 / })).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: '全选' }));
+  fireEvent.click(screen.getByRole('button', { name: '下载已选（2）' }));
   expect(fetch).toHaveBeenCalledWith('/api/v1/tasks/task/results/batch-download', expect.objectContaining({
     method: 'POST',
     body: JSON.stringify({ items: [
@@ -110,9 +153,9 @@ test('batch mode selects only eligible visible originals and keeps valid picks w
     ] }),
   }));
   expect(await screen.findByRole('alert')).toHaveTextContent('产品细节');
-  expect(screen.getByRole('checkbox', { name: '选择 棚拍成品' })).toBeChecked();
-  expect(screen.getByRole('checkbox', { name: '选择 产品细节' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '选择 棚拍成品' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: '选择 产品细节' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '下载已选（1）' })).toBeEnabled();
   fireEvent.change(screen.getByRole('combobox', { name: '审核状态' }), { target: { value: '' } });
-  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-  expect(screen.getByText('筛选已更改，已清空选择')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^选择 / })).not.toBeInTheDocument();
 });
