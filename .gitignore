@@ -27,3 +27,6 @@ venv/
 *.log
 .artifacts/
 .playwright-cli/
+
+# 本地电商素材
+/素材库/
