@@ -1,6 +1,7 @@
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.modules.assets.models import PrivateFile
 from app.shared.studio_errors import reject
@@ -44,3 +45,7 @@ def licensed_case_file(
     if file.version != item.file_version:
         reject(field, "reference_version_invalid")
     return item, file
+
+
+def case_purpose(purpose: str) -> ColumnElement[bool]:
+    return or_(*(Case.usage_purposes[index].as_string() == purpose for index in range(3)))

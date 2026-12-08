@@ -25,6 +25,7 @@ class TemplateContent(WriteSchema):
     video_parameters: VideoParameters | None = None
     prompt: str = Field(default="", max_length=6000)
     parameters: ImageParameters = Field(default_factory=ImageParameters)
+    case_prompt_reusable: bool | None = None
     case_ids: list[ResourceId] = Field(default_factory=list, max_length=10)
     check_rules: list[Text] = Field(default_factory=list, max_length=20)
 

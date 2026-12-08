@@ -32,6 +32,7 @@ export function InspirationGallery({
 }) {
   const [category, setCategory] = useState('');
   const [media, setMedia] = useState('');
+  const [purpose, setPurpose] = useState('');
   const [preview, setPreview] = useState<CreativeCase>();
   const [reference, setReference] = useState<CreativeCase>();
   const [message, setMessage] = useState('');
@@ -61,8 +62,8 @@ export function InspirationGallery({
   }, [taskId, canCreate, retry]);
   const load = useCallback(
     (q: string, cursor: string | null, signal: AbortSignal) =>
-      listCases(q, cursor, signal, category, media),
-    [category, media],
+      listCases(q, cursor, signal, category, media, purpose),
+    [category, media, purpose],
   );
   const page = useSearchPage(load, revision);
   const mediaView = (item: CreativeCase, detail = false) =>
@@ -146,6 +147,15 @@ export function InspirationGallery({
               {c.label}
             </option>
           ))}
+        </select>
+        <select aria-label="筛选案例用途" value={purpose} onChange={(event) => {
+          setPurpose(event.target.value);
+          page.reload();
+        }}>
+          <option value="">全部用途</option>
+          <option value="main">商品主图</option>
+          <option value="detail">详情素材</option>
+          <option value="video">带货视频</option>
         </select>
         <small className="resource-count">
           {page.next || page.hasPrevious ? '本页 ' : ''}

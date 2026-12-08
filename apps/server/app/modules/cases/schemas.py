@@ -18,6 +18,7 @@ class CaseCreate(WriteSchema):
 
 
 class CaseLicense(WriteSchema):
+    source: str | None = Field(default=None, min_length=1, max_length=300)
     expected_version: int = Field(ge=1)
     usage_scope: str | None = Field(max_length=300)
     usage_purposes: list[UsagePurpose] = Field(default_factory=list, max_length=3)

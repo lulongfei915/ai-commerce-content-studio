@@ -474,12 +474,15 @@ export function TemplateManager({
             categories={categories}
             category={editor.category}
             purpose={editor.purpose}
-            imageOnly
+            imageOnly={editor.purpose !== 'video'}
+            allowVideo={editor.purpose === 'video'}
+            canPlayVideo={session.permissions.includes('download')}
             selected={editor.case_ids}
             onPick={(entry) => {
               const ids = editor.case_ids ?? [];
               setEditor({
                 ...editor,
+                case_prompt_reusable: false,
                 case_ids: ids.includes(entry.id)
                   ? ids.filter((id) => id !== entry.id)
                   : [...ids, entry.id],

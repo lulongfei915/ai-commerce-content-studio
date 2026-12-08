@@ -70,6 +70,7 @@ export function TemplateFields({
                 ...editor,
                 category: event.target.value as Category['id'],
                 case_ids: [],
+                case_prompt_reusable: false,
               })
             }
           >
@@ -89,6 +90,7 @@ export function TemplateFields({
                 ...editor,
                 purpose: e.target.value === 'video' ? 'video' : 'main',
                 case_ids: [],
+                case_prompt_reusable: false,
                 video_parameters:
                   e.target.value === 'video'
                     ? { ...defaultVideo, ratio: '9:16' }
@@ -177,7 +179,7 @@ export function TemplateFields({
           rows={4}
           maxLength={6000}
           value={editor.prompt ?? ''}
-          onChange={(event) => setEditor({ ...editor, prompt: event.target.value })}
+          onChange={(event) => setEditor({ ...editor, prompt: event.target.value, case_prompt_reusable: false })}
         />
         <small>{'支持 {{商品名称}}、{{SKU}}、{{商品事实}}'}</small>
       </label>
@@ -357,6 +359,11 @@ export function TemplateFields({
         <button type="button" onClick={onCases}>
           管理附带案例 · {editor.case_ids?.length ?? 0}
         </button>
+        {!!editor.case_ids?.length && <label className="work-check">
+          <input type="checkbox" checked={Boolean(editor.case_prompt_reusable)}
+            onChange={(event) => setEditor({ ...editor, case_prompt_reusable: event.target.checked })} />
+          允许从附带案例导入模板正文（已确认正文只包含可复用的画面表达）
+        </label>}
       </details>
     </fieldset>
   );

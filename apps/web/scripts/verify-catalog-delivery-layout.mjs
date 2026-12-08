@@ -260,28 +260,25 @@ async function checkQuick(page, width, releasePreview, finishGeneration) {
   const gallery = page.getByRole('region', { name: '创作结果' });
   const cards = gallery.getByRole('article');
   const frames = gallery.locator('.studio-art');
-  const material = page.getByRole('button', { name: '参考素材', exact: true });
-  await material.click();
-  await page.getByRole('menuitem', { name: '从案例灵感选取' }).click();
-  const inspiration = page.getByRole('dialog', { name: '案例灵感', exact: true });
+  const featured = page.getByRole('button', { name: '精选案例', exact: true });
+  await featured.click();
+  const inspiration = page.getByRole('dialog', { name: '精选案例', exact: true });
   const close = inspiration.getByRole('button', { name: '关闭', exact: true });
   await expect(close).toHaveCSS('width', '32px');
   await expect(close).toHaveCSS('border-color', 'rgba(0, 0, 0, 0)');
   await expect(close).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(inspiration.getByText('暂无符合条件的案例。')).toBeVisible();
-  const [field, submit, dialog] = await Promise.all([
+  await expect(inspiration.getByText('当前用途暂无可浏览的案例')).toBeVisible();
+  const [field, dialog] = await Promise.all([
     inspiration.getByRole('searchbox', { name: '搜索案例名称或来源' }).boundingBox(),
-    inspiration.getByRole('button', { name: '搜索', exact: true }).boundingBox(),
     inspiration.boundingBox(),
   ]);
-  expect(submit.x + submit.width - field.x).toBeLessThanOrEqual(300);
-  expect(submit.x - (field.x + field.width)).toBeCloseTo(8, 0);
-  expect(submit.y).toBeCloseTo(field.y, 0);
-  expect(submit.x + submit.width).toBeLessThan(dialog.x + dialog.width);
+  expect(field.x).toBeGreaterThan(dialog.x);
+  expect(field.x + field.width).toBeLessThan(dialog.x + dialog.width);
+  expect(Math.round(dialog.x + dialog.width)).toBe(width);
   await page.screenshot({ path: resolve(output, `inspiration-${width}.png`), animations: 'disabled' });
   await close.click();
   await expect(inspiration).toBeHidden();
-  await expect(material).toBeFocused();
+  await expect(featured).toBeFocused();
   await expect(frames).toHaveCount(approved.length + 1, { timeout: 15_000 });
   const grid = gallery.locator('.studio-result-grid');
   if (width > 700) {
@@ -517,6 +514,7 @@ try {
         next_cursor: null,
       });
       if (path === '/products/categories') return json([{ id: 'apparel', label: '鞋服', fields: [] }]);
+      if (path === '/cases/featured') return json({ items: [], next_cursor: null });
       if (path === '/cases') return json({
         items: scrollOnly ? scrollRows((i) => ({
           id: `case-${i}`, name: `棚拍案例 ${i}`, category: 'apparel', source: '棚拍', media: 'image',

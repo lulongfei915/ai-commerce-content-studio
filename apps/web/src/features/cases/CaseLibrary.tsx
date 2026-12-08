@@ -76,6 +76,7 @@ export function CaseLibrary({
               if (busy) return;
               const form = new FormData(event.currentTarget);
               const scope = String(form.get('scope') ?? '').trim() || null;
+              const source = String(form.get('source') ?? '').trim();
               const purposes = form.getAll('purposes') as UsagePurpose[];
               if (scope && !purposes.length) {
                 setError('请选择授权用途。');
@@ -84,7 +85,9 @@ export function CaseLibrary({
               setBusy(true);
               setError('');
               void (async () => {
-                if (editor !== 'new') return licenseCase(token, editor, scope, purposes);
+                if (editor !== 'new') {
+                  return licenseCase(token, editor, scope, purposes, source !== editor.source ? source : undefined);
+                }
                 const file = form.get('file');
                 if (!(file instanceof File) || !file.size) throw new Error('请选择案例文件。');
                 const file_id =
@@ -98,7 +101,7 @@ export function CaseLibrary({
                 return saveCase(token, {
                   name: String(form.get('name')),
                   file_id,
-                  source: String(form.get('source')),
+                  source,
                   category: String(form.get('category')) as Category['id'],
                   usage_scope: scope,
                   usage_purposes: purposes,
@@ -156,10 +159,16 @@ export function CaseLibrary({
                   </>
                 )}
                 {editor !== 'new' && (
-                  <label>
-                    确认的使用范围
-                    <input name="scope" maxLength={300} defaultValue={editor.usage_scope ?? ''} />
-                  </label>
+                  <div className="case-field-row">
+                    <label>
+                      案例来源
+                      <input name="source" required maxLength={300} defaultValue={editor.source} />
+                    </label>
+                    <label>
+                      确认的使用范围
+                      <input name="scope" maxLength={300} defaultValue={editor.usage_scope ?? ''} />
+                    </label>
+                  </div>
                 )}
                 <div className="work-options">
                   {(

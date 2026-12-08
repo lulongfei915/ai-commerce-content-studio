@@ -15,8 +15,8 @@ from app.modules.products.schemas import Category
 from app.shared.studio_errors import check_version, reject
 
 from .models import Case
-from .schemas import CaseCreate, CaseLicense, CasePage, CaseView, Media
-from .service import find_case, ready_file
+from .schemas import CaseCreate, CaseLicense, CasePage, CaseView, Media, UsagePurpose
+from .service import case_purpose, find_case, ready_file
 
 router = APIRouter(prefix="/cases", tags=["案例"])
 
@@ -32,6 +32,7 @@ def list_cases(
     q: Annotated[str, Query(max_length=100)] = "",
     category: Category | None = None,
     media: Media | None = None,
+    purpose: UsagePurpose | None = None,
     cursor: Annotated[str | None, Query(max_length=36)] = None,
 ) -> CasePage:
     require_permission(identity, Permission.VIEW)
@@ -44,6 +45,8 @@ def list_cases(
         query = query.where(Case.category == category)
     if media:
         query = query.where(Case.media == media)
+    if purpose:
+        query = query.where(case_purpose(purpose))
     if cursor:
         query = query.where(Case.id > cursor)
     page = list(db.scalars(query.order_by(Case.id).limit(31)))
@@ -57,6 +60,8 @@ def list_cases(
 def create_case(data: CaseCreate, identity: WriteIdentity, db: Database) -> CaseView:
     require_permission(identity, Permission.MANAGE)
     file = ready_file(db, identity.tenant.id, data.file_id, "file_id")
+    if file.content_type.startswith("audio/"):
+        reject("file_id", "reference_media_unsupported")
     if data.usage_scope and not data.usage_purposes:
         reject("usage_purposes", "case_scope_required")
     item = Case(
@@ -87,6 +92,8 @@ def update_case_license(
     check_version(item.version, data.expected_version)
     if data.usage_scope and not data.usage_purposes:
         reject("usage_purposes", "case_scope_required")
+    if data.source is not None:
+        item.source = data.source
     item.usage_scope = data.usage_scope or None
     item.usage_purposes = list(dict.fromkeys(data.usage_purposes)) if data.usage_scope else []
     item.version += 1
@@ -96,7 +103,8 @@ def update_case_license(
 
 @router.get("/{case_id}/preview", response_class=Response)
 def case_preview(
-    case_id: str, request: Request, identity: ActiveIdentity, db: Database, storage: Storage
+    case_id: str, request: Request, identity: ActiveIdentity, db: Database, storage: Storage,
+    detailed: bool = False,
 ) -> Response:
     require_permission(identity, Permission.VIEW)
     item = find_case(db, identity.tenant.id, case_id)
@@ -110,6 +118,8 @@ def case_preview(
         if key is None:
             raise HTTPException(404, "case_preview_unavailable")
         db.rollback()
-        return image_preview(storage, key, max_bytes=20 * 1024 * 1024)
+        return image_preview(
+            storage, key, max_bytes=20 * 1024 * 1024, edge=1600 if detailed else 384,
+        )
     require_permission(identity, Permission.DOWNLOAD)
     return stream_private_file(file, request, identity, db, storage, inline=True)

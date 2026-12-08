@@ -39,6 +39,8 @@ def publish(db: Session, item: Template) -> TemplateView:
     draft = TemplateContent.model_validate(item.draft)
     if not draft.prompt:
         reject("prompt", "prompt_required")
+    if draft.case_prompt_reusable and (not draft.case_ids or "[[ref:" in draft.prompt):
+        reject("case_prompt_reusable", "case_prompt_invalid")
     if len(set(draft.case_ids)) != len(draft.case_ids):
         reject("case_ids", "reference_duplicate")
     if draft.purpose == "video":
