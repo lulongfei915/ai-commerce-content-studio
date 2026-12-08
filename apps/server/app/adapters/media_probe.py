@@ -23,10 +23,13 @@ class MediaInfo:
     duration_seconds: float | None = None
 
 
+_AUDIO_FORMATS = {"audio/mpeg": "mp3", "audio/wav": "wav"}
 _IMAGE_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
 
 
 def inspect_media(path: Path, content_type: str, *, max_video_edge: int = 4096) -> MediaInfo:
+    if content_type in _AUDIO_FORMATS:
+        return _audio(path, content_type)
     return (
         _image(path, content_type)
         if content_type.startswith("image/")
@@ -156,3 +159,25 @@ def _video(path: Path, content_type: str, max_edge: int) -> MediaInfo:
         IndexError,
     ) as exc:
         raise InvalidMedia("invalid_video") from exc
+
+
+def _audio(path: Path, content_type: str) -> MediaInfo:
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        raise MediaUnavailable
+    try:
+        probe = subprocess.run([
+            ffprobe, "-v", "error", "-protocol_whitelist", "file,pipe",
+            "-f", _AUDIO_FORMATS[content_type], "-select_streams", "a:0",
+            "-show_entries", "stream=codec_name:format=duration", "-of", "json", str(path),
+        ], capture_output=True, timeout=10, check=True)
+        result = json.loads(probe.stdout)
+        codec = result["streams"][0]["codec_name"]
+        seconds = float(result["format"]["duration"])
+        if not (0 < seconds <= 120) or (
+            content_type == "audio/mpeg" and codec != "mp3"
+        ) or (content_type == "audio/wav" and not codec.startswith("pcm_")):
+            raise InvalidMedia("invalid_audio")
+        return MediaInfo(0, 0, seconds)
+    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as exc:
+        raise InvalidMedia("invalid_audio") from exc

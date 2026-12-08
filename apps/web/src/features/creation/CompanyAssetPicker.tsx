@@ -46,6 +46,28 @@ export function CompanyAssetDialog({
   onBusy?: (busy: boolean) => void;
   onClose: () => void;
 }) {
+  return <CompanyAssetSelection productId={draft.product_id} excludedCreation={draft.id}
+    attached={draft.references.map((ref) => ref.file_id)} sku={sku} onBusy={onBusy} onClose={onClose}
+    onSelect={async (item) => {
+      onSaved(await draftWrite(draft, token, '/references', {
+        kind: 'result',
+        source_id: item.version_id,
+        source_version: item.version,
+        file_version: item.file_version,
+        company_library: true,
+      }));
+    }} />;
+}
+
+export function CompanyAssetSelection({ productId, sku, excludedCreation, attached, onSelect, onBusy, onClose }: {
+  productId: string;
+  sku?: string;
+  excludedCreation?: string;
+  attached?: string[];
+  onSelect: (item: TaskResult) => void | Promise<void>;
+  onBusy?: (busy: boolean) => void;
+  onClose: () => void;
+}) {
   const [items, setItems] = useState<TaskResult[]>();
   const [query, setQuery] = useState('');
   const [loadError, setLoadError] = useState(false);
@@ -55,7 +77,7 @@ export function CompanyAssetDialog({
   useEffect(() => {
     const ctl = new AbortController();
     void apiFetch<TaskResult[]>(
-      `/assets?status=approved&product_id=${encodeURIComponent(draft.product_id)}`,
+      `/assets?status=approved&product_id=${encodeURIComponent(productId)}`,
       { signal: ctl.signal },
     )
       .then((data) => {
@@ -65,9 +87,9 @@ export function CompanyAssetDialog({
         if (!ctl.signal.aborted) setLoadError(true);
       });
     return () => ctl.abort();
-  }, [draft.product_id, retry]);
+  }, [productId, retry]);
   const available = items?.filter((item) => item.media === 'image' && item.status === 'approved' &&
-    item.referenceable && item.file_version && item.product_id === draft.product_id && item.creation_id !== draft.id);
+    item.referenceable && item.file_version && item.product_id === productId && item.creation_id !== excludedCreation);
   const displaySku = sku ?? available?.find((item) => item.sku)?.sku;
   const name = (item: TaskResult) =>
     /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?:\.[^.]+)?$/i.test(item.label)
@@ -75,20 +97,14 @@ export function CompanyAssetDialog({
   const filtered = available?.filter((item) =>
     `${name(item)} ${item.task_name ?? ''} ${item.sku}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const added = new Set(draft.references.map((ref) => ref.file_id));
+  const added = new Set(attached);
 
   async function add(item: TaskResult) {
     setAdding(item.version_id);
     setWriteError('');
     onBusy?.(true);
     try {
-      onSaved(await draftWrite(draft, token, '/references', {
-        kind: 'result',
-        source_id: item.version_id,
-        source_version: item.version,
-        file_version: item.file_version,
-        company_library: true,
-      }));
+      await onSelect(item);
       onClose();
     } catch (cause) {
       setWriteError(actionError(cause));

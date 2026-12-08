@@ -44,6 +44,8 @@ def reserve_file(
         if data.content_type.startswith("image/")
         else settings.max_video_bytes
     )
+    if data.content_type.startswith("audio/"):
+        maximum = 15 * 1024 * 1024
     if data.size_bytes > maximum:
         raise FileError(413, "file_too_large")
     file = PrivateFile(

@@ -3,7 +3,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-MediaType = Literal["image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime"]
+MediaType = Literal[
+    "image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime",
+    "audio/mpeg", "audio/wav",
+]
 
 
 class UploadRequest(BaseModel):
