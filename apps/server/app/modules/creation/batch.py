@@ -25,10 +25,12 @@ from app.modules.templates.schemas import VersionInput
 from app.shared.studio_errors import check_version
 
 from .batch_domain import (
+    MAX_BATCH_ITEMS,
     BatchConfig,
     BatchRequest,
     apply_public,
     media_for,
+    next_batch_sequence,
     override,
     require_unsubmitted,
     submitted,
@@ -36,7 +38,14 @@ from .batch_domain import (
 from .capabilities import ImageParameters, validate_parameters
 from .models import Creation
 from .schemas import CreationView, InputSnapshot, VideoParameters
-from .service import REFERENCE_TAG, get_creation, member_product, reuse_configuration, view
+from .service import (
+    REFERENCE_TAG,
+    get_creation,
+    member_product,
+    reuse_configuration,
+    unbind_import_images,
+    view,
+)
 
 router = APIRouter(prefix="/tasks/{task_id}/batches", tags=["批量制作"])
 Media = Literal["image", "video"]
@@ -64,7 +73,7 @@ class ItemInput(WriteSchema):
 
 class BatchSubmission(WriteSchema):
     idempotency_key: str = Field(min_length=1, max_length=100)
-    items: list[ItemInput] = Field(min_length=1, max_length=100)
+    items: list[ItemInput] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
 
 
 class ItemExecution(BaseModel):
@@ -169,6 +178,7 @@ def change_scope(
         raise HTTPException(422, "position_unavailable")
     member_product(db, item.tenant_id, task_id, position.product_id)
     if (item.product_id, item.purpose) != (position.product_id, position.purpose):
+        unbind_import_images(item)
         item.references = []
         item.template_id = item.template_version = None
         item.prompt = REFERENCE_TAG.sub("", item.prompt)
@@ -198,6 +208,7 @@ def copy_item(
         purpose=source.purpose, slot=new_id(), entry="batch",
         prompt="", parameters=source.parameters, video_parameters=source.video_parameters,
         batch_position_id=source.batch_position_id if media == "image" else None,
+        batch_sequence=next_batch_sequence(db, task_id),
         batch_overrides=[], version=1,
     )
     db.add(target)
@@ -224,6 +235,7 @@ def restore_item(
         item.batch_overrides = [key for key in overrides if key not in keys]
         apply_public(item, {key: public[key] for key in keys})
     else:
+        unbind_import_images(item)
         item.parameters = ImageParameters().model_dump()
         if media == "video":
             item.video_parameters = defaults

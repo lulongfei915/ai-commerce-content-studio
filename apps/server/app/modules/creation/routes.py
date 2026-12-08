@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Response
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.adapters.ark_video import video_models, video_resolutions
@@ -24,7 +24,14 @@ from app.modules.tasks.service import get_task
 from app.modules.templates.schemas import VersionInput
 from app.shared.studio_errors import check_version, reject
 
-from .batch_domain import BatchConfig, apply_public, media_for, override, require_unsubmitted
+from .batch_domain import (
+    BatchConfig,
+    apply_public,
+    media_for,
+    next_batch_sequence,
+    override,
+    require_unsubmitted,
+)
 from .capabilities import (
     MAX_OUTPUTS,
     MODEL,
@@ -58,6 +65,7 @@ from .service import (
     readiness,
     reuse_configuration,
     save,
+    unbind_import_images,
     uses_explicit_image_references,
     view,
 )
@@ -106,13 +114,22 @@ def list_creations(
     query = select(Creation).where(
         Creation.tenant_id == tenant,
         Creation.task_id == task_id,
-        Creation.id > cursor,
         entry_filter(entry),
     )
     if entry == "quick":
         query = query.where(Creation.owner_id == identity.user.id)
     if primary:
         query = query.where(Creation.slot.in_(primary_slots(entry, identity.user.id)))
+    if entry == "batch":
+        sequence = func.coalesce(Creation.batch_sequence, 0)
+        if cursor:
+            after = db.scalar(select(Creation.batch_sequence).where(
+                Creation.id == cursor, Creation.task_id == task_id, Creation.tenant_id == tenant,
+            )) or 0
+            query = query.where(or_(sequence > after, (sequence == after) & (Creation.id > cursor)))
+        query = query.order_by(sequence)
+    else:
+        query = query.where(Creation.id > cursor)
     return [view(item) for item in db.scalars(query.order_by(Creation.id).limit(100))]
 
 
@@ -174,6 +191,7 @@ def create_creation(
         batch_position_id=data.position_id,
     )
     if data.entry == "batch":
+        item.batch_sequence = next_batch_sequence(db, task_id)
         parameters = data.video_parameters if data.purpose == "video" else data.parameters
         item.batch_overrides = []
         if data.prompt:
@@ -393,6 +411,7 @@ def delete_creation_reference(
     product = member_product(db, item.tenant_id, item.task_id, item.product_id)
     if item.entry in (None, "quick"):
         item.prompt = item.prompt.replace(f"[[ref:{reference_id}]]", "")
+    unbind_import_images(item, reference_id)
     return save(
         db,
         item,

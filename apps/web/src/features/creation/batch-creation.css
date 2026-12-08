@@ -51,7 +51,7 @@
 }
 .batch-list-heading h2 { flex: none; font-size: 13px; margin: 0; }
 .batch-list-heading h2 small { margin-left: 4px; }
-.batch-add { margin-inline-start: auto; }
+.batch-list-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
 .workspace .batch-list-heading button { min-height: 32px; padding: 4px 9px; font-size: 12px; white-space: nowrap; }
 .batch-items {
   position: relative;

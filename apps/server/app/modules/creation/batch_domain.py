@@ -9,6 +9,8 @@ from app.shared.db import Base
 
 from .models import Creation
 
+MAX_BATCH_ITEMS = 100
+
 
 class BatchConfig(Base):
     __tablename__ = "batch_configs"
@@ -26,6 +28,25 @@ class BatchRequest(Base):
     key: Mapped[str] = mapped_column(String(100), primary_key=True)
     items: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
     executions: Mapped[list[str]] = mapped_column(JSON)
+
+
+class BatchPromptImport(Base):
+    __tablename__ = "batch_prompt_imports"
+
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), primary_key=True)
+    media: Mapped[str] = mapped_column(String(5), primary_key=True)
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    drafts: Mapped[list[str]] = mapped_column(JSON)
+
+
+def next_batch_sequence(db: Session, task_id: str) -> int:
+    """Allocate after acquiring the task lock used by batch mutations."""
+    latest = db.scalar(select(Creation.batch_sequence).where(
+        Creation.task_id == task_id, Creation.entry == "batch",
+        Creation.batch_sequence.is_not(None),
+    ).order_by(Creation.batch_sequence.desc()).limit(1).with_for_update())
+    return (latest or 0) + 1
 
 
 def media_for(item: Creation) -> str:

@@ -32,6 +32,7 @@ class Creation(Base):
             "tenant_id", "task_id", "product_id", "purpose", "slot", name="uq_creation_slot"
         ),
         Index("ix_creation_owner", "tenant_id", "task_id", "owner_id", "id"),
+        Index("ix_creation_batch_sequence", "task_id", "entry", "batch_sequence"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -52,6 +53,8 @@ class Creation(Base):
     version: Mapped[int] = mapped_column(default=1)
     batch_position_id: Mapped[str | None] = mapped_column(String(36))
     batch_overrides: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
+    batch_sequence: Mapped[int | None]
+    batch_import: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     discarded: Mapped[bool] = mapped_column(server_default=false())
 
 

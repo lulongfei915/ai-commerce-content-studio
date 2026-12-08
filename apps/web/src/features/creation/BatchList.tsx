@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type MouseEventHandler } from 'react';
+import { useId, useRef, useState, type MouseEventHandler, type ReactNode } from 'react';
 import {
   CopyOutlined, DeleteOutlined, EllipsisOutlined, ImportOutlined, InfoCircleOutlined, PictureOutlined, PlusOutlined, RightOutlined,
   SettingOutlined,
@@ -14,7 +14,7 @@ import type { BatchMedia } from './BatchTabs';
 import { activeImageStatuses, archivedImageStatuses, canRetryExecution } from './useImageExecution';
 import { batchPrompt } from './batch-labels';
 
-export function BatchListHeader({ media, count, config, canCreate, busy, canAdd, settingsOpen, onSettings, onAdd }: {
+export function BatchListHeader({ media, count, config, canCreate, busy, canAdd, settingsOpen, onSettings, onAdd, promptImport }: {
   media: BatchMedia;
   count: number;
   config?: BatchConfig;
@@ -24,6 +24,7 @@ export function BatchListHeader({ media, count, config, canCreate, busy, canAdd,
   settingsOpen: boolean;
   onSettings: (trigger: HTMLButtonElement) => void;
   onAdd: (trigger: HTMLButtonElement) => void;
+  promptImport: ReactNode;
 }) {
   const image = media === 'image';
   const summaryId = useId();
@@ -40,10 +41,12 @@ export function BatchListHeader({ media, count, config, canCreate, busy, canAdd,
           <SettingOutlined aria-hidden="true" /> 公共设置 {summary}
         </button>
       ) : <span className="batch-common">公共设置 {summary}</span>}
-      {canCreate && <button className="batch-add" type="button" disabled={busy || !canAdd}
-        onClick={(event) => onAdd(event.currentTarget)}>
-        <PlusOutlined aria-hidden="true" /> 新增{image ? '图片' : '视频'}项
-      </button>}
+      {canCreate && <div className="batch-list-actions">
+        {promptImport}
+        <button className="batch-add" type="button" disabled={busy || !canAdd} onClick={(event) => onAdd(event.currentTarget)}>
+          <PlusOutlined aria-hidden="true" /> 新增{image ? '图片' : '视频'}项
+        </button>
+      </div>}
     </div>
   );
 }
@@ -126,7 +129,7 @@ function BatchRowMenu({ number, product, submitted, disabled, canCreate, onRecor
   );
 }
 
-function BatchItemStatus({ row, invalid }: { row?: BatchExecution; invalid: boolean }) {
+function BatchItemStatus({ row, invalid, missing }: { row?: BatchExecution; invalid: boolean; missing: boolean }) {
   const outputs = row?.execution.outputs ?? [];
   const finished = outputs.filter((output) => archivedImageStatuses.has(output.status)).length;
   const running = outputs.some((output) => activeImageStatuses.has(output.status));
@@ -134,12 +137,12 @@ function BatchItemStatus({ row, invalid }: { row?: BatchExecution; invalid: bool
     || output.status === 'generation_failed');
   const generating = outputs.some(({ status }) => status === 'generating' || status === 'running');
   const saving = outputs.some(({ status }) => status === 'saving');
-  const status = invalid ? '待完善' : !row ? '未提交' : running
+  const status = missing ? '缺参考图' : invalid ? '待完善' : !row ? '未提交' : running
     ? generating ? '生成中' : saving ? '保存中' : '排队中'
     : failed ? '有失败' : finished === outputs.length ? '已完成' : '已结束';
   return (
     <div className="batch-item-state">
-      <span data-tone={invalid || failed ? 'error' : running ? 'running' : finished ? 'ok' : undefined}>
+      <span data-tone={invalid || failed || missing ? 'error' : running ? 'running' : finished ? 'ok' : undefined}>
         {status}
       </span>
       {outputs.length > 0 && <small>{finished}/{outputs.length} 份完成</small>}
@@ -203,10 +206,14 @@ export function BatchList({ task, items, rows, results, selection, invalid, busy
                   photo={product && photo ? photoPreviewUrl(product.id, photo.file_id) : undefined}
                   disabled={busy} onOpen={(event) => onOpen(item, event.currentTarget, row)} />
                 <small title={context}>{context}</small>
+                {item.batch_import && <small className="batch-import-source" title={item.batch_import.filename}>
+                  {item.batch_import.filename} · 第 {item.batch_import.number} 条
+                </small>}
               </div>
             </div>
             <small className="batch-item-specs">{specs}</small>
-            <BatchItemStatus row={row} invalid={invalid === item.id} />
+            <BatchItemStatus row={row} invalid={invalid === item.id}
+              missing={!row && Boolean(item.batch_import?.missing_images?.length)} />
             <div className="batch-item-actions">
               {(row || canCreate) && <button id={`batch-open-${item.id}`} className="batch-plain"
                 type="button" aria-pressed={selected} disabled={busy || !rows}

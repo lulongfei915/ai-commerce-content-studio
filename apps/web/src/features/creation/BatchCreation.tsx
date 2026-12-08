@@ -15,8 +15,10 @@ import { BatchPanel } from './BatchPanel';
 import { BatchPublicSettings } from './BatchPublicFields';
 import { BatchItemScope } from './BatchItemScope';
 import { BatchList, BatchListHeader } from './BatchList';
+import { useBatchPromptTools } from './useBatchPromptTools';
 import { BatchTabs, type BatchMedia } from './BatchTabs';
 import { batchItemTitle } from './batch-labels';
+import { submissionKey } from './batch-prompt-import';
 import { ReuseConfiguration } from './ReuseBatchConfiguration';
 import type { TaskResult } from './results';
 import './batch-creation.css';
@@ -86,13 +88,11 @@ export function BatchCreation({
       .then((data) => {
         if (!request.signal.aborted) {
           setItems((previous) => {
-            const refreshed = new Map(data.map((item) => [item.id, item]));
-            const retained = (previous ?? []).flatMap((item) => {
-              const next = refreshed.get(item.id);
-              refreshed.delete(item.id);
-              return next ? [next] : [];
+            const known = new Map(previous?.map((item) => [item.id, item]));
+            return data.map((item) => {
+              const current = known.get(item.id);
+              return current && current.version > item.version ? current : item;
             });
-            return [...retained, ...refreshed.values()];
           });
           const target = data.find((item) => item.id === initialDraft);
           if (target && retry === 0) {
@@ -115,7 +115,6 @@ export function BatchCreation({
       .catch(() => {});
     return () => request.abort();
   }, [batchPath]);
-
   const firstId = current[0]?.id;
   const firstSubmitted = progress.rows?.some((row) => row.item_id === firstId);
   const loaded = Boolean(items && progress.rows);
@@ -134,12 +133,10 @@ export function BatchCreation({
       setPanel(firstSubmitted ? 'outputs' : 'edit');
     }
   }, [loaded, firstId, firstSubmitted, panel, canCreate]);
-
   useEffect(() => {
     onDirty(Boolean(edits || publicEdits) || busy);
     return () => onDirty(false);
   }, [busy, edits, publicEdits, onDirty]);
-
   useLayoutEffect(() => {
     if (panel === 'edit' && invalid === selection && !busy) {
       document.querySelector<HTMLElement>('.batch-composer [role="textbox"]')?.focus({ preventScroll: true });
@@ -158,7 +155,6 @@ export function BatchCreation({
         : [...previous, updated];
     });
   }
-
   async function preserveEdits() {
     if (!draft || !edits) return draft;
     const saved = await saveDraftInputs(draft, token, edits);
@@ -166,6 +162,12 @@ export function BatchCreation({
     setEdits(undefined);
     return saved;
   }
+
+  const promptImport = useBatchPromptTools({
+    task, path: batchPath, media, config, token, pending, disabled: busy || !loaded,
+    invalidReference: /^(?:video_)?reference_/.test(submitError?.code ?? '') ? invalid : undefined,
+    beforeWrite: preserveEdits, onSaved: (drafts) => drafts.forEach(save),
+  });
 
   function navigate(action: () => void) {
     if (busy) return;
@@ -185,7 +187,6 @@ export function BatchCreation({
     setPanel(next);
     focusPanel();
   }
-
   function revealItem(id: string) {
     requestAnimationFrame(() => {
       const row = document.getElementById(`batch-${id}`);
@@ -198,7 +199,6 @@ export function BatchCreation({
       }
     });
   }
-
   async function add(trigger: HTMLButtonElement) {
     const target = position ?? fallback;
     if (!target || busy) return;
@@ -228,7 +228,7 @@ export function BatchCreation({
   }
 
   async function submit() {
-    if (busy || !pending.length || !progress.rows) return;
+    if (busy || promptImport.blocked || !pending.length || !progress.rows) return;
     setBusy(true);
     setError('');
     setSubmitError(undefined);
@@ -319,7 +319,6 @@ export function BatchCreation({
       setBusy(false);
     }
   }
-
   async function remove(item: Draft) {
     if (busy || !progress.rows || progress.rows.some((row) => row.item_id === item.id)) return;
     setBusy(true);
@@ -366,7 +365,6 @@ export function BatchCreation({
       }}>重试</button>}
     </p>
   );
-
   return (
     <section className="batch-creation" aria-label="批量制作">
       <BatchTabs media={media} busy={busy} onChange={(next) => {
@@ -385,10 +383,11 @@ export function BatchCreation({
       }} />
       <div className="batch-layout" role="tabpanel" id="batch-workspace" aria-labelledby={`batch-tab-${media}`}>
       <div className="batch-main">
-        <BatchListHeader media={media} count={current.length} config={config} canCreate={canCreate}
+        <BatchListHeader media={media} count={current.length} config={config} canCreate={canCreate} promptImport={promptImport.entry}
           busy={busy || !loaded} canAdd={Boolean(fallback)} settingsOpen={panel === 'public'}
           onSettings={(trigger) => void publicConfig(trigger)} onAdd={(trigger) => void add(trigger)} />
         {!panel && alert}
+        {promptImport.notice}
         {progress.failed && <p role="alert" className="work-error batch-error">
           批量进度未加载 <button onClick={progress.reload}>重试</button>
         </p>}
@@ -481,11 +480,12 @@ export function BatchCreation({
       )}
       </div>
       {canCreate && <BatchSubmit pending={pending} total={total} image={media === 'image'} generateButton={generateButton}
-        issue={submitError && !editorSubmitError && <p role="alert" className="work-error batch-error">
+        issue={<>{promptImport.issues}{submitError && !editorSubmitError && <p role="alert" className="work-error batch-error">
           {invalidIndex >= 0 && `${batchItemTitle(current[invalidIndex], invalidIndex)}：`}
           {submitMessage}
-        </p>}
-        disabled={busy || panel === 'public'} onSubmit={() => void submit()} />}
+        </p>}</>}
+        disabled={busy || promptImport.blocked || panel === 'public'} onSubmit={() => void submit()} />}
+      {canCreate && promptImport.overlay}
       {record && <BatchExecutionRecord path={record.path} product={record.product} returnFocusTo={record.trigger}
         onClose={() => setRecord(undefined)} />}
     </section>
@@ -495,11 +495,4 @@ function focusPanel() {
   requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(
     '.batch-panel > header button[aria-label="关闭"]',
   )?.focus({ preventScroll: true }));
-}
-async function submissionKey(items: { id: string; expected_version: number }[]) {
-  const bytes = new TextEncoder().encode(JSON.stringify([...items].sort(
-    (left, right) => left.id.localeCompare(right.id),
-  )));
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }

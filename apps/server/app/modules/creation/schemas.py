@@ -92,6 +92,14 @@ class StoryboardView(BaseModel):
     position_version: list[str | int | None]
 
 
+class PromptImportSource(BaseModel):
+    id: str
+    filename: str
+    number: int
+    missing_images: list[int] = Field(default_factory=list)
+    bound_images: list[int] = Field(default_factory=list)
+
+
 class CreationView(BaseModel):
     id: str
     task_id: str
@@ -109,6 +117,7 @@ class CreationView(BaseModel):
     version: int
     batch_position_id: str | None = None
     batch_overrides: list[str] | None = None
+    batch_import: PromptImportSource | None = None
 
 
 class Readiness(BaseModel):
