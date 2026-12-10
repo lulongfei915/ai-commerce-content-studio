@@ -119,10 +119,6 @@ try {
       }
       if (path === '/creations/second/readiness') return json({ issues: [] });
       if (path === '/tasks/task/creations') return json([...drafts, videoDraft]);
-      if (path === '/templates') return json({ items: [{
-        id: 'template', published_version: 1,
-        content: { name: '商品棚拍', purpose: 'main', prompt: '柔和侧光', parameters },
-      }], next_cursor: null });
       if (path === '/prompt-cards') return json([
         { id: 'card', title: '自然质感', prompt: '保留商品的自然质感。', media: 'image' },
       ]);
@@ -139,16 +135,6 @@ try {
       if (path === '/creations/first' && route.request().method() === 'PATCH') {
         const { prompt, parameters: nextParameters } = route.request().postDataJSON();
         drafts[0] = { ...drafts[0], prompt, parameters: nextParameters, version: drafts[0].version + 1 };
-        return json(drafts[0]);
-      }
-      if (path === '/creations/first/template') {
-        const input = route.request().postDataJSON();
-        expect(input).toMatchObject({ template_id: 'template', template_version: 1 });
-        drafts[0] = {
-          ...drafts[0], version: drafts[0].version + 1, template_id: 'template', template_version: 1,
-          prompt: input.prompt_action === 'replace' ? '柔和侧光' : drafts[0].prompt,
-          parameters,
-        };
         return json(drafts[0]);
       }
       if (path === '/tasks/task/results' && showTaskResults) {
@@ -630,18 +616,8 @@ try {
     await expect.poll(() => drafts[0].parameters).toMatchObject({
       provider: 'gpt-image', model: 'gpt-image-2', quality: 'low',
     });
-    const template = page.getByRole('button', { name: '创作设置' });
-    await template.click();
-    const templates = page.getByRole('group', { name: '创作设置' });
-    const templateOption = templates.getByRole('radio', { name: '商品棚拍 · V1' });
-    await expect(templateOption).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(template).toBeFocused();
-    await template.click();
-    await templateOption.check();
-    await templates.getByRole('button', { name: '确认应用' }).click();
-    await expect(templates).toHaveCount(0);
-    await expect(prompt).toHaveText('柔和侧光');
+    await expect(page.getByRole('button', { name: '创作设置' })).toHaveCount(0);
+    await prompt.fill('柔和侧光');
     await expect(page.getByRole('button', { name: '快捷词', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '更多灵感', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: '白底棚拍', exact: true }).click();

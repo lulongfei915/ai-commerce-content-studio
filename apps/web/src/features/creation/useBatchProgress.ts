@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { apiFetch, apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
@@ -14,6 +14,7 @@ export function useBatchProgress(path: string, taskId: string, token: string) {
   const [revision, setRevision] = useState(0);
   const visibleResults = useRef<{ path: string; ids: Set<string> }>();
   const rows = snapshot?.path === path ? snapshot.rows : undefined;
+  const reload = useCallback(() => setRevision((current) => current + 1), []);
   const active = Boolean(rows?.some(({ execution }) =>
     execution.outputs.some(({ status }) => activeImageStatuses.has(status)),
   ));
@@ -72,5 +73,5 @@ export function useBatchProgress(path: string, taskId: string, token: string) {
     update([{ item_id: itemId, execution }]);
   }
 
-  return { rows, failed: failedPath === path, reload: () => setRevision((n) => n + 1), update, outputAction };
+  return { rows, failed: failedPath === path, reload, update, outputAction };
 }

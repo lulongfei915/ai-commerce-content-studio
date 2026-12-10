@@ -16,6 +16,57 @@ from ..module03.test_production_setup import API, create_product, photo
 from ..module05.test_canvas import add_product_photo_reference, create_draft, setup_task
 
 
+def test_submitted_batch_item_can_edit_its_prompt_and_run_again(client, db, monkeypatch):
+    headers, product, _, task = setup_task(client, db)
+    settings = get_settings()
+    monkeypatch.setattr(settings, "image_budget_cents", 10)
+    monkeypatch.setattr(settings, "image_ceiling_cents", 1)
+    base = f"{API}/tasks/{task['id']}/batches/image"
+    item = create_draft(client, headers, task, product, entry="batch", prompt="初始提示词")
+
+    first = client.post(f"{base}/executions", headers=headers, json={
+        "idempotency_key": "initial-prompt-run",
+        "items": [{"id": item["id"], "expected_version": item["version"]}],
+    })
+    assert first.status_code == 202, first.text
+    first_output = first.json()[0]["execution"]["outputs"][0]["id"]
+    db.get_one(CreationOutput, first_output).status = "pending_review"
+    db.commit()
+
+    updated = client.patch(f"{base}/items/{item['id']}/prompt", headers=headers, json={
+        "expected_version": item["version"], "prompt": "单独修改后的提示词",
+    })
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["prompt"] == "单独修改后的提示词"
+    assert updated.json()["version"] == item["version"] + 1
+
+    second = client.post(f"{base}/executions", headers=headers, json={
+        "idempotency_key": "edited-prompt-run",
+        "items": [{"id": item["id"], "expected_version": updated.json()["version"]}],
+    })
+    assert second.status_code == 202, second.text
+    assert second.json()[0]["item_id"] == item["id"]
+    assert second.json()[0]["execution"]["id"] != first.json()[0]["execution"]["id"]
+    repeated = client.post(f"{base}/executions", headers=headers, json={
+        "idempotency_key": "same-prompt-again",
+        "items": [{"id": item["id"], "expected_version": updated.json()["version"]}],
+    })
+    assert repeated.status_code == 409
+    assert repeated.json()["detail"]["code"] == "batch_item_running"
+    editing_while_running = client.patch(f"{base}/items/{item['id']}/prompt", headers=headers, json={
+        "expected_version": updated.json()["version"], "prompt": "运行中不能修改",
+    })
+    assert editing_while_running.status_code == 409
+    assert editing_while_running.json()["detail"] == "batch_item_running"
+
+    history = client.get(f"{base}/executions").json()
+    records = [client.get(f"{base}/executions/{row['execution']['id']}/record").json()
+               for row in history if row["item_id"] == item["id"]]
+    assert [record["inputs"]["draft"]["prompt"] for record in records] == [
+        "初始提示词", "单独修改后的提示词",
+    ]
+
+
 def test_batch_variants_are_candidates_for_the_same_position(client, db, monkeypatch):
     headers, red, _, task = setup_task(client, db)
     position = next(p for p in task["positions"] if p["product_id"] == red["id"]

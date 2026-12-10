@@ -970,6 +970,23 @@ export interface paths {
         patch: operations["change_scope_api_v1_tasks__task_id__batches__media__items__item_id__patch"];
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/batches/{media}/items/{item_id}/prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit Submitted Prompt */
+        patch: operations["edit_submitted_prompt_api_v1_tasks__task_id__batches__media__items__item_id__prompt_patch"];
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/batches/{media}/items/{item_id}/copy": {
         parameters: {
             query?: never;
@@ -2625,6 +2642,13 @@ export interface components {
             id: string;
             /** Expected Version */
             expected_version: number;
+        };
+        /** ItemPrompt */
+        ItemPrompt: {
+            /** Expected Version */
+            expected_version: number;
+            /** Prompt */
+            prompt: string;
         };
         /** ItemRestore */
         ItemRestore: {
@@ -6120,6 +6144,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ItemScope"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_submitted_prompt_api_v1_tasks__task_id__batches__media__items__item_id__prompt_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                media: "image" | "video";
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemPrompt"];
             };
         };
         responses: {

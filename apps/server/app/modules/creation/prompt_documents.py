@@ -106,6 +106,40 @@ def _markdown_items(source: str) -> list[tuple[int, list[str]]]:
                 lines = None
             else:
                 lines.append(line)
+    return items or _markdown_fenced_items(source)
+
+
+def _markdown_fenced_items(source: str) -> list[tuple[int, list[str]]]:
+    items: list[tuple[int, list[str]]] = []
+    fence: str | None = None
+    lines: list[str] | None = None
+    prompt_section = False
+    for line in source.splitlines():
+        marker = FENCE.match(line)
+        if fence is not None:
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
+                if lines is not None:
+                    items.append((len(items) + 1, lines))
+                fence, lines = None, None
+            elif lines is not None:
+                lines.append(line)
+            continue
+        if heading := HEADING.match(line):
+            prompt_section = not INDEPENDENT.match(heading[1])
+        if marker:
+            fence = marker[1]
+            indent = len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip(" "))
+            if (
+                prompt_section
+                and indent <= 3
+                and marker[2].strip().lower()
+                in (
+                    "",
+                    "text",
+                    "plaintext",
+                )
+            ):
+                lines = []
     return items
 
 

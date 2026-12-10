@@ -1,11 +1,19 @@
 import { useId, useRef, useState, type MouseEventHandler, type ReactNode } from 'react';
 import {
-  CopyOutlined, DeleteOutlined, EllipsisOutlined, ImportOutlined, InfoCircleOutlined, PictureOutlined, PlusOutlined, RightOutlined,
+  CopyOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  EllipsisOutlined,
+  ImportOutlined,
+  InfoCircleOutlined,
+  PictureOutlined,
+  PlusOutlined,
+  RightOutlined,
   SettingOutlined,
 } from '@ant-design/icons';
 import { Dropdown } from 'antd';
 import type { Task } from '../tasks/api';
-import { purposeLabel } from '../tasks/api';
+import { purposeLabel, taskProductName } from '../tasks/api';
 import { photoPreviewUrl } from '../products/preview';
 import { defaults, type Draft } from './api';
 import { resultPreview, type TaskResult } from './results';
@@ -14,7 +22,25 @@ import type { BatchMedia } from './BatchTabs';
 import { activeImageStatuses, archivedImageStatuses, canRetryExecution } from './useImageExecution';
 import { batchPrompt } from './batch-labels';
 
-export function BatchListHeader({ media, count, config, canCreate, busy, canAdd, settingsOpen, onSettings, onAdd, promptImport }: {
+export function BatchListHeader({
+  media,
+  count,
+  config,
+  canCreate,
+  busy,
+  canAdd,
+  settingsOpen,
+  onSettings,
+  onAdd,
+  promptImport,
+  selectedCount = 0,
+  selectableCount = 0,
+  allSelected = false,
+  onToggleAll,
+  onClearSelection,
+  onRemoveSelected,
+  statusSummary = [],
+}: {
   media: BatchMedia;
   count: number;
   config?: BatchConfig;
@@ -25,29 +51,105 @@ export function BatchListHeader({ media, count, config, canCreate, busy, canAdd,
   onSettings: (trigger: HTMLButtonElement) => void;
   onAdd: (trigger: HTMLButtonElement) => void;
   promptImport: ReactNode;
+  selectedCount?: number;
+  selectableCount?: number;
+  allSelected?: boolean;
+  onToggleAll?: (checked: boolean) => void;
+  onClearSelection?: () => void;
+  onRemoveSelected?: () => void;
+  statusSummary?: { label: string; count: number; tone?: 'ok' | 'running' | 'error' }[];
 }) {
   const image = media === 'image';
   const summaryId = useId();
-  const summary = <small id={summaryId}>{image
-    ? `${config?.ratio ?? defaults.ratio} · ${config?.resolution ?? defaults.resolution} · `
-    : ''}{config?.count ?? 1} {image ? '张' : '条'}/项</small>;
+  const summary = (
+    <small id={summaryId}>
+      {image
+        ? `${config?.ratio ?? defaults.ratio} · ${config?.resolution ?? defaults.resolution} · `
+        : ''}
+      {config?.count ?? 1} {image ? '张' : '条'}/项
+    </small>
+  );
   return (
-    <div className="batch-list-heading">
-      <h2>生成项清单 <small>{count}</small></h2>
-      {canCreate ? (
-        <button className="batch-common" type="button" disabled={busy} aria-label="公共设置"
-          aria-describedby={summaryId} aria-expanded={settingsOpen}
-          onClick={(event) => onSettings(event.currentTarget)}>
-          <SettingOutlined aria-hidden="true" /> 公共设置 {summary}
-        </button>
-      ) : <span className="batch-common">公共设置 {summary}</span>}
-      {canCreate && <div className="batch-list-actions">
-        {promptImport}
-        <button className="batch-add" type="button" disabled={busy || !canAdd} onClick={(event) => onAdd(event.currentTarget)}>
-          <PlusOutlined aria-hidden="true" /> 新增{image ? '图片' : '视频'}项
-        </button>
-      </div>}
-    </div>
+    <>
+      <div className="batch-list-heading">
+        <div className="batch-list-title">
+          <h2>
+            生成项清单 <small>{count}</small>
+          </h2>
+          {statusSummary.length > 0 && (
+            <div className="batch-status-overview" aria-label="生成状态概览">
+              {statusSummary.map((item) => (
+                <span key={item.label} data-tone={item.tone}>
+                  {item.label} {item.count}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        {canCreate ? (
+          <button
+            className="batch-common"
+            type="button"
+            disabled={busy}
+            aria-label="公共设置"
+            aria-describedby={summaryId}
+            aria-expanded={settingsOpen}
+            onClick={(event) => onSettings(event.currentTarget)}
+          >
+            <SettingOutlined aria-hidden="true" /> 公共设置 {summary}
+          </button>
+        ) : (
+          <span className="batch-common">公共设置 {summary}</span>
+        )}
+        {canCreate && (
+          <div className="batch-list-actions">
+            {promptImport}
+            <button
+              className="batch-add"
+              type="button"
+              disabled={busy || !canAdd}
+              onClick={(event) => onAdd(event.currentTarget)}
+            >
+              <PlusOutlined aria-hidden="true" /> 新增{image ? '图片' : '视频'}项
+            </button>
+          </div>
+        )}
+      </div>
+      {canCreate && selectableCount > 0 && (
+        <div className="batch-selection-toolbar" role="toolbar" aria-label="生成项批量操作">
+          <label className="batch-select-all">
+            <input
+              type="checkbox"
+              checked={allSelected}
+              disabled={busy}
+              onChange={(event) => onToggleAll?.(event.target.checked)}
+            />
+            <span>全选未提交项</span>
+          </label>
+          <span className="batch-selection-count">已选择 {selectedCount} 项</span>
+          {selectedCount > 0 && (
+            <>
+              <button
+                type="button"
+                className="batch-plain"
+                disabled={busy}
+                onClick={onClearSelection}
+              >
+                清除选择
+              </button>
+              <button
+                type="button"
+                className="batch-plain batch-danger-action"
+                disabled={busy}
+                onClick={onRemoveSelected}
+              >
+                删除选中
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -55,14 +157,22 @@ export function BatchPhoto({ product }: { product?: Task['products'][number] }) 
   const photo = product?.photos[0];
   return (
     <span className="batch-product-thumb">
-      {product && photo
-        ? <img src={photoPreviewUrl(product.id, photo.file_id)} alt="" loading="lazy" />
-        : <PictureOutlined aria-hidden="true" />}
+      {product && photo ? (
+        <img src={photoPreviewUrl(product.id, photo.file_id)} alt="" loading="lazy" />
+      ) : (
+        <PictureOutlined aria-hidden="true" />
+      )}
     </span>
   );
 }
 
-function BatchRowThumbnail({ result, photo, number, disabled, onOpen }: {
+function BatchRowThumbnail({
+  result,
+  photo,
+  number,
+  disabled,
+  onOpen,
+}: {
   result?: string;
   photo?: string;
   number: string;
@@ -73,18 +183,43 @@ function BatchRowThumbnail({ result, photo, number, disabled, onOpen }: {
   const output = result && !failed.includes(result) ? result : undefined;
   const src = output ?? photo;
   if (!src || failed.includes(src)) return null;
-  const image = <img src={src} alt="" loading="lazy" onError={() => setFailed((urls) => [...urls, src])} />;
-  if (!output) return <span className="batch-product-thumb" title="商品实拍">{image}</span>;
+  const image = (
+    <img src={src} alt="" loading="lazy" onError={() => setFailed((urls) => [...urls, src])} />
+  );
+  if (!output)
+    return (
+      <span className="batch-product-thumb" title="商品实拍">
+        {image}
+      </span>
+    );
   const label = `查看第 ${number} 项生成结果`;
   return (
-    <button type="button" className="batch-product-thumb batch-result-thumb"
-      aria-label={label} title={label} disabled={disabled} onClick={onOpen}>
+    <button
+      type="button"
+      className="batch-product-thumb batch-result-thumb"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onOpen}
+    >
       {image}
     </button>
   );
 }
 
-function BatchRowMenu({ number, product, submitted, disabled, canCreate, onRecord, onCopy, onImport, onRemove }: {
+function BatchRowMenu({
+  number,
+  product,
+  submitted,
+  disabled,
+  canCreate,
+  onRecord,
+  onCopy,
+  onImport,
+  onEditPrompt,
+  onDeleteResults,
+  onRemove,
+}: {
   number: string;
   product: string;
   submitted: boolean;
@@ -93,22 +228,67 @@ function BatchRowMenu({ number, product, submitted, disabled, canCreate, onRecor
   onRecord: (trigger: HTMLButtonElement) => void;
   onCopy: (trigger: HTMLButtonElement) => void;
   onImport: (trigger: HTMLButtonElement) => void;
+  onEditPrompt?: (trigger: HTMLButtonElement) => void;
+  onDeleteResults?: () => void;
   onRemove: () => void;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const label = `第 ${number} 项更多操作`;
   return (
-    <Dropdown trigger={['click']} placement="bottomRight" disabled={disabled} autoFocus
-      open={open && !disabled} onOpenChange={setOpen}
+    <Dropdown
+      trigger={['click']}
+      placement="bottomRight"
+      disabled={disabled}
+      autoFocus
+      open={open && !disabled}
+      onOpenChange={setOpen}
       menu={{
         items: [
-          ...(submitted ? [{ key: 'record', label: '查看生成信息', icon: <InfoCircleOutlined aria-hidden="true" /> }] : []),
-          ...(canCreate ? [{ key: 'copy', label: '复制生成项', icon: <CopyOutlined aria-hidden="true" /> }] : []),
-          ...(canCreate && !submitted ? [
-            { key: 'import', label: '导入已有配置', icon: <ImportOutlined aria-hidden="true" /> },
-            { key: 'remove', label: '删除此项', icon: <DeleteOutlined aria-hidden="true" />, danger: true },
-          ] : []),
+          ...(submitted
+            ? [
+                {
+                  key: 'record',
+                  label: '查看生成信息',
+                  icon: <InfoCircleOutlined aria-hidden="true" />,
+                },
+              ]
+            : []),
+          ...(submitted && canCreate && onEditPrompt
+            ? [
+                {
+                  key: 'edit-prompt',
+                  label: '编辑',
+                  icon: <EditOutlined aria-hidden="true" />,
+                },
+              ]
+            : []),
+          ...(submitted && canCreate && onDeleteResults
+            ? [{
+                key: 'delete-results',
+                label: '删除已完成结果',
+                icon: <DeleteOutlined aria-hidden="true" />,
+                danger: true,
+              }]
+            : []),
+          ...(canCreate
+            ? [{ key: 'copy', label: '复制生成项', icon: <CopyOutlined aria-hidden="true" /> }]
+            : []),
+          ...(canCreate && !submitted
+            ? [
+                {
+                  key: 'import',
+                  label: '导入已有配置',
+                  icon: <ImportOutlined aria-hidden="true" />,
+                },
+                {
+                  key: 'remove',
+                  label: '删除此项',
+                  icon: <DeleteOutlined aria-hidden="true" />,
+                  danger: true,
+                },
+              ]
+            : []),
         ],
         onClick: ({ key }) => {
           setOpen(false);
@@ -116,42 +296,109 @@ function BatchRowMenu({ number, product, submitted, disabled, canCreate, onRecor
           if (!button) return;
           button.focus({ preventScroll: true });
           if (key === 'record') onRecord(button);
+          else if (key === 'edit-prompt') onEditPrompt?.(button);
+          else if (key === 'delete-results') {
+            if (window.confirm(`删除第 ${number} 项的已完成结果？批量项会保留。`)) onDeleteResults?.();
+          }
           else if (key === 'copy') onCopy(button);
           else if (key === 'import') onImport(button);
           else if (window.confirm(`删除第 ${number} 项「${product}」？`)) onRemove();
         },
-      }}>
-      <button ref={trigger} type="button" className="batch-plain batch-icon" title={label} aria-label={label}
-        aria-haspopup="menu" aria-expanded={open && !disabled} disabled={disabled}>
+      }}
+    >
+      <button
+        ref={trigger}
+        type="button"
+        className="batch-plain batch-icon"
+        title={label}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open && !disabled}
+        disabled={disabled}
+      >
         <EllipsisOutlined aria-hidden="true" />
       </button>
     </Dropdown>
   );
 }
 
-function BatchItemStatus({ row, invalid, missing }: { row?: BatchExecution; invalid: boolean; missing: boolean }) {
-  const outputs = row?.execution.outputs ?? [];
+function BatchItemStatus({
+  row,
+  invalid,
+  missing,
+}: {
+  row?: BatchExecution;
+  invalid: boolean;
+  missing: boolean;
+}) {
+  const allOutputs = row?.execution.outputs ?? [];
+  const outputs = allOutputs.filter((output) => !output.deleted);
   const finished = outputs.filter((output) => archivedImageStatuses.has(output.status)).length;
   const running = outputs.some((output) => activeImageStatuses.has(output.status));
-  const failed = row && outputs.some((output) => canRetryExecution(row.execution.media, output)
-    || output.status === 'generation_failed');
+  const failed =
+    row &&
+    outputs.some(
+      (output) =>
+        canRetryExecution(row.execution.media, output) || output.status === 'generation_failed',
+    );
   const generating = outputs.some(({ status }) => status === 'generating' || status === 'running');
   const saving = outputs.some(({ status }) => status === 'saving');
-  const status = missing ? '缺参考图' : invalid ? '待完善' : !row ? '未提交' : running
-    ? generating ? '生成中' : saving ? '保存中' : '排队中'
-    : failed ? '有失败' : finished === outputs.length ? '已完成' : '已结束';
+  const status = missing
+    ? '缺参考图'
+    : invalid
+      ? '待完善'
+      : !row
+        ? '未提交'
+        : allOutputs.length > 0 && outputs.length === 0
+          ? '作品已删除'
+          : running
+            ? generating
+              ? '生成中'
+              : saving
+                ? '保存中'
+                : '排队中'
+            : failed
+              ? '有失败'
+              : finished === outputs.length
+                ? '已完成'
+                : '已结束';
   return (
     <div className="batch-item-state">
-      <span data-tone={invalid || failed || missing ? 'error' : running ? 'running' : finished ? 'ok' : undefined}>
+      <span
+        data-tone={
+          invalid || failed || missing ? 'error' : running ? 'running' : finished ? 'ok' : undefined
+        }
+      >
         {status}
       </span>
-      {outputs.length > 0 && <small>{finished}/{outputs.length} 份完成</small>}
+      {outputs.length > 0 && (
+        <small>
+          {finished}/{outputs.length} 份完成
+        </small>
+      )}
     </div>
   );
 }
 
-export function BatchList({ task, items, rows, results, selection, invalid, busy, canCreate,
-  onOpen, onRecord, onCopy, onImport, onRemove }: {
+export function BatchList({
+  task,
+  items,
+  rows,
+  results,
+  selection,
+  invalid,
+  busy,
+  canCreate,
+  onOpen,
+  onRecord,
+  onCopy,
+  onImport,
+  onEditPrompt,
+  onDeleteResults,
+  onRemove,
+  selectedItems = [],
+  onToggleItem,
+}: {
   task: Task;
   items: Draft[];
   rows?: BatchExecution[];
@@ -161,10 +408,18 @@ export function BatchList({ task, items, rows, results, selection, invalid, busy
   busy: boolean;
   canCreate: boolean;
   onOpen: (item: Draft, trigger: HTMLButtonElement, row?: BatchExecution) => void;
-  onRecord: (row: BatchExecution, trigger: HTMLButtonElement, product?: Task['products'][number]) => void;
+  onRecord: (
+    row: BatchExecution,
+    trigger: HTMLButtonElement,
+    product?: Task['products'][number],
+  ) => void;
   onCopy: (item: Draft, trigger: HTMLButtonElement) => void;
   onImport: (item: Draft, trigger: HTMLButtonElement) => void;
+  onEditPrompt?: (item: Draft, trigger: HTMLButtonElement) => void;
+  onDeleteResults?: (item: Draft, row: BatchExecution) => void;
   onRemove: (item: Draft) => void;
+  selectedItems?: string[];
+  onToggleItem?: (item: Draft, checked: boolean) => void;
 }) {
   const executions = new Map(rows?.map((row) => [row.item_id, row]));
   const assets = new Map(results?.map((asset) => [asset.version_id, asset]));
@@ -174,57 +429,126 @@ export function BatchList({ task, items, rows, results, selection, invalid, busy
         const row = executions.get(item.id);
         const product = task.products.find((product) => product.id === item.product_id);
         const photo = product?.photos[0];
-        const result = row?.execution.outputs.map(({ id }) => assets.get(id)).find((asset) =>
-          asset?.execution_id === row.execution.id && asset?.creation_id === item.id &&
-          asset.media === 'image' && asset.previewable && asset.file_version != null,
-        );
+        const result = row?.execution.outputs
+          .map(({ id }) => assets.get(id))
+          .find(
+            (asset) =>
+              asset?.execution_id === row.execution.id &&
+              asset?.creation_id === item.id &&
+              asset.media === 'image' &&
+              asset.previewable &&
+              asset.file_version != null,
+          );
         const src = result?.file_version
           ? resultPreview(result.task_id, result.version_id, result.file_version, result.version)
           : undefined;
         const number = String(index + 1).padStart(2, '0');
         const slot = task.positions.find((position) => position.id === item.batch_position_id);
         const parameters = item.video_parameters ?? item.parameters ?? defaults;
-        const specs = `${parameters.ratio} · ${parameters.resolution} · ${item.video_parameters
-          ? `${item.video_parameters.duration}s · ${parameters.count} 条` : `${parameters.count} 张`}`;
-        const context = `${product?.name ?? ''} · ${product?.sku ?? ''} · ${slot?.module || purposeLabel[item.purpose]}`;
+        const specs = `${parameters.ratio} · ${parameters.resolution} · ${
+          item.video_parameters
+            ? `${item.video_parameters.duration}s · ${parameters.count} 条`
+            : `${parameters.count} 张`
+        }`;
+        const productName = taskProductName(task, product);
+        const context = `${productName} · ${product?.sku ?? ''} · ${slot?.module || purposeLabel[item.purpose]}`;
         const selected = selection === item.id;
+        const hasRemovableResults = Boolean(row && results?.some((asset) =>
+          asset.creation_id === item.id && asset.execution_id === row.execution.id && asset.removal === 'allowed',
+        ));
+        const checked = selectedItems.includes(item.id);
+        const selectable = canCreate && !row;
         const canOpen = Boolean((row || canCreate) && rows && !busy);
         return (
-          <li key={item.id} id={`batch-${item.id}`} data-openable={canOpen || undefined} className={[
-            selected && 'batch-selected', invalid === item.id && 'batch-invalid',
-          ].filter(Boolean).join(' ')} onClick={(event) => {
-            if (!canOpen || !(event.target instanceof Element) ||
-              event.target.closest('button, a, input, [role="menu"], [role="menuitem"]')) return;
-            const trigger = event.currentTarget.querySelector<HTMLButtonElement>('.batch-item-actions > button');
-            if (trigger) onOpen(item, trigger, row);
-          }}>
-            <span className="batch-number">{number}</span>
+          <li
+            key={item.id}
+            id={`batch-${item.id}`}
+            data-openable={canOpen || undefined}
+            className={[selected && 'batch-selected', invalid === item.id && 'batch-invalid']
+              .filter(Boolean)
+              .join(' ')}
+            onClick={(event) => {
+              if (
+                !canOpen ||
+                !(event.target instanceof Element) ||
+                event.target.closest('button, a, input, [role="menu"], [role="menuitem"]')
+              )
+                return;
+              const trigger = event.currentTarget.querySelector<HTMLButtonElement>(
+                '.batch-item-actions > button',
+              );
+              if (trigger) onOpen(item, trigger, row);
+            }}
+          >
+            <span className="batch-selection-cell" style={{ gridArea: 'number' }}>
+              {selectable && (
+                <input
+                  type="checkbox"
+                  aria-label={`选择第 ${number} 项`}
+                  checked={checked}
+                  disabled={busy}
+                  onChange={(event) => onToggleItem?.(item, event.target.checked)}
+                />
+              )}
+              <span className="batch-number">{number}</span>
+            </span>
             <div className="batch-item-content">
-              <strong className="batch-item-title" title={batchPrompt(item)}>{batchPrompt(item)}</strong>
+              <strong className="batch-item-title" title={batchPrompt(item)}>
+                {batchPrompt(item)}
+              </strong>
               <div className="batch-item-context">
-                <BatchRowThumbnail number={number} result={src}
+                <BatchRowThumbnail
+                  number={number}
+                  result={src}
                   photo={product && photo ? photoPreviewUrl(product.id, photo.file_id) : undefined}
-                  disabled={busy} onOpen={(event) => onOpen(item, event.currentTarget, row)} />
+                  disabled={busy}
+                  onOpen={(event) => onOpen(item, event.currentTarget, row)}
+                />
                 <small title={context}>{context}</small>
-                {item.batch_import && <small className="batch-import-source" title={item.batch_import.filename}>
-                  {item.batch_import.filename} · 第 {item.batch_import.number} 条
-                </small>}
+                {item.batch_import && (
+                  <small className="batch-import-source" title={item.batch_import.filename}>
+                    {item.batch_import.filename} · 第 {item.batch_import.number} 条
+                  </small>
+                )}
               </div>
             </div>
             <small className="batch-item-specs">{specs}</small>
-            <BatchItemStatus row={row} invalid={invalid === item.id}
-              missing={!row && Boolean(item.batch_import?.missing_images?.length)} />
+            <BatchItemStatus
+              row={row}
+              invalid={invalid === item.id}
+              missing={!row && Boolean(item.batch_import?.missing_images?.length)}
+            />
             <div className="batch-item-actions">
-              {(row || canCreate) && <button id={`batch-open-${item.id}`} className="batch-plain"
-                type="button" aria-pressed={selected} disabled={busy || !rows}
-                onClick={(event) => onOpen(item, event.currentTarget, row)}>
+              {(row || canCreate) && (
+                <button
+                  id={`batch-open-${item.id}`}
+                  className="batch-plain"
+                  type="button"
+                  aria-pressed={selected}
+                  disabled={busy || !rows}
+                  onClick={(event) => onOpen(item, event.currentTarget, row)}
+                >
                 {row ? '结果' : '编辑'} <RightOutlined aria-hidden="true" />
-              </button>}
-              {(canCreate || row) && <BatchRowMenu number={number} product={product?.name ?? item.product_id}
-                submitted={Boolean(row)} disabled={busy || !rows} canCreate={canCreate}
-                onRecord={(trigger) => { if (row) onRecord(row, trigger, product); }}
-                onCopy={(trigger) => onCopy(item, trigger)}
-                onImport={(trigger) => onImport(item, trigger)} onRemove={() => onRemove(item)} />}
+                </button>
+              )}
+              {(canCreate || row) && (
+                <BatchRowMenu
+                  number={number}
+                  product={productName || item.product_id}
+                  submitted={Boolean(row)}
+                  disabled={busy || !rows}
+                  canCreate={canCreate}
+                  onRecord={(trigger) => {
+                    if (row) onRecord(row, trigger, product);
+                  }}
+                  onEditPrompt={onEditPrompt ? (trigger) => onEditPrompt(item, trigger) : undefined}
+                  onDeleteResults={hasRemovableResults && row && onDeleteResults
+                    ? () => onDeleteResults(item, row) : undefined}
+                  onCopy={(trigger) => onCopy(item, trigger)}
+                  onImport={(trigger) => onImport(item, trigger)}
+                  onRemove={() => onRemove(item)}
+                />
+              )}
             </div>
           </li>
         );

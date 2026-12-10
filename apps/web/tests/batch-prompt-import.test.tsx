@@ -168,6 +168,24 @@ test('shows a compact preview with static unique scope and editable full prompts
   expect(within(dialog).queryByRole('textbox')).toBeNull();
 });
 
+test('uses the task name and chooses the main image position without asking for a purpose', async () => {
+  const multiPurposeTask: Task = {
+    ...task,
+    name: '吸管杯',
+    positions: [...task.positions, {
+      id: 'detail-slot', purpose: 'detail', product_id: 'cup', status: 'unfilled',
+    }],
+  };
+  const { add } = setup({ task: multiPurposeTask });
+  await openDocument();
+
+  const dialog = screen.getByRole('dialog', { name: '确认导入图片项' });
+  expect(within(dialog).queryByRole('combobox', { name: '用途' })).not.toBeInTheDocument();
+  expect(within(dialog).getByText('吸管杯', { exact: true })).toBeVisible();
+  fireEvent.click(within(dialog).getByRole('button', { name: '添加 3 个图片项' }));
+  await waitFor(() => expect(add).toHaveBeenCalledWith(expect.objectContaining({ position_id: 'slot' })));
+});
+
 test('previews a shared reference and restores missing counts after removal', async () => {
   const { add } = setup();
   await openDocument();
@@ -189,7 +207,7 @@ test('previews a shared reference and restores missing counts after removal', as
   expect(add.mock.calls[0][0]).toMatchObject({ bindings: [] });
 });
 
-test('keeps scope selectors when multiple products and purposes are available', async () => {
+test('keeps product selection and automatically uses main when multiple purposes are available', async () => {
   setup({ task: {
     ...task,
     products: [...task.products, { ...task.products[0], id: 'cup2', name: '随行杯', sku: '002' }],
@@ -201,7 +219,8 @@ test('keeps scope selectors when multiple products and purposes are available', 
   await openDocument();
   const dialog = screen.getByRole('dialog', { name: '确认导入图片项' });
   fireEvent.change(within(dialog).getByRole('combobox', { name: '商品（SKU）' }), { target: { value: 'cup' } });
-  fireEvent.change(within(dialog).getByRole('combobox', { name: '用途' }), { target: { value: 'main' } });
+  expect(within(dialog).queryByRole('combobox', { name: '用途' })).not.toBeInTheDocument();
+  expect(within(dialog).getByText('主图', { exact: true })).toBeVisible();
   expect(within(dialog).getByRole('button', { name: '添加 3 个图片项' })).toBeEnabled();
 });
 

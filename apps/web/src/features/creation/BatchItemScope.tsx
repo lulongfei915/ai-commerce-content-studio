@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { FlagOutlined, RetweetOutlined } from '@ant-design/icons';
+import { RetweetOutlined } from '@ant-design/icons';
 import { apiWrite } from '../../shared/api/client';
 import type { Category } from '../products/api';
 import { factLabel } from '../products/specification';
-import { purposeLabel, type Task } from '../tasks/api';
+import { purposeLabel, taskProductName, type Task } from '../tasks/api';
 import { actionError, type Draft } from './api';
 
 export function BatchItemScope({ draft, task, categories = [], token, path, busy, onBusy, onSaved }: {
@@ -28,6 +28,8 @@ export function BatchItemScope({ draft, task, categories = [], token, path, busy
   );
   const target = alternatives.find((item) => item.id === position);
   const scopeChanges = target && (target.product_id !== draft.product_id || target.purpose !== draft.purpose);
+  const currentLabel = [taskProductName(task, product), product?.sku,
+    current?.module || purposeLabel[draft.purpose]].filter(Boolean).join(' · ');
 
   async function change() {
     if (busy || !target) return;
@@ -47,15 +49,10 @@ export function BatchItemScope({ draft, task, categories = [], token, path, busy
 
   return (
     <div className="batch-scope">
-      <section className="batch-scope-current" aria-label="当前交付位置">
-        <FlagOutlined aria-hidden="true" />
-        <div>
-          <h4>当前交付位置</h4>
-          {product && <strong>{product.name}</strong>}
-          <p className="work-muted">{[product?.sku, current?.module || purposeLabel[draft.purpose]].filter(Boolean).join(' · ')}</p>
-          {!current && <p className="work-muted">未绑定交付位置</p>}
-        </div>
-      </section>
+      <div className="batch-scope-current" role="group" aria-label="当前交付位置">
+        <span>当前</span>
+        <strong>{currentLabel || '未绑定交付位置'}</strong>
+      </div>
       <div className="work-form batch-scope-change" aria-busy={busy || undefined}>
         <label>
           目标交付位置
@@ -68,7 +65,8 @@ export function BatchItemScope({ draft, task, categories = [], token, path, busy
               const candidate = task.products.find((entry) => entry.id === item.product_id);
               return (
                 <option key={item.id} value={item.id}>
-                  {[candidate?.name, candidate?.sku, item.module || purposeLabel[item.purpose]].filter(Boolean).join(' · ')}
+                  {[taskProductName(task, candidate), candidate?.sku, item.module || purposeLabel[item.purpose]]
+                    .filter(Boolean).join(' · ')}
                 </option>
               );
             })}
@@ -84,9 +82,8 @@ export function BatchItemScope({ draft, task, categories = [], token, path, busy
           </button>
         </div>
       </div>
-      <section className="batch-scope-facts" aria-label="当前商品资料">
-        <h4>当前商品资料</h4>
-        {facts.length > 0 ? (
+      {facts.length > 0 && <section className="batch-scope-facts" aria-label="当前商品资料">
+        <h4>商品资料</h4>
           <dl>
             {facts.map(([key, fact]) => (
               <div key={key}>
@@ -95,8 +92,7 @@ export function BatchItemScope({ draft, task, categories = [], token, path, busy
               </div>
             ))}
           </dl>
-        ) : <p className="work-muted">暂无已录入商品资料</p>}
-      </section>
+      </section>}
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { EditOutlined, FileTextOutlined } from '@ant-design/icons';
 
 import { ApiError, apiWrite } from '../../shared/api/client';
 import { Modal } from '../../shared/ui/Modal';
-import { purposeLabel, type Purpose, type Task } from '../tasks/api';
+import { purposeLabel, taskProductName, type Task } from '../tasks/api';
 import { defaultVideo, defaults, loadCapabilities, type Capabilities, type Draft, type VideoParameters } from './api';
 import {
   importError, maxPromptLength, missingImages, neededImages, previewPromptDocument, promptDocumentAccept, promptExcerpt,
@@ -35,10 +35,11 @@ type FormProps = Omit<DialogProps, 'file' | 'trigger'> & { document: PromptDocum
   onBusy: (busy: boolean) => void };
 type PreviewRow = PromptDocument['items'][number] & { chosen: boolean; ratio?: PromptImageSize['ratio'] };
 
-function NumberedExample() {
+function DocumentExample() {
   return <div className="prompt-import-example">
-    <p>请使用顶层编号，每条提示词写在一个编号下。</p>
+    <p>支持编号列表，或在每个标题下放置一条提示词代码块。</p>
     <code>0. 白底商品图，产品居中。<br />1. 参考@图1，展示使用场景。</code>
+    <code>## 商品卖点图<br />{'```text'}<br />生成一张商品卖点图，保留文案和排版。<br />{'```'}</code>
   </div>;
 }
 
@@ -81,7 +82,7 @@ export function BatchPromptImportDialog({ file, trigger, onClose, ...props }: Di
       {document ? <PromptImportForm {...props} document={document} working={working} onBusy={setWorking} onClose={onClose} />
         : <>
           <div className="prompt-import-scroll">
-            {readingError ? <><p role="alert" className="work-error">{readingError}</p><NumberedExample /></>
+            {readingError ? <><p role="alert" className="work-error">{readingError}</p><DocumentExample /></>
               : <p role="status">正在识别提示词…</p>}
           </div>
           <footer className="prompt-import-footer work-actions">
@@ -100,7 +101,6 @@ function PromptImportForm({
   const [rows, setRows] = useState<PreviewRow[]>(() => document.items.map((item) => ({ ...item, chosen: true })));
   const [expanded, setExpanded] = useState<number>();
   const [productChoice, setProductChoice] = useState('');
-  const [purposeChoice, setPurposeChoice] = useState<Purpose>();
   const [slotChoice, setSlotChoice] = useState('');
   const [sizeChoice, setSizeChoice] = useState('');
   const [videoChoice, setVideoChoice] = useState<Partial<VideoParameters>>({});
@@ -126,10 +126,12 @@ function PromptImportForm({
   const products = task.products.filter((item) => positions.some((placement) => placement.product_id === item.id));
   const product = products.find((item) => item.id === productChoice) ?? (products.length === 1 ? products[0] : undefined);
   const productPositions = positions.filter((item) => item.product_id === product?.id);
-  const purposes = [...new Set(productPositions.map((item) => item.purpose))];
-  const purpose = purposes.length === 1 ? purposes[0] : purposeChoice;
+  const preferredPurpose = image ? 'main' : 'video';
+  const purpose = productPositions.find((item) => item.purpose === preferredPurpose)?.purpose
+    ?? productPositions[0]?.purpose;
   const slots = productPositions.filter((item) => item.purpose === purpose);
-  const slot = slots.length === 1 ? slots[0] : slots.find((item) => item.id === slotChoice);
+  const slot = slots.find((item) => item.id === slotChoice)
+    ?? slots.find((item) => item.status !== 'adopted') ?? slots[0];
   const fixed = slot?.ratio && slot.resolution ? slot : undefined;
   const images = caps?.models?.find((model) => model.model === defaults.model && model.provider === defaults.provider)?.sizes
     ?? caps?.sizes ?? [];
@@ -205,27 +207,18 @@ function PromptImportForm({
     <div className="prompt-import-scroll">
       <fieldset className="prompt-import-settings" disabled={working}>
         {products.length === 1 ? <div className="prompt-import-scope"><span>商品 / SKU</span>
-          <strong>{product?.name}</strong><small>{product?.sku}</small></div>
+          <strong>{taskProductName(task, product)}</strong><small>{product?.sku}</small></div>
           : <label>商品（SKU）
           <select value={product?.id ?? ''} onChange={(event) => {
             setProductChoice(event.target.value);
-            setPurposeChoice(undefined);
             changeScope();
           }}>
             <option value="" disabled>选择商品</option>
             {products.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.sku}</option>)}
           </select>
         </label>}
-        {purposes.length === 1 ? <div className="prompt-import-scope"><span>用途</span>
-          <strong>{purposeLabel[purposes[0]]}</strong></div> : <label>用途
-          <select value={purpose ?? ''} onChange={(event) => {
-            setPurposeChoice(event.target.value as Purpose);
-            changeScope();
-          }}>
-            <option value="" disabled>选择用途</option>
-            {purposes.map((item) => <option key={item} value={item}>{purposeLabel[item]}</option>)}
-          </select>
-        </label>}
+        {purpose && <div className="prompt-import-scope"><span>用途</span>
+          <strong>{purposeLabel[purpose]}</strong></div>}
         {slots.length > 1 && <label>交付位置
           <select value={slot?.id ?? ''} onChange={(event) => {
             const next = event.target.value;
@@ -320,7 +313,7 @@ function PromptImportForm({
           })}
         </ul>
       </div>
-      {blank && <NumberedExample />}
+      {blank && <DocumentExample />}
     </div>
     <footer className="prompt-import-footer work-actions">
       {issue && <p role="alert" className="work-error">{issue}</p>}

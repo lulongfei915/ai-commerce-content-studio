@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { DownOutlined, RightOutlined, SettingOutlined, ThunderboltOutlined, UndoOutlined } from '@ant-design/icons';
+import { RightOutlined, ThunderboltOutlined, UndoOutlined } from '@ant-design/icons';
 
 import { apiFetch, apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
@@ -7,14 +7,11 @@ import { Modal } from '../../shared/ui/Modal';
 import { CaseBrowser } from '../cases/CaseBrowser';
 import type { Category, Product } from '../products/api';
 import type { Task } from '../tasks/api';
-import { TemplateOptions } from '../templates/TemplatePicker';
-import type { Template } from '../templates/api';
 import { actionError, addProductPhotoReference, defaultVideo, defaults, draftWrite, referencePreview, removeReference,
   saveDraftInputs, uploadReference, type Draft, type DraftEdits, type Reference } from './api';
 import { BatchPhoto } from './BatchList';
 import { CanvasPromptField } from './CanvasPromptField';
 import { QuickMaterialMenu, QuickPhotoPicker, SelectedQuickMaterials } from './QuickMaterials';
-import { QuickParameterPopover } from './QuickParameterPopover';
 import { QuickParameters } from './QuickParameters';
 import { imageReferenceCount } from './imageOptions';
 import { TaskResultPicker } from './TaskResultPicker';
@@ -68,7 +65,6 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
     (draft.batch_overrides?.includes(field) ?? true)
     || (value.video ?? value.parameters)[field] !== (original.video ?? original.parameters)[field],
   );
-  const [template, setTemplate] = useState(false);
   const [materialPicker, setMaterialPicker] = useState<'cases' | 'photos' | 'results'>();
   const [issue, setIssue] = useState('');
   const [undo, setUndo] = useState<string>();
@@ -132,27 +128,6 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
       .findIndex((item) => item.id === ref.id);
     return `${ref.media === 'video' ? '视频' : '图片'} ${index + 1}`;
   }
-  const templateOptions = {
-    category: product.category,
-    purpose: draft.purpose,
-    hasPrompt: Boolean(value.prompt.trim()),
-    busy,
-    error: issue,
-    currentTemplate: draft.template_id && draft.template_version
-      ? { id: draft.template_id, version: draft.template_version } : undefined,
-    onApply: (selected: Template, action: 'keep' | 'replace') => void run(async () => {
-      const saved = await prepare();
-      onSaved(await draftWrite(saved, token, '/template', {
-        template_id: selected.id, template_version: selected.published_version, prompt_action: action,
-      }));
-      setTemplate(false);
-    }),
-  };
-  const clearTemplate = draft.template_id ? () => void run(async () => {
-    onSaved(await draftWrite(await prepare(), token, '/template/clear', {}));
-    setTemplate(false);
-  }) : undefined;
-
   return (
     <div className="batch-compose-area" aria-label="创作编辑器">
       <button type="button" className="batch-plain batch-context" aria-label="商品与用途"
@@ -193,16 +168,6 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
                 kind: 'optimize', expected_version: saved.version,
               }));
             })}><ThunderboltOutlined aria-hidden="true" /> 优化提示词</button>
-          <QuickParameterPopover label="创作设置" width="wide" anchored
-            open={template} disabled={busy} onOpen={(open) => {
-              if (busy) return;
-              setIssue('');
-              setTemplate(open);
-            }} triggerContent={<>
-              <SettingOutlined aria-hidden="true" /> 创作设置 <DownOutlined aria-hidden="true" />
-            </>}>
-            {() => <TemplateOptions {...templateOptions} onClear={clearTemplate} />}
-          </QuickParameterPopover>
         </div>
         {restoreParameters && parametersOverridden && <button type="button"
           className="batch-plain batch-use-public" disabled={busy}
@@ -250,7 +215,7 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
           event.target.value = '';
           if (file) void run(async () => onSaved(await uploadReference(await prepare(), token, file)));
         }} />
-      {issue && !template && !materialPicker && <p role="alert" className="work-error">{issue}</p>}
+      {issue && !materialPicker && <p role="alert" className="work-error">{issue}</p>}
       {materialPicker === 'cases' && <Modal title="案例灵感" busy={busy} onClose={() => openMaterials(undefined)}>
         {issue && <p role="alert" className="work-error">{issue}</p>}
         <CaseBrowser categories={categories} category={product.category} purpose={draft.purpose}

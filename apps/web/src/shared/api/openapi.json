@@ -3708,6 +3708,80 @@
         }
       }
     },
+    "/api/v1/tasks/{task_id}/batches/{media}/items/{item_id}/prompt": {
+      "patch": {
+        "tags": [
+          "批量制作"
+        ],
+        "summary": "Edit Submitted Prompt",
+        "operationId": "edit_submitted_prompt_api_v1_tasks__task_id__batches__media__items__item_id__prompt_patch",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "media",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "image",
+                "video"
+              ],
+              "type": "string",
+              "title": "Media"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemPrompt"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreationView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{task_id}/batches/{media}/items/{item_id}/copy": {
       "post": {
         "tags": [
@@ -9311,6 +9385,27 @@
           "expected_version"
         ],
         "title": "ItemInput"
+      },
+      "ItemPrompt": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Version"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 6000,
+            "title": "Prompt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version",
+          "prompt"
+        ],
+        "title": "ItemPrompt"
       },
       "ItemRestore": {
         "properties": {

@@ -38,7 +38,7 @@ _ASSET_NAMESPACE = UUID("0b2805de-4e9a-4df7-9ffe-e572b7f31eb4")
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 UNDO_WINDOW = timedelta(seconds=30)
 REMOVABLE_STATUSES = {
-    "candidate", "pending_review", "approved", "rejected", "revoked",
+    "candidate", "pending_selection", "pending_review", "approved", "rejected", "revoked",
     "generation_failed", "result_unavailable", "save_failed", "cancelled",
 }
 ResultRemoval = Literal["allowed", "under_review", "adopted"]

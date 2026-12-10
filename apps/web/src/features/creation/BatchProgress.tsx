@@ -14,21 +14,36 @@ export function BatchReadiness({ draft, hidden }: { draft: Draft; hidden: boolea
       .catch(() => {}); // Submission runs the authoritative check.
     return () => request.abort();
   }, [draft]);
-  const messages = new Set(issues?.filter(({ code }) => code !== 'prompt_required')
-    .map((issue) => issueText(issue, false)));
+  const messages = new Set(
+    issues
+      ?.filter(({ code }) => code !== 'prompt_required')
+      .map((issue) => issueText(issue, false)),
+  );
   if (hidden || !messages.size) return null;
-  return <div role="status" className="work-error batch-readiness">
-    {[...messages].map((message) => (
-      <p key={message}>{message}</p>
-    ))}
-  </div>;
+  return (
+    <div role="status" className="work-error batch-readiness">
+      {[...messages].map((message) => (
+        <p key={message}>{message}</p>
+      ))}
+    </div>
+  );
 }
-export function BatchSubmit({ pending, total, image, disabled, issue, onSubmit, generateButton }: {
+export function BatchSubmit({
+  pending,
+  total,
+  image,
+  disabled,
+  issue,
+  blockedReason,
+  onSubmit,
+  generateButton,
+}: {
   pending: Draft[];
   total: number;
   image: boolean;
   disabled: boolean;
   issue?: ReactNode;
+  blockedReason?: string;
   onSubmit: () => void;
   generateButton: RefObject<HTMLButtonElement>;
 }) {
@@ -37,11 +52,22 @@ export function BatchSubmit({ pending, total, image, disabled, issue, onSubmit, 
     <div className="batch-submit-region">
       {issue}
       <footer className="batch-submit">
-        <strong aria-live="polite">
-          {new Set(pending.map((item) => item.product_id)).size} 个 SKU · 待提交 {pending.length} 项 · 共 {total} {unit}
-        </strong>
-        <button type="button" ref={generateButton} className="work-primary" disabled={disabled || !pending.length} onClick={onSubmit}>
-          <ThunderboltOutlined aria-hidden="true" /> 生成 {total} {unit}{image ? '图片' : '视频'} <ArrowRightOutlined aria-hidden="true" />
+        <div className="batch-submit-summary">
+          <strong aria-live="polite">
+            {new Set(pending.map((item) => item.product_id)).size} 个 SKU · 待提交 {pending.length}{' '}
+            项 · 共 {total} {unit}
+          </strong>
+          {blockedReason && <small role="status">{blockedReason}</small>}
+        </div>
+        <button
+          type="button"
+          ref={generateButton}
+          className="work-primary"
+          disabled={disabled || !pending.length}
+          onClick={onSubmit}
+        >
+          <ThunderboltOutlined aria-hidden="true" /> 生成 {total} {unit}
+          {image ? '图片' : '视频'} <ArrowRightOutlined aria-hidden="true" />
         </button>
       </footer>
     </div>

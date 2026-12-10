@@ -103,7 +103,7 @@ try {
     await page.getByRole('list', { name: '生成项清单' }).getByRole('button', { name: '编辑', exact: true }).click();
     await page.getByRole('button', { name: '商品与用途' }).click();
     const scope = page.locator(width >= 1100 ? '.batch-panel' : '.batch-drawer');
-    const current = scope.getByRole('region', { name: '当前交付位置' });
+    const current = scope.getByRole('group', { name: '当前交付位置' });
     await expect(current).toContainText('主图');
     await expect(scope.getByRole('region', { name: '当前商品资料' })).toContainText('商品确认单');
     await withinViewport(scope, '.batch-panel-body');
@@ -120,15 +120,12 @@ try {
     await menu.click();
     await page.getByRole('menuitem', { name: '查看生成信息' }).click();
     const info = page.getByRole('dialog', { name: '生成信息' });
-    await expect(info.getByRole('region', { name: '提交摘要' })).toContainText('Seedream 5.5');
+    await expect(info.getByRole('region', { name: '生成参数' })).toContainText('Seedream 5.5');
     await expect(info.getByRole('region', { name: '提示词' })).toContainText(submitted.prompt);
     await expect.poll(() => info.getByRole('region', { name: '参考素材' }).locator('img').first()
       .evaluate((element) => element.naturalWidth)).toBeGreaterThan(0);
     await withinViewport(info, '.batch-record-body');
-    await page.screenshot({ path: resolve(output, `record-${width}.png`) });
-    await expect(info.getByText(execution.id, { exact: true })).toBeHidden();
-    await info.getByText('排查信息', { exact: true }).click();
-    await expect(info.getByText(execution.id, { exact: true })).toBeVisible();
+    await info.screenshot({ path: resolve(output, `record-${width}.png`) });
     await expect(info.getByRole('button', { name: '关闭' })).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Escape');
     await expect(menu).toBeFocused();
@@ -156,6 +153,21 @@ try {
     await page.screenshot({ path: resolve(output, `product-${width}.png`) });
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: `查看资料：${product.name}` })).toBeFocused();
+
+    await openNav(page, '批量制作');
+    await menu.click();
+    await page.getByRole('menuitem', { name: '编辑', exact: true }).click();
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    const editPanel = page.locator(width >= 1100 ? '.batch-panel' : '.batch-drawer');
+    const promptEditor = editPanel.getByRole('textbox', { name: '提示词' });
+    const editorPrompt = '保留商品实拍外观，使用自然光和干净背景。'.repeat(70);
+    await promptEditor.fill(editorPrompt);
+    await expect.poll(() => promptEditor.evaluate((element) => getComputedStyle(element).overflowY)).toBe('auto');
+    await expect.poll(() => promptEditor.evaluate((element) => element.clientHeight)).toBeLessThanOrEqual(420);
+    await expect(editPanel.getByRole('button', { name: '保存并重新生成' })).toBeVisible();
+    await withinViewport(editPanel, '.batch-panel-body');
+    await editPanel.screenshot({ path: resolve(output, `prompt-edit-${width}.png`) });
+
     expect(errors).toEqual([]);
     await page.close();
     console.log(`Batch scope, generation record, and product details passed at ${width}x${height}`);

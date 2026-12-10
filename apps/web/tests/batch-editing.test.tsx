@@ -82,12 +82,11 @@ test('batch offers main-image white background inline and opens cases from the r
   expect(await screen.findByRole('dialog', { name: '案例灵感' })).toBeVisible();
 });
 
-test('batch exposes company templates under the item creation settings', async () => {
-  setup();
+test.each(['main', 'video'] as const)('batch %s keeps public settings without an item creation settings menu', async (purpose) => {
+  setup([], { ...draft, purpose });
   await screen.findByRole('textbox', { name: '提示词' });
-  fireEvent.click(screen.getByRole('button', { name: '创作设置' }));
-  const settings = screen.getByRole('group', { name: '创作设置' });
-  expect(await within(settings).findByText('没有匹配当前品类和用途的已发布模板。')).toBeVisible();
+  expect(screen.getByRole('button', { name: /^公共设置/ })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '创作设置' })).not.toBeInTheDocument();
 });
 
 test.each(['main', 'video'] as const)('Enter submits the current %s batch from its prompt', async (purpose) => {
@@ -143,6 +142,7 @@ test('shows the saved delivery position and applies a different compatible posit
   const target = { id: 'detail', purpose: 'detail' as const, product_id: 'cup', status: 'unfilled' as const };
   const scopeTask: Task = {
     ...task,
+    name: '吸管杯',
     products: task.products.map((product) => ({
       ...product, facts: { color: { value: '粉色', evidence: '商品确认单' } },
     })),
@@ -156,13 +156,13 @@ test('shows the saved delivery position and applies a different compatible posit
     busy: false, onBusy: vi.fn(), onSaved };
   const { rerender } = render(<BatchItemScope {...props} draft={draft} />);
 
-  const current = screen.getByRole('region', { name: '当前交付位置' });
-  expect(current).toHaveTextContent('咖啡杯');
+  const current = screen.getByRole('group', { name: '当前交付位置' });
+  expect(current).toHaveTextContent('吸管杯');
   expect(current).toHaveTextContent('001 · 主图');
   expect(screen.getByRole('region', { name: '当前商品资料' })).toHaveTextContent('粉色');
   const selector = screen.getByRole('combobox', { name: '目标交付位置' });
   expect(within(selector).getAllByRole('option').map((option) => option.textContent))
-    .toEqual(['选择其他交付位置', '咖啡杯 · 001 · 详情素材']);
+    .toEqual(['选择其他交付位置', '吸管杯 · 001 · 详情素材']);
   const save = screen.getByRole('button', { name: '更换并核对' });
   expect(save).toBeDisabled();
   fireEvent.change(selector, { target: { value: target.id } });
@@ -183,7 +183,7 @@ test('shows when there are no other compatible delivery positions', () => {
     busy={false} onBusy={vi.fn()} onSaved={vi.fn()} />);
   expect(screen.getByText('暂无其他可选交付位置')).toBeVisible();
   expect(screen.getByRole('combobox', { name: '目标交付位置' })).toBeDisabled();
-  expect(screen.getByRole('region', { name: '当前商品资料' })).toHaveTextContent('暂无已录入商品资料');
+  expect(screen.queryByRole('region', { name: '当前商品资料' })).not.toBeInTheDocument();
 });
 
 const submitted: BatchExecution = {
@@ -196,6 +196,17 @@ const submitted: BatchExecution = {
     }],
   },
 };
+
+test('opens a prompt-only editor for regenerating a submitted batch item', async () => {
+  setup([], draft, [submitted]);
+
+  fireEvent.click(await screen.findByRole('button', { name: '第 01 项更多操作' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '编辑' }));
+
+  expect(await screen.findByRole('textbox', { name: '提示词' })).toHaveTextContent('白底');
+  expect(screen.getByRole('button', { name: '保存并重新生成' })).toBeDisabled();
+});
+
 const reference: Draft['references'][number] = {
   id: 'ref-id', kind: 'upload', source_id: 'file', file_id: 'file', file_version: 1,
   source_version: 1, usage: 'product', origin: 'independent', label: '杯身实拍', media: 'image',
@@ -211,7 +222,7 @@ const snapshot: components['schemas']['BatchExecutionRecord'] = {
   },
 };
 
-test('shows the submitted inputs from the row menu without exposing execution details by default', async () => {
+test('shows only useful generation inputs in the submitted record', async () => {
   const record = vi.fn(() => Response.json(snapshot));
   setup([], { ...draft, prompt: '当前清单提示词' }, [submitted], record);
   await screen.findByRole('heading', { name: '01 · 当前清单提示词' });
@@ -224,20 +235,34 @@ test('shows the submitted inputs from the row menu without exposing execution de
   fireEvent.click(recordAction);
   const info = within(screen.getByRole('dialog', { name: '生成信息' }));
   expect(await info.findByText('白底，「参考 1」')).toBeVisible();
-  expect(info.getByRole('region', { name: '提交摘要' })).toHaveTextContent('咖啡杯');
-  expect(info.getByRole('region', { name: '提交摘要' })).toHaveTextContent('001');
+  expect(info.getByRole('region', { name: '生成参数' })).toHaveTextContent('咖啡杯');
+  expect(info.getByRole('region', { name: '生成参数' })).toHaveTextContent('001');
+  expect(info.getByRole('region', { name: '生成参数' })).toHaveTextContent('1:1');
   expect(info.getByRole('region', { name: '提示词' })).toHaveTextContent('白底，「参考 1」');
   expect(info.getByRole('region', { name: '参考素材' })).toHaveTextContent('杯身实拍');
   expect(info.getByText('参考 1 · 杯身实拍')).toBeVisible();
+  expect(info.queryByText('文件 V1')).not.toBeInTheDocument();
+  expect(info.queryByText('提交时间')).not.toBeInTheDocument();
   expect(info.getByRole('list', { name: '提交时的素材' }).querySelector('img'))
     .toHaveAttribute('src', expect.stringContaining('/creations/draft/references/ref-id/preview'));
   expect(info.getAllByRole('listitem')).toHaveLength(1);
-  expect(info.getByText('job')).not.toBeVisible();
+  expect(info.queryByText('job')).not.toBeInTheDocument();
   expect(info.queryByText('待选版')).not.toBeInTheDocument();
-  fireEvent.click(info.getByText('排查信息'));
-  expect(info.getByText('job')).toBeVisible();
   fireEvent.click(info.getByRole('button', { name: '关闭' }));
   expect(menu).toHaveFocus();
+});
+
+test('hides the reference section when a submitted item has no reference materials', async () => {
+  const record = vi.fn(() => Response.json({
+    ...snapshot,
+    inputs: { ...snapshot.inputs, draft: { ...draft, references: [] }, references: [], product_photos: [] },
+  }));
+  setup([], draft, [submitted], record);
+  fireEvent.click(await screen.findByRole('button', { name: '第 01 项更多操作' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '查看生成信息' }));
+  const info = within(screen.getByRole('dialog', { name: '生成信息' }));
+  await info.findByRole('region', { name: '生成参数' });
+  expect(info.queryByRole('region', { name: '参考素材' })).not.toBeInTheDocument();
 });
 
 test('allows a view-only member to retry loading submitted information', async () => {

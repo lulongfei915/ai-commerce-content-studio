@@ -296,3 +296,22 @@ def test_quick_results_protect_active_review_and_delivery(client, db, monkeypatc
     db.commit()
     assert client.get(f"{results}?scope=mine").json()[0]["removal"] == "adopted"
     assert client.delete(target, headers=owner).json() == {"detail": "result_adopted"}
+
+
+def test_completed_pending_selection_result_can_be_deleted(client, db, monkeypatch):
+    _, product, _, task = setup_task(client, db)
+    monkeypatch.setattr(get_settings(), "image_budget_unlimited", True)
+    monkeypatch.setattr(get_settings(), "image_ceiling_cents", 1)
+    owner = {"X-CSRF-Token": login(client, "dina")}
+    job = submit_quick(client, owner, task, product, "completed selection")
+    version = job["outputs"][0]["id"]
+    photo(db, "pending-selection-image", "alpha", "dina")
+    file = db.get(PrivateFile, "pending-selection-image")
+    output = db.get_one(CreationOutput, version)
+    output.file_id, output.file_version, output.status = file.id, file.version, "pending_selection"
+    db.commit()
+
+    results = f"{API}/tasks/{task['id']}/results"
+    listed = client.get(f"{results}?scope=mine").json()
+    assert listed[0]["removal"] == "allowed"
+    assert client.delete(f"{results}/{version}", headers=owner).status_code == 204

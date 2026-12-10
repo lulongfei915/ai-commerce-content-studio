@@ -6,13 +6,19 @@
   --batch-muted: var(--color-text-muted);
   --batch-line: var(--color-border);
 }
-.batch-heading, .batch-list-heading, .batch-submit {
+.batch-heading,
+.batch-list-heading,
+.batch-submit {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.batch-modes { display: flex; gap: 14px; min-width: 0; }
+.batch-modes {
+  display: flex;
+  gap: 14px;
+  min-width: 0;
+}
 .workspace .batch-modes button {
   display: inline-flex;
   align-items: center;
@@ -31,9 +37,59 @@
   color: var(--color-focus);
   font-weight: 650;
 }
-.batch-layout, .batch-main, .batch-panel { display: grid; min-width: 0; min-height: 0; }
-.batch-main { display: flex; flex-direction: column; gap: 8px; }
-.batch-list-heading { justify-content: start; flex-wrap: wrap; }
+.batch-layout,
+.batch-main,
+.batch-panel {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+.batch-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.batch-list-heading {
+  justify-content: start;
+  flex-wrap: wrap;
+}
+.batch-list-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  min-width: 0;
+}
+.batch-status-overview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.batch-status-overview span {
+  padding: 3px 7px;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.batch-status-overview [data-tone='ok'] {
+  color: var(--color-success);
+  border-color: color-mix(in srgb, var(--color-success) 34%, var(--color-border));
+  background: var(--color-success-bg);
+}
+.batch-status-overview [data-tone='running'] {
+  color: var(--color-info);
+  border-color: color-mix(in srgb, var(--color-info) 34%, var(--color-border));
+  background: var(--color-info-bg);
+}
+.batch-status-overview [data-tone='error'] {
+  color: var(--color-danger);
+  border-color: color-mix(in srgb, var(--color-danger) 34%, var(--color-border));
+  background: var(--color-danger-bg);
+}
 .batch-common {
   display: inline-flex;
   align-items: center;
@@ -49,10 +105,57 @@
   border-color: var(--color-focus);
   background: var(--color-accent-selected);
 }
-.batch-list-heading h2 { flex: none; font-size: 13px; margin: 0; }
-.batch-list-heading h2 small { margin-left: 4px; }
-.batch-list-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
-.workspace .batch-list-heading button { min-height: 32px; padding: 4px 9px; font-size: 12px; white-space: nowrap; }
+.batch-list-heading h2 {
+  flex: none;
+  font-size: 13px;
+  margin: 0;
+}
+.batch-list-heading h2 small {
+  margin-left: 4px;
+}
+.batch-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.workspace .batch-list-heading button {
+  min-height: 32px;
+  padding: 4px 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.batch-selection-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-height: 34px;
+  padding: 2px 4px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+.batch-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  cursor: pointer;
+}
+.batch-select-all input,
+.batch-selection-cell input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--color-focus);
+}
+.batch-selection-count {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.batch-danger-action {
+  color: var(--color-danger) !important;
+}
 .batch-items {
   position: relative;
   flex: 1;
@@ -68,39 +171,91 @@
 .batch-items > li {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) 8rem 66px 78px;
-  grid-template-areas: "number content specs status actions";
+  grid-template-areas: 'number content specs status actions';
   align-items: center;
   gap: 8px;
   min-height: 55px;
   padding: 6px 10px;
   border-bottom: 1px solid var(--color-border);
 }
-.batch-items > li:last-child { border-bottom: 0; }
-.batch-items > [data-openable] { cursor: pointer; }
-.batch-items > [data-openable]:not(.batch-selected, .batch-invalid):hover { background: var(--color-surface-hover); }
-.batch-items > .batch-selected { background: var(--color-accent-selected); box-shadow: inset 2px 0 var(--color-focus); }
-.batch-items > .batch-invalid { background: var(--color-danger-bg); box-shadow: inset 2px 0 var(--color-danger); }
-.batch-items > .batch-empty { display: block; padding: 18px; color: var(--batch-muted); }
-.batch-number { grid-area: number; }
-.batch-item-content { grid-area: content; min-width: 0; }
+.batch-items > li:last-child {
+  border-bottom: 0;
+}
+.batch-items > [data-openable] {
+  cursor: pointer;
+}
+.batch-items > [data-openable]:not(.batch-selected, .batch-invalid):hover {
+  background: var(--color-surface-hover);
+}
+.batch-items > .batch-selected {
+  background: var(--color-accent-selected);
+  box-shadow: inset 2px 0 var(--color-focus);
+}
+.batch-items > .batch-invalid {
+  background: var(--color-danger-bg);
+  box-shadow: inset 2px 0 var(--color-danger);
+}
+.batch-items > .batch-empty {
+  display: block;
+  padding: 18px;
+  color: var(--batch-muted);
+}
+.batch-number {
+  grid-area: number;
+}
+.batch-selection-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+.batch-item-content {
+  grid-area: content;
+  min-width: 0;
+}
 .batch-item-specs {
   grid-area: specs;
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.batch-item-state { grid-area: status; }
-.batch-item-actions { grid-area: actions; justify-content: end; }
-.batch-item-context, .batch-item-actions { display: flex; align-items: center; gap: 6px; }
-.batch-item-context { margin-top: 3px; }
-.batch-item-title { display: block; }
-.batch-item-title, .batch-item-context small, .batch-panel h3, .batch-drawer > header h2 {
+.batch-item-state {
+  grid-area: status;
+}
+.batch-item-actions {
+  grid-area: actions;
+  justify-content: end;
+}
+.batch-item-context,
+.batch-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.batch-item-context {
+  margin-top: 3px;
+}
+.batch-item-title {
+  display: block;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.batch-item-title,
+.batch-item-context small,
+.batch-panel h3,
+.batch-drawer > header h2 {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.batch-item-specs, .batch-item-context small, .batch-number { font-size: 11px; color: var(--batch-muted); }
+.batch-item-specs,
+.batch-item-context small,
+.batch-number {
+  font-size: 11px;
+  color: var(--batch-muted);
+}
 .batch-product-thumb {
   display: inline-grid;
   place-items: center;
@@ -112,19 +267,47 @@
   background: var(--color-surface);
   color: var(--color-text-muted);
 }
-.batch-product-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.batch-items .batch-product-thumb { width: 24px; height: 24px; }
+.batch-product-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.batch-items .batch-product-thumb {
+  width: 24px;
+  height: 24px;
+}
 .workspace .batch-items .batch-result-thumb {
   min-height: 24px;
   padding: 0;
   border: 0;
   border-radius: 4px;
 }
-.batch-item-state { display: grid; justify-items: center; gap: 2px; min-width: 52px; font-size: 10px; white-space: nowrap; }
-.batch-item-state > span { border-radius: 5px; padding: 3px 6px; background: var(--color-surface); color: var(--color-text-muted); }
-.batch-item-state > [data-tone='ok'] { color: var(--color-success); background: var(--color-success-bg); }
-.batch-item-state > [data-tone='running'] { color: var(--color-info); background: var(--color-info-bg); }
-.batch-item-state > [data-tone='error'] { color: var(--color-danger); background: var(--color-danger-bg); }
+.batch-item-state {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 52px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.batch-item-state > span {
+  border-radius: 5px;
+  padding: 3px 6px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+}
+.batch-item-state > [data-tone='ok'] {
+  color: var(--color-success);
+  background: var(--color-success-bg);
+}
+.batch-item-state > [data-tone='running'] {
+  color: var(--color-info);
+  background: var(--color-info-bg);
+}
+.batch-item-state > [data-tone='error'] {
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+}
 :is(.workspace .batch-creation, .studio-dialog.batch-drawer) .batch-plain {
   display: inline-flex;
   align-items: center;
@@ -140,14 +323,45 @@
   white-space: nowrap;
 }
 :is(.workspace .batch-creation, .studio-dialog.batch-drawer) .batch-plain:hover:enabled,
-:is(.batch-parameter-bar, .batch-shortcuts) summary:hover { background: var(--color-surface-hover); }
-.batch-icon { width: 28px; }
-.batch-item-actions { gap: 1px; }
-.batch-item-actions .batch-icon { font-size: 16px; }
-.batch-submit-region { border-top: 1px solid var(--batch-line); padding-top: 6px; z-index: 2; }
-.batch-submit strong { font-size: 12px; overflow-wrap: anywhere; }
-.workspace .batch-submit button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; white-space: nowrap; }
-.batch-panel, .studio-dialog.batch-drawer[open] {
+:is(.batch-parameter-bar, .batch-shortcuts) summary:hover {
+  background: var(--color-surface-hover);
+}
+.batch-icon {
+  width: 28px;
+}
+.batch-item-actions {
+  gap: 1px;
+}
+.batch-item-actions .batch-icon {
+  font-size: 16px;
+}
+.batch-submit-region {
+  border-top: 1px solid var(--batch-line);
+  padding-top: 6px;
+  z-index: 2;
+}
+.batch-submit strong {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.batch-submit-summary {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.batch-submit-summary small {
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+.workspace .batch-submit button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  white-space: nowrap;
+}
+.batch-panel,
+.studio-dialog.batch-drawer[open] {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
 }
@@ -156,7 +370,8 @@
   border-radius: 8px;
   background: var(--color-surface);
 }
-.batch-panel > header, .studio-dialog.batch-drawer > header {
+.batch-panel > header,
+.studio-dialog.batch-drawer > header {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -166,8 +381,15 @@
   padding: 5px 12px;
   border-bottom: 1px solid var(--color-border);
 }
-.batch-panel > header :is(h3, small) { margin: 0; white-space: nowrap; }
-.batch-panel > header h3, .studio-dialog.batch-drawer > header h2 { flex: 1; font-size: 13px; }
+.batch-panel > header :is(h3, small) {
+  margin: 0;
+  white-space: nowrap;
+}
+.batch-panel > header h3,
+.studio-dialog.batch-drawer > header h2 {
+  flex: 1;
+  font-size: 13px;
+}
 .batch-panel-body {
   padding: 10px 12px 12px;
   min-height: 0;
@@ -175,9 +397,20 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-.batch-subview { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-.batch-editor { position: relative; }
-.batch-compose-area { display: grid; gap: 8px; min-width: 0; }
+.batch-subview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.batch-editor {
+  position: relative;
+}
+.batch-compose-area {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
 :is(.batch-parameter-bar, .batch-shortcuts) summary {
   display: flex;
   align-items: center;
@@ -189,7 +422,9 @@
   cursor: pointer;
   color: var(--color-text-secondary);
 }
-:is(.batch-parameter-bar, .batch-shortcuts) summary::-webkit-details-marker { display: none; }
+:is(.batch-parameter-bar, .batch-shortcuts) summary::-webkit-details-marker {
+  display: none;
+}
 .batch-parameter-popover {
   position: absolute;
   z-index: 4;
@@ -203,41 +438,56 @@
   background: var(--color-surface);
   box-shadow: 0 6px 20px var(--color-shadow);
 }
-.batch-use-public { justify-self: start; }
-.batch-readiness { margin: 0; padding-inline: 4px; }
-.batch-readiness p { margin: 4px 0 0; }
+.batch-use-public {
+  justify-self: start;
+}
+.batch-readiness {
+  margin: 0;
+  padding-inline: 4px;
+}
+.batch-readiness p {
+  margin: 4px 0 0;
+}
 .batch-scope {
   display: grid;
-  gap: 14px;
+  gap: 12px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.batch-scope :is(h4, p, dl, dd) { margin: 0; }
-.batch-scope h4 { font-size: 13px; font-weight: 650; }
+.batch-scope :is(h4, p, dl, dd) {
+  margin: 0;
+}
+.batch-scope h4 {
+  font-size: 13px;
+  font-weight: 650;
+}
 .batch-scope-current {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  align-items: start;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 2px 0;
+}
+.batch-scope-current > span {
+  flex: none;
+  color: var(--work-muted);
+  font-size: 12px;
+}
+.batch-scope-current strong {
+  min-width: 0;
+  font-size: 13px;
+}
+.batch-scope .batch-scope-change {
   gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--work-line);
-  border-radius: 6px;
-  background: var(--work-field);
 }
-.batch-scope-current > .anticon {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-  border-radius: 5px;
-  background: var(--color-accent-subtle);
-  color: var(--work-focus);
+.batch-scope-change label {
+  font-weight: 650;
 }
-.batch-scope-current h4 { color: var(--work-muted); font-size: 12px; }
-.batch-scope-current strong { display: block; margin-block: 2px; font-size: 14px; }
-.batch-scope-current p { font-size: 12px; }
-.batch-scope .batch-scope-change { gap: 8px; }
-.batch-scope-change label { font-weight: 650; }
-.batch-scope-change select { width: 100%; min-width: 0; font-weight: 400; }
+.batch-scope-change select {
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
 .batch-scope-change .work-actions button {
   display: inline-flex;
   align-items: center;
@@ -250,14 +500,22 @@
   padding-top: 12px;
   border-top: 1px solid var(--work-line);
 }
-.batch-scope-facts dl { display: grid; gap: 8px; }
+.batch-scope-facts dl {
+  display: grid;
+  gap: 8px;
+}
 .batch-scope-facts dl > div {
   display: grid;
   grid-template-columns: minmax(0, 88px) minmax(0, 1fr);
   gap: 6px 10px;
 }
-.batch-scope-facts :is(dt, small, p) { color: var(--work-muted); font-size: 12px; }
-.batch-scope-facts small { display: block; }
+.batch-scope-facts :is(dt, small, p) {
+  color: var(--work-muted);
+  font-size: 12px;
+}
+.batch-scope-facts small {
+  display: block;
+}
 :is(.workspace .batch-creation, .studio-dialog.batch-drawer) .batch-context {
   justify-content: start;
   gap: 9px;
@@ -267,10 +525,24 @@
   color: inherit;
   text-align: left;
 }
-.batch-context > span:nth-child(2) { min-width: 0; flex: 1; display: grid; gap: 2px; }
-.batch-context :is(strong, small) { overflow: hidden; text-overflow: ellipsis; }
-.batch-context strong { font-size: 12px; }
-.batch-context .batch-product-thumb { width: 36px; height: 36px; border-radius: 6px; }
+.batch-context > span:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.batch-context :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.batch-context strong {
+  font-size: 12px;
+}
+.batch-context .batch-product-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+}
 .batch-composer {
   position: relative;
   display: grid;
@@ -281,7 +553,9 @@
   border-radius: 8px;
   background: var(--color-surface);
 }
-.batch-composer:has(.canvas-prompt-editor:focus) { border-color: var(--work-focus); }
+.batch-composer:has(.canvas-prompt-editor:focus) {
+  border-color: var(--work-focus);
+}
 .batch-composer .canvas-prompt-editor {
   width: 100%;
   height: 98px;
@@ -292,6 +566,54 @@
   overscroll-behavior: contain;
   line-height: 1.65;
 }
+.batch-panel-body:has(.batch-prompt-rework),
+.studio-dialog.batch-drawer .batch-panel-body:has(.batch-prompt-rework) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+.batch-prompt-rework {
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+  min-height: 0;
+}
+.batch-prompt-rework > .creative-prompt {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+.batch-prompt-rework .canvas-prompt-editor {
+  box-sizing: border-box;
+  width: 100%;
+  height: clamp(180px, 42dvh, 420px);
+  min-height: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--work-line);
+  border-radius: 8px;
+  background: var(--work-field);
+  color: var(--work-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.7;
+  outline: none;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.batch-prompt-rework .canvas-prompt-editor:focus-visible {
+  border-color: var(--work-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--work-focus) 18%, transparent);
+}
+.batch-prompt-rework > .work-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  justify-content: end;
+  padding-block: 8px max(4px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
 .batch-composer .studio-materials {
   --studio-material-size: 50px;
   margin: 0 0 5px;
@@ -300,7 +622,8 @@
   padding-inline: 8px;
   background: var(--color-surface);
 }
-.batch-parameter-bar, .batch-shortcuts {
+.batch-parameter-bar,
+.batch-shortcuts {
   position: relative;
   display: flex;
   align-items: center;
@@ -308,8 +631,13 @@
   gap: 3px 6px;
   font-size: 11px;
 }
-.batch-parameter-bar { border-top: 1px solid var(--color-border); padding-top: 3px; }
-:is(.workspace .batch-creation, .studio-dialog.batch-drawer) .batch-image-tools .quick-parameter-trigger {
+.batch-parameter-bar {
+  border-top: 1px solid var(--color-border);
+  padding-top: 3px;
+}
+:is(.workspace .batch-creation, .studio-dialog.batch-drawer)
+  .batch-image-tools
+  .quick-parameter-trigger {
   min-height: 28px;
   padding-block: 3px;
   border: 0;
@@ -318,17 +646,19 @@
   color: var(--color-text-secondary);
   font-size: 11px;
 }
-.batch-image-tools .quick-parameter-popover[data-anchored] { position: fixed; }
-.batch-image-tools .template-options { gap: 8px; min-width: 0; overflow-wrap: anywhere; }
-.batch-image-tools .template-options p { margin: 0; }
-.batch-image-tools .template-options .work-card { padding: 8px; gap: 8px; }
-.batch-image-tools .template-options .work-primary { background: var(--work-accent); }
+.batch-image-tools .quick-parameter-popover[data-anchored] {
+  position: fixed;
+}
 @media (pointer: coarse) {
-  :is(.workspace .batch-creation, .studio-dialog.batch-drawer) .batch-image-tools .quick-parameter-trigger {
+  :is(.workspace .batch-creation, .studio-dialog.batch-drawer)
+    .batch-image-tools
+    .quick-parameter-trigger {
     min-height: 44px;
   }
 }
-.batch-editor-actions:empty { display: none; }
+.batch-editor-actions:empty {
+  display: none;
+}
 .batch-panel-body:has(> .batch-public-form) {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
@@ -347,7 +677,9 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-.batch-public-fields > p { margin: 0; }
+.batch-public-fields > p {
+  margin: 0;
+}
 .batch-public-fields textarea {
   width: 100%;
   overflow: auto;
@@ -368,13 +700,17 @@
   gap: 8px;
   font-size: 12px;
 }
-.batch-public-specs label { color: var(--work-muted); }
+.batch-public-specs label {
+  color: var(--work-muted);
+}
 .batch-public-specs select {
   --select-height: var(--batch-public-control-height);
   width: 100%;
   font-size: 12px;
 }
-.batch-public-specs .image-count-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.batch-public-specs .image-count-options {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 :is(.workspace, .studio-dialog) .batch-public-specs .image-count-options button {
   min-height: var(--batch-public-control-height);
   padding-inline: 0;
@@ -387,8 +723,13 @@
   border-top: 1px solid var(--color-border);
   padding: 8px 12px max(8px, env(safe-area-inset-bottom));
 }
-.batch-public-actions > p { margin: 0; font-size: 11px; }
-.batch-error { margin: 0 0 6px; }
+.batch-public-actions > p {
+  margin: 0;
+  font-size: 11px;
+}
+.batch-error {
+  margin: 0 0 6px;
+}
 .studio-dialog.batch-drawer {
   inset: 0 0 0 auto;
   margin: 0;
@@ -399,38 +740,154 @@
   border-radius: 0;
   --batch-muted: var(--color-text-muted);
 }
-.studio-dialog.batch-drawer[open] { display: grid; }
-.studio-dialog.batch-drawer > header button { min-height: 30px; padding: 2px 7px; }
+.studio-dialog.batch-drawer[open] {
+  display: grid;
+}
+.studio-dialog.batch-drawer > header button {
+  min-height: 30px;
+  padding: 2px 7px;
+}
 @media (min-width: 1100px) {
-  .batch-creation { height: max(465px, calc(100dvh - 90px)); }
-  .batch-layout:has(> .batch-panel) { grid-template-columns: minmax(0, 1fr) minmax(318px, 38%); gap: 16px; }
+  .batch-creation {
+    height: max(465px, calc(100dvh - 105px));
+  }
+  .batch-layout:has(> .batch-panel) {
+    grid-template-columns: minmax(0, 1fr) minmax(318px, 38%);
+    gap: 16px;
+  }
+  .batch-main {
+    gap: 10px;
+  }
+  .batch-items > li {
+    min-height: 66px;
+    grid-template-columns: 40px minmax(0, 1fr) 7rem 78px 88px;
+    gap: 10px;
+    padding: 8px 12px;
+  }
+  .batch-item-title {
+    font-size: 13px;
+  }
+  .batch-item-context {
+    margin-top: 4px;
+  }
+  .batch-panel-body {
+    padding: 14px;
+  }
+  .batch-context {
+    padding-bottom: 10px !important;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .batch-composer {
+    gap: 7px;
+    padding: 10px;
+  }
+  .batch-composer .canvas-prompt-editor {
+    height: 132px;
+  }
 }
 @media (min-width: 1251px) {
-  .batch-layout:has(> .batch-panel) { grid-template-columns: minmax(0, 1fr) 384px; }
+  .batch-layout:has(> .batch-panel) {
+    grid-template-columns: minmax(0, 1fr) 384px;
+  }
+  .batch-layout:has(> .batch-panel) .batch-outputs {
+    grid-template-columns: 1fr;
+  }
+  .batch-layout:has(> .batch-panel) .batch-output-preview,
+  .batch-layout:has(> .batch-panel) .batch-output-placeholder {
+    aspect-ratio: 16 / 10;
+  }
 }
 @media (min-width: 1100px) and (max-height: 650px) {
-  .batch-composer .canvas-prompt-editor { max-height: 77px; }
+  .batch-composer .canvas-prompt-editor {
+    max-height: 77px;
+  }
 }
 @media (max-width: 1099px) {
-  .batch-submit-region { position: sticky; bottom: 0; padding-bottom: 6px; background: var(--color-bg); }
+  .batch-submit-region {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: 6px;
+    background: var(--color-bg);
+  }
+  .batch-selection-toolbar {
+    border-block: 1px solid var(--color-border);
+  }
 }
 @media (max-width: 700px) {
-  .batch-modes { gap: 9px; }
-  .workspace .batch-modes button { gap: 4px; font-size: 11px; }
-  .batch-list-heading, .batch-common { column-gap: 4px; }
-  .workspace .batch-list-heading button { padding-inline: 5px; }
-  .batch-common small { font-size: 10px; }
+  .batch-modes {
+    gap: 9px;
+  }
+  .workspace .batch-modes button {
+    gap: 4px;
+    font-size: 11px;
+  }
+  .batch-list-heading,
+  .batch-common {
+    column-gap: 4px;
+  }
+  .batch-list-title {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .batch-status-overview {
+    gap: 4px;
+  }
+  .batch-status-overview span {
+    padding: 2px 5px;
+    font-size: 9px;
+  }
+  .batch-selection-toolbar {
+    gap: 3px 8px;
+    font-size: 10px;
+  }
+  .batch-selection-toolbar .batch-plain {
+    min-height: 32px;
+  }
+  .workspace .batch-list-heading button {
+    padding-inline: 5px;
+  }
+  .batch-common small {
+    font-size: 10px;
+  }
   .batch-items > li {
-    grid-template-columns: 16px minmax(0, 1fr) 78px;
-    grid-template-areas: "number content status" "number specs actions";
+    grid-template-columns: 34px minmax(0, 1fr) 78px;
+    grid-template-areas: 'number content status' 'number specs actions';
     gap: 2px 6px;
   }
-  .batch-item-specs { text-align: left; white-space: normal; }
-  .batch-item-actions, .batch-item-state { justify-self: end; }
-  .workspace .batch-submit button { padding-inline: 7px; gap: 4px; font-size: 11px; }
-  .studio-dialog.batch-drawer { inset: auto 0 0; width: 100%; max-width: 100%; max-height: 90dvh; height: auto; border-radius: 8px 8px 0 0; }
+  .batch-item-specs {
+    text-align: left;
+    white-space: normal;
+  }
+  .batch-selection-cell {
+    gap: 4px;
+  }
+  .batch-item-title {
+    font-size: 11px;
+  }
+  .batch-item-actions,
+  .batch-item-state {
+    justify-self: end;
+  }
+  .workspace .batch-submit button {
+    padding-inline: 7px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .studio-dialog.batch-drawer {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 90dvh;
+    height: auto;
+    border-radius: 8px 8px 0 0;
+  }
   .studio-dialog.batch-drawer .batch-panel-body:not(:has(> .batch-public-form)) {
     padding-bottom: max(14px, env(safe-area-inset-bottom));
   }
-  .studio-dialog.batch-drawer .batch-composer .canvas-prompt-editor { height: 120px; }
+  .studio-dialog.batch-drawer .batch-composer .canvas-prompt-editor {
+    height: 120px;
+  }
+  .studio-dialog.batch-drawer .batch-prompt-rework .canvas-prompt-editor {
+    height: clamp(180px, 35dvh, 360px);
+  }
 }

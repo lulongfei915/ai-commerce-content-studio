@@ -115,7 +115,7 @@ export function TaskStudio({
     task.id,
     targetPosition,
   );
-  const scope = quick ? resultScope : undefined;
+  const scope = quick ? resultScope : entry === 'batch' ? 'mine' : undefined;
   useEffect(() => {
     if (canvas) return;
     const request = new AbortController();

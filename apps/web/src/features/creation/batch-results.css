@@ -5,6 +5,11 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.batch-output-removed {
+  margin: 0 0 10px;
+  color: var(--work-muted);
+  font-size: 13px;
+}
 .batch-outputs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -69,7 +74,8 @@
   --record-gutter: 20px;
   display: flex;
   flex-direction: column;
-  width: min(580px, calc(100% - 24px));
+  width: min(680px, calc(100% - 24px));
+  max-height: min(82dvh, calc(100dvh - 24px));
   padding: 0;
   overflow: hidden;
   border-radius: 8px;
@@ -129,6 +135,9 @@
   background: var(--color-surface-raised);
 }
 .batch-record-prompt {
+  max-height: min(38dvh, 360px);
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 8px 10px;
   border-inline-start: 2px solid var(--work-line);
   background: var(--color-surface-raised);
@@ -144,27 +153,6 @@
 }
 .batch-record-materials li { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .batch-record-materials small { display: block; }
-.batch-record-diagnostics { border-top: 1px solid var(--work-line); }
-.batch-record-diagnostics summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: fit-content;
-  min-height: 36px;
-  color: var(--work-muted);
-  cursor: pointer;
-  list-style: none;
-}
-.batch-record-diagnostics summary::-webkit-details-marker { display: none; }
-.batch-record-diagnostics summary > .anticon { font-size: 10px; }
-.batch-record-diagnostics[open] summary > .anticon { transform: rotate(90deg); }
-.batch-record-diagnostics dl {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 10px;
-  padding-bottom: 6px;
-}
-.batch-record-diagnostics dd { min-width: 0; font-size: 12px; }
 @media (max-width: 480px) {
   .studio-dialog.batch-record[open] { --record-gutter: 14px; }
   .batch-record-context { grid-template-columns: 1fr; }

@@ -32,6 +32,8 @@ from .batch_domain import (
     media_for,
     next_batch_sequence,
     override,
+    require_batch_resubmission,
+    require_prompt_rework,
     require_unsubmitted,
     submitted,
 )
@@ -89,6 +91,10 @@ class BatchExecutionRecord(BaseModel):
 
 class ItemScope(VersionInput):
     position_id: ResourceId
+
+
+class ItemPrompt(VersionInput):
+    prompt: str = Field(max_length=6000)
 
 
 class ItemRestore(VersionInput):
@@ -191,6 +197,22 @@ def change_scope(
         }
         override(item, "ratio", "resolution")
     item.version += 1
+    db.commit()
+    return view(item)
+
+
+@router.patch("/{media}/items/{item_id}/prompt")
+def edit_submitted_prompt(
+    task_id: str, media: Media, item_id: str, data: ItemPrompt,
+    identity: WriteIdentity, db: Database,
+) -> CreationView:
+    item = editable_item(db, identity, task_id, media, item_id, data.expected_version,
+                         allow_submitted=True)
+    require_prompt_rework(db, item, data.prompt)
+    if data.prompt != item.prompt:
+        item.prompt = data.prompt
+        override(item, "prompt")
+        item.version += 1
     db.commit()
     return view(item)
 
@@ -327,7 +349,7 @@ def start(
                 item = get_creation(db, tenant, request.id, user=identity.user.id, lock=True)
                 if item.task_id != task_id or item.entry != "batch" or media_for(item) != media:
                     raise HTTPException(422, "invalid_batch_item")
-                require_unsubmitted(db, item)
+                require_batch_resubmission(db, item)
                 key = sha256(f"{task_id}/{data.idempotency_key}/{item.id}".encode()).hexdigest()
                 execution = submit(
                     db, tenant, identity.user.id, item.id,

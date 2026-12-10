@@ -1,4 +1,3 @@
-import { RightOutlined } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
 
 import { apiFetch } from '../../shared/api/client';
@@ -70,18 +69,15 @@ function RecordInputs({ record, product }: { record: RecordView; product?: Task[
   const photos = product_photos.filter((photo) => !references.some(
     (ref) => ref.file_id === photo.file_id && ref.file_version === photo.version,
   ));
+  const hasMaterials = photos.length > 0 || references.length > 0;
 
   return (
     <>
-      <section aria-label="提交摘要">
+      <section aria-label="生成参数">
         <dl className="batch-record-context">
           <div>
             <dt>商品 / 用途</dt>
             <dd>{[product?.name, product?.sku, purposeLabel[draft.purpose]].filter(Boolean).join(' · ')}</dd>
-          </div>
-          <div>
-            <dt>提交时间</dt>
-            <dd><time dateTime={record.submitted_at}>{new Date(record.submitted_at).toLocaleString('zh-CN')}</time></dd>
           </div>
         </dl>
         <dl className="batch-record-specs">
@@ -94,35 +90,28 @@ function RecordInputs({ record, product }: { record: RecordView; product?: Task[
         <h3>提示词</h3>
         {prompt.trim() ? <p className="batch-record-prompt">{prompt}</p> : <p className="work-muted">未填写提示词</p>}
       </section>
-      <section aria-label="参考素材">
+      {hasMaterials && <section aria-label="参考素材">
         <h3>参考素材</h3>
-        {photos.length || references.length ? (
-          <ul className="batch-record-materials" aria-label="提交时的素材">
-            {photos.map((photo, index) => {
-              const available = product?.photos.some((current) =>
-                current.file_id === photo.file_id && current.version === photo.version);
-              return (
-                <li key={photo.file_id}>
-                  <ReferenceThumbnail src={product && available ? photoPreviewUrl(product.id, photo.file_id) : undefined} />
-                  <span><span>商品实拍 {index + 1}</span><small>文件 V{photo.version}</small></span>
-                </li>
-              );
-            })}
-            {references.map((ref, index) => (
-              <li key={ref.id}>
-                <ReferenceThumbnail src={referencePreview(draft, ref)} video={ref.media === 'video'} />
-                <span><span>参考 {index + 1} · {ref.label}</span>
-                  <small>{usageLabel[ref.usage ?? 'expression']} · 文件 V{ref.file_version}</small>
-                </span>
+        <ul className="batch-record-materials" aria-label="提交时的素材">
+          {photos.map((photo, index) => {
+            const available = product?.photos.some((current) =>
+              current.file_id === photo.file_id && current.version === photo.version);
+            return (
+              <li key={photo.file_id}>
+                <ReferenceThumbnail src={product && available ? photoPreviewUrl(product.id, photo.file_id) : undefined} />
+                <span>商品实拍 {index + 1}</span>
               </li>
-            ))}
-          </ul>
-        ) : <p className="work-muted">无参考素材</p>}
-      </section>
-      <details className="batch-record-diagnostics">
-        <summary><RightOutlined aria-hidden="true" /> 排查信息</summary>
-        <dl><dt>执行编号</dt><dd><code>{record.execution.id}</code></dd></dl>
-      </details>
+            );
+          })}
+          {references.map((ref, index) => (
+            <li key={ref.id}>
+              <ReferenceThumbnail src={referencePreview(draft, ref)} video={ref.media === 'video'} />
+              <span><span>参考 {index + 1} · {ref.label}</span>
+                <small>{usageLabel[ref.usage ?? 'expression']}</small></span>
+            </li>
+          ))}
+        </ul>
+      </section>}
     </>
   );
 }

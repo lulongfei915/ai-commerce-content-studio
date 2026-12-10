@@ -161,6 +161,38 @@ def test_word_native_and_manual_numbering_import_as_video(client, db):
     assert client.get(f"{API}/creations/{image['id']}").json() == image
 
 
+def test_selling_point_heading_document_previews_and_imports_full_prompts(client, db):
+    headers, red, _, task = setup_task(client, db)
+    path, target = import_scope(task, red)
+    sample = SAMPLE.with_name("selling-point-prompts.md")
+    preview = client.post(
+        f"{path}/preview",
+        headers=headers,
+        files={"file": ("卖点商品图提示词.md", sample.read_bytes())},
+    )
+    assert preview.status_code == 200, preview.text
+    document = preview.json()
+    assert [item["number"] for item in document["items"]] == list(range(1, 7))
+    items = [{"number": item["number"], "prompt": item["prompt"]} for item in document["items"]]
+    response = client.post(
+        path,
+        headers=headers,
+        json={
+            **target,
+            "filename": document["filename"],
+            "idempotency_key": "selling-points",
+            "items": items,
+            "image_size": {"ratio": "1:1", "resolution": "1K"},
+        },
+    )
+    assert response.status_code == 201, response.text
+    drafts = response.json()
+    assert [row["prompt"] for row in drafts] == [item["prompt"] for item in items]
+    assert [row["batch_import"]["number"] for row in drafts] == list(range(1, 7))
+    assert all(row["batch_import"]["filename"] == "卖点商品图提示词.md" for row in drafts)
+    assert all(row["batch_import"]["missing_images"] == [] for row in drafts)
+
+
 def test_fixed_delivery_spec_rejects_conflict_and_binding_is_saved_at_confirmation(client, db):
     headers, red, _, task = setup_task(client, db)
     path, target = import_scope(task, red)

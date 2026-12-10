@@ -7,7 +7,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from app.modules.execution.models import Execution
 from app.shared.db import Base
 
-from .models import Creation
+from .models import Creation, CreationOutput
 
 MAX_BATCH_ITEMS = 100
 
@@ -62,6 +62,56 @@ def submitted(db: Session, item: Creation) -> bool:
 def require_unsubmitted(db: Session, item: Creation) -> None:
     if item.entry == "batch" and submitted(db, item):
         raise HTTPException(409, "batch_item_submitted")
+
+
+def latest_batch_execution(db: Session, item: Creation) -> Execution | None:
+    executions = db.scalars(
+        select(Execution)
+        .where(Execution.creation_id == item.id, Execution.parent_output.is_(None))
+        .with_for_update()
+    ).all()
+    return max(
+        executions,
+        key=lambda execution: (
+            execution.snapshot.get("draft", {}).get("version", 0),
+            execution.created_at,
+            execution.id,
+        ),
+        default=None,
+    )
+
+
+def require_no_active_batch_execution(db: Session, item: Creation) -> None:
+    active = db.scalar(
+        select(Execution.id)
+        .join(CreationOutput, CreationOutput.execution_id == Execution.id)
+        .where(
+            Execution.creation_id == item.id,
+            CreationOutput.status.in_(("queued", "running", "generating", "saving")),
+        )
+        .limit(1)
+        .with_for_update()
+    )
+    if active:
+        raise HTTPException(409, "batch_item_running")
+
+
+def require_prompt_rework(db: Session, item: Creation, prompt: str) -> None:
+    previous = latest_batch_execution(db, item)
+    if previous is None:
+        raise HTTPException(409, "batch_item_not_submitted")
+    require_no_active_batch_execution(db, item)
+    if prompt == item.prompt and previous.snapshot["draft"]["version"] >= item.version:
+        raise HTTPException(409, "batch_item_prompt_unchanged")
+
+
+def require_batch_resubmission(db: Session, item: Creation) -> None:
+    previous = latest_batch_execution(db, item)
+    if previous is None:
+        return
+    require_no_active_batch_execution(db, item)
+    if previous.snapshot["draft"]["version"] >= item.version:
+        raise HTTPException(409, "batch_item_prompt_unchanged")
 
 
 def override(item: Creation, *fields: str) -> None:
