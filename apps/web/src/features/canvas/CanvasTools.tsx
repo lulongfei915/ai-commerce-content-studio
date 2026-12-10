@@ -41,6 +41,40 @@ const labels = {
   restore: '恢复已移除节点',
 };
 
+const startIconShapes = {
+  text: <>
+    <path d="M16 19H5a2 2 0 0 1-2-2v-2h11v2a2 2 0 0 0 4 0V6a2 2 0 0 1 4 0v2h-4M7 15V6a2 2 0 0 1 2-2h11" />
+    <path d="M10 9h4m-4 3h4" />
+  </>,
+  image: <>
+    <path d="M13 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" />
+    <path d="m4 16 5-5 4 4 2-2 5 5" />
+  </>,
+  video: <>
+    <path d="M13 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" />
+    <path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none" />
+  </>,
+  audio: <path d="M3 10v4m4-8v12m4-15v18m4-14v10m4-6v2" />,
+};
+const sparklePositions = {
+  text: 'translate(4 5) scale(0.75)',
+  image: 'translate(18.5 6)',
+  video: 'translate(18.5 6)',
+  audio: 'translate(19 18) scale(0.85)',
+};
+
+function CanvasStartIcon({ kind }: { kind: keyof typeof startIconShapes }) {
+  return (
+    <svg className="canvas-start-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {startIconShapes[kind]}
+      <path d="M0 -4.5 1.5 -1.5 4.5 0 1.5 1.5 0 4.5 -1.5 1.5 -4.5 0 -1.5 -1.5Z"
+        transform={sparklePositions[kind]}
+        fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 export function AddChoices({
   start,
   point,
@@ -58,11 +92,11 @@ export function AddChoices({
   hasRemoved?: boolean;
   editable?: boolean;
 }) {
-  function option(kind: Exclude<AddKind, 'results'>) {
+  function option(kind: Exclude<AddKind, 'results'>, icon?: ReactNode) {
     const Symbol = Icon[kind];
     return (
       <button type="button" key={kind} disabled={disabled} onClick={(event) => onChoose(kind, event.currentTarget)}>
-        <Symbol aria-hidden="true" />
+        {icon ?? <Symbol aria-hidden="true" />}
         {labels[kind]}
       </button>
     );
@@ -71,12 +105,16 @@ export function AddChoices({
     return (
       <div className="canvas-start" role="group" aria-label="开始创作">
         <div className="canvas-start-hint">
-          {empty ?? <><AimOutlined aria-hidden="true" /><span>双击画布，添加节点</span></>}
+          {empty ?? <><SendOutlined className="canvas-select-icon" aria-hidden="true" /><span>双击画布，添加节点</span></>}
         </div>
         <div className="canvas-start-choices">
-          {(['photos', 'image', 'video', 'audio'] as const).map(option)}
-          {hasRemoved && option('restore')}
+          <button type="button" disabled title="文本生成暂未开放" aria-description="文本生成暂未开放">
+            <CanvasStartIcon kind="text" />
+            生成文本
+          </button>
+          {(['image', 'video', 'audio'] as const).map((kind) => option(kind, <CanvasStartIcon kind={kind} />))}
         </div>
+        {hasRemoved && <div className="canvas-start-restore">{option('restore')}</div>}
       </div>
     );
   }
@@ -95,7 +133,7 @@ export function AddChoices({
       </div>}
       {editable && <div className="canvas-menu-group">
         <span>添加素材</span>
-        {(['photos', 'cases', 'upload'] as const).map(option)}
+        {(['photos', 'cases', 'upload'] as const).map((kind) => option(kind))}
       </div>}
       {editable && hasRemoved && <div className="canvas-menu-group">{option('restore')}</div>}
     </div>

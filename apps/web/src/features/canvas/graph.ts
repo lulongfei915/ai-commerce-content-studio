@@ -33,6 +33,7 @@ export type FlowNode = Node<CanvasNode & {
   imageActions?: {
     preview: (node: CanvasNode) => void;
     details: (node: CanvasNode) => void;
+    remove?: { label: string; run: () => void };
     reference?: (node: CanvasNode) => void;
     downloads?: ReadonlyMap<string, string>;
   };

@@ -7,6 +7,7 @@ import {
 } from '@ant-design/icons';
 import { Dropdown, Tooltip } from 'antd';
 
+import { uploadedImagePreview } from './api';
 import { inlineMediaSelection, type FlowNode } from './graph';
 import { CanvasImageActivity } from './CanvasImageActivity';
 import { CanvasVideoResults } from './CanvasVideoResults';
@@ -18,7 +19,7 @@ type MediaSize = { width: number; height: number };
 function originalSize(node: Pick<FlowNode['data'], 'width' | 'height'>, preview?: MediaSize) {
   const { width, height } = node;
   if (!width || !height || width < 0 || height < 0) return;
-  // Thumbnails already account for EXIF rotation, while stored dimensions may not.
+  // Displayed images account for EXIF rotation, while stored dimensions may not.
   if (preview && (width > height && preview.width < preview.height ||
     width < height && preview.width > preview.height)) {
     return { width: height, height: width };
@@ -84,6 +85,7 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
   const { kind, media, label, sku, status, file_version, source_version, preview } = data;
   const results = inlineMediaSelection(data);
   const [loaded, setLoaded] = useState<{ url: string; size: MediaSize }>();
+  const [imageActionsDismissed, setImageActionsDismissed] = useState(false);
   const imageDraft = kind === 'creation' && media === 'image';
   const videoDraft = kind === 'creation' && media === 'video';
   const inlineMedia = Boolean(data.audioResults || (videoDraft &&
@@ -92,7 +94,7 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
     data.imageJob?.outputs.some((output) => activeImageStatuses.has(output.status)));
   const imageAsset = kind !== 'creation' && media === 'image' && Boolean(preview);
   const inlineResult = imageDraft ? results.result : undefined;
-  const imageUrl = inlineResult?.preview ?? (imageAsset ? preview : undefined);
+  const imageUrl = inlineResult?.preview ?? (imageAsset && preview ? uploadedImagePreview(data, preview) : undefined);
   const image = inlineResult?.node ?? (imageAsset ? data : undefined);
   const actions = data.imageActions;
   const imageDownload = image?.kind === 'result' && image.status === 'approved'
@@ -125,6 +127,9 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
   const content = (
     <div className={`canvas-node canvas-node-${kind}${imageClass}${imageUrl ? ' canvas-image-present' : ''}${videoUrl ? ' canvas-video-present' : ''}${inlineMedia ? ' canvas-node-inline-media' : ''}`}
       data-canvas-node-menu={nodeMenu || undefined}
+      data-image-actions-dismissed={imageAsset && imageActionsDismissed || undefined}
+      onClick={imageAsset ? () => setImageActionsDismissed(true) : undefined}
+      onMouseLeave={imageAsset ? () => setImageActionsDismissed(false) : undefined}
       style={frameWidth ? { width: frameWidth } : undefined}>
       {kind === 'creation' && media !== 'audio' && (
         <Handle id="input" type="target" position={Position.Left} isConnectable={isConnectable} />
@@ -186,7 +191,7 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
         />
       )}
       {image && actions && <MediaActions label="图片操作" download={imageDownload}
-        preview={() => actions.preview(image)} />}
+        preview={() => actions.preview(image)} remove={actions.remove?.run} removeLabel={actions.remove?.label} />}
       {video && <MediaActions label="视频操作"
         preview={showVideo ? () => showVideo(video) : undefined}
         remove={hideVideo ? () => hideVideo(video) : undefined}

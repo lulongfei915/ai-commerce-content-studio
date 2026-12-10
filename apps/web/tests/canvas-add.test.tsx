@@ -79,6 +79,15 @@ test('a saved canvas hides the save status', async () => {
   expect(screen.queryByText('已保存', { exact: true })).not.toBeInTheDocument();
 });
 
+test('an empty canvas offers the four generation entries in order', async () => {
+  fixture();
+  const start = within(await screen.findByRole('group', { name: '开始创作' }));
+  expect(start.getAllByRole('button').map((button) => button.textContent)).toEqual([
+    '生成文本', '图片生成', '视频生成', '音频生成',
+  ]);
+  expect(start.getByRole('button', { name: '生成文本' })).toBeDisabled();
+});
+
 test('an image node inherits the only image purpose in the delivery scope', async () => {
   const create = fixture();
   fireEvent.click(await screen.findByRole('button', { name: '图片生成' }));
@@ -220,6 +229,16 @@ test('only authorized cases can be added to the canvas layout', async () => {
   });
 });
 
+test('the empty node list shows a decorative icon and no add action', async () => {
+  fixture();
+  fireEvent.click(await screen.findByRole('button', { name: '节点列表' }));
+  const panel = within(await screen.findByRole('dialog', { name: '节点列表' }));
+  const message = panel.getByText('暂无节点');
+  expect(message).toBeVisible();
+  expect(within(message.parentElement!).getByRole('img', { hidden: true })).toHaveAttribute('aria-hidden', 'true');
+  expect(panel.queryByRole('button', { name: '添加节点' })).not.toBeInTheDocument();
+});
+
 test('the independent node list toggles without changing the hand tool mode', async () => {
   const result: Canvas['nodes'][number] = {
     id: 'result:output', kind: 'result', source_id: 'output', product_id: 'cup',
@@ -288,7 +307,9 @@ test('the zoom control opens the requested display options', async () => {
 
 test('the material picker displays product context without repeating the SKU selector', async () => {
   fixture();
-  fireEvent.click(await screen.findByRole('button', { name: '选择商品实拍' }));
+  fireEvent.click(await screen.findByRole('button', { name: '添加节点' }));
+  const menu = within(screen.getByRole('group', { name: '添加节点' }));
+  fireEvent.click(menu.getByRole('button', { name: '选择商品实拍' }));
   const picker = await screen.findByRole('dialog', { name: '选择商品实拍' });
   expect(within(picker).getByText('001 · 咖啡杯')).toBeInTheDocument();
   expect(within(picker).queryByRole('combobox')).not.toBeInTheDocument();

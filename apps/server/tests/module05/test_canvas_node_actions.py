@@ -12,6 +12,7 @@ from app.modules.assets.routes import get_storage
 from app.modules.creation.models import CreationOutput
 
 from ..module02.conftest import login
+from ..module02.test_files import MemoryStorage, reserve, upload
 from ..module03.test_production_setup import API, photo
 from .test_canvas import add_product_photo_reference, create_draft, setup_task
 
@@ -55,6 +56,46 @@ def test_canvas_preview_reuses_image_but_rechecks_access(
     assert client.get(url).status_code == 404
     assert client.get(url.replace("=2", "=3")).status_code == 200
     assert reads == ["sample-red-canvas"] * 2
+
+
+def test_canvas_can_preview_the_original_uploaded_image(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers, _, _, task = setup_task(client, db)
+    storage = MemoryStorage({})
+    monkeypatch.setitem(app.dependency_overrides, get_storage, lambda: storage)
+    image = BytesIO()
+    Image.new("RGBA", (2560, 1440), (220, 20, 40, 128)).save(image, format="PNG")
+    original = image.getvalue()
+    token = headers["X-CSRF-Token"]
+    file_id = reserve(client, token, len(original))
+    assert upload(client, file_id, token, original) == 204
+    ready = client.post(f"{API}/files/{file_id}/complete", headers=headers).json()
+    base = f"{API}/tasks/{task['id']}/canvas"
+    node_id = f"upload:{file_id}"
+    assert client.put(f"{base}/layout", headers=headers, json={
+        "expected_version": 0, "positions": [{"id": node_id, "x": 12, "y": 30}],
+    }).status_code == 200
+
+    path = f"{base}/preview/{node_id}"
+    version = ready["version"]
+    params = {"file_version": version, "source_version": version, "original": True}
+    response = client.get(path, params=params)
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "image/png"
+    assert response.headers["content-disposition"].startswith("inline;")
+    assert response.content == original
+    assert client.get(path, params={**params, "file_version": version + 1}).status_code == 404
+
+    thumbnail = client.get(path, params={"file_version": version})
+    assert thumbnail.headers["content-type"] == "image/jpeg"
+    with Image.open(BytesIO(thumbnail.content)) as preview:
+        assert preview.size == (384, 216)
+
+    login(client, "vern")
+    assert client.get(path, params=params).content == thumbnail.content
+    login(client, "bob", "beta")
+    assert client.get(path, params=params).status_code == 404
 
 
 def test_coordinate_save_avoids_reprojecting_graph(

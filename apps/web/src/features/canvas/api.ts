@@ -75,6 +75,10 @@ export function nodePreview(task: string, id: string, fileVersion: number, sourc
   return `${apiPrefix}${path(task)}/preview/${encodeURIComponent(id)}?${params}`;
 }
 
+export function uploadedImagePreview(node: Pick<CanvasNode, 'kind' | 'media'>, preview: string) {
+  return node.kind === 'upload' && node.media === 'image' ? `${preview}&original=true` : preview;
+}
+
 const nodePath = (task: string, id: string) => `${path(task)}/nodes/${encodeURIComponent(id)}`;
 
 export type NodeAction =

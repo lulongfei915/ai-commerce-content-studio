@@ -89,6 +89,16 @@ export function CreationEditor({
   const dangling = [...prompt.matchAll(referencePattern)].some(
     ([, id]) => !known.has(id),
   );
+  const strip = !!draft.references.length && inCanvas && (
+    <ReferenceStrip
+      references={draft.references}
+      busy={busy}
+      preview={previewUrl}
+      insert={(ref) => canvasPrompt.current?.insert(ref)}
+      locate={onLocateReference}
+      remove={(ref) => run(() => removeReference(draft, token, ref.id), 'references')}
+    />
+  );
   useEffect(() => {
     onBusy(working);
     return () => onBusy(false);
@@ -178,16 +188,6 @@ export function CreationEditor({
     </fieldset>
   );
 
-  const strip = !!draft.references.length && inCanvas && (
-    <ReferenceStrip
-      references={draft.references}
-      busy={busy}
-      preview={previewUrl}
-      insert={(ref) => canvasPrompt.current?.insert(ref)}
-      locate={onLocateReference}
-      remove={(ref) => run(() => removeReference(draft, token, ref.id), 'references')}
-    />
-  );
   function upload(file?: File) {
     if (!file) return;
     const videoFile = isVideo && file.type === 'video/mp4';
@@ -414,10 +414,6 @@ export function CreationEditor({
           onInsertPreset={(value) => canvasPrompt.current?.insertText(value) ?? false}
           onRememberCaret={() => canvasPrompt.current?.rememberCaret()}
           onChangeParameters={edit}
-          onTemplate={() => {
-            setError('');
-            setPicker('template');
-          }}
           onCase={() => {
             setError('');
             setPicker('case');
@@ -515,18 +511,13 @@ export function CreationEditor({
           )}
         </Modal>
       )}
-      {picker === 'template' && (
+      {!inCanvas && picker === 'template' && (
         <TemplatePicker
-          title={inCanvas ? '创作设置' : undefined}
           category={product.category}
           purpose={draft.purpose}
           hasPrompt={Boolean(prompt.trim())}
           busy={busy}
           error={error}
-          currentTemplate={inCanvas && draft.template_id && draft.template_version
-            ? { id: draft.template_id, version: draft.template_version } : undefined}
-          onClear={inCanvas && draft.template_id
-            ? () => run(() => draftWrite(draft, token, '/template/clear', {}), 'references') : undefined}
           onClose={() => setPicker(undefined)}
           onApply={(template, action) => {
             run(

@@ -140,6 +140,17 @@ async function connectFromNodeToolbar() {
   fireEvent.click(screen.getByLabelText(`${target.label} · ${product.sku}`));
 }
 
+test('an imported image uses the original on the canvas and in the enlarged preview', async () => {
+  renderCanvas();
+  const node = await screen.findByLabelText(source.label);
+  const originalUrl = '/api/v1/tasks/task/canvas/preview/upload%3Aphoto?file_version=2&original=true';
+  expect(node.querySelector('img')).toHaveAttribute('src', originalUrl);
+
+  fireEvent.click(within(within(node).getByLabelText('图片操作')).getByLabelText('预览'));
+  const preview = await screen.findByRole('dialog', { name: '素材预览' });
+  expect(within(preview).getByAltText('图片素材')).toHaveAttribute('src', originalUrl);
+});
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -153,6 +164,9 @@ test('connecting a canvas reference opens the generation editor with the saved t
   const strip = await screen.findByRole('list', { name: '参考素材' });
   const tile = within(strip).getByRole('button', { name: '插入参考 1 标签' });
   expect(tile.querySelector('img')).toHaveAttribute('src', expect.stringContaining('file_version=2'));
+  const prompt = screen.getByRole('textbox', { name: '提示词' });
+  expect(within(prompt).queryByRole('list', { name: '参考素材' })).not.toBeInTheDocument();
+  expect(prompt).not.toHaveTextContent(/\[\[ref:/);
   expect(screen.queryByRole('dialog', { name: '连接参考' })).not.toBeInTheDocument();
   expect(screen.queryByText('引用用途')).not.toBeInTheDocument();
   expect(write).toHaveBeenCalledOnce();
@@ -257,6 +271,20 @@ test('image preview opens the detailed image directly and returns focus on close
   fireEvent.click(within(preview).getByRole('button', { name: '关闭' }));
   expect(preview).not.toBeInTheDocument();
   expect(button).toHaveFocus();
+});
+
+test('an image can be removed directly from its action bar', async () => {
+  const { saveLayout, discard } = renderCanvas(original, false, [result], true);
+  const node = await screen.findByLabelText(`${result.label} · ${product.sku}`);
+  const tools = within(within(node).getByLabelText('图片操作'));
+  expect(tools.getByLabelText('预览')).toBeInTheDocument();
+  const remove = tools.getByLabelText('移除素材节点');
+  expect(screen.queryByLabelText('节点操作')).not.toBeInTheDocument();
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  fireEvent.click(remove);
+  expect(confirm).not.toHaveBeenCalled();
+  await waitFor(() => expect(saveLayout).toHaveBeenCalledWith([]));
+  expect(discard).not.toHaveBeenCalled();
 });
 
 const videoDraft = { ...original, purpose: 'video' as const, video_parameters: defaultVideo };

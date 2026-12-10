@@ -1,7 +1,6 @@
 import {
   Background,
   NodeToolbar,
-  Position,
   ReactFlow,
   ReactFlowProvider,
   SelectionMode,
@@ -475,6 +474,8 @@ function Board(props: BoardProps) {
   });
   const imageAsset = focusedNode?.media === 'image' && focusedNode.kind !== 'creation' &&
     Boolean(focusedNode.previewable && focusedNode.file_version);
+  const allowImageRemoval = editable && !removalOptions.locked &&
+    !selection.length && !menu && !editing && !mediaPreview;
   const videoPreviewAllowed = canPreviewVideo(session);
   const interactiveNodes = executionNodes.map((node): FlowNode => {
     if (node.data.kind === 'creation') {
@@ -515,6 +516,15 @@ function Board(props: BoardProps) {
       } } };
     }
     if (busy || moving || pickingReference) return node;
+    const { imageActions } = node.data;
+    if (allowImageRemoval && imageActions && node.data.kind !== 'creation' && node.data.preview) {
+      const assetRemoval = canvasNodeRemoval({ ...removalOptions, node: node.data, point: node.position });
+      if (assetRemoval.canRemoveAsset) {
+        node = { ...node, data: { ...node.data, imageActions: {
+          ...imageActions, remove: { label: assetRemoval.assetLabel, run: assetRemoval.remove },
+        } } };
+      }
+    }
     const nodeRemoval = node.data.kind === 'creation' && editable
       ? canvasNodeRemoval({ ...removalOptions, node: node.data, point: node.position })
       : undefined;
@@ -786,17 +796,15 @@ function Board(props: BoardProps) {
               </NodeToolbar>
             )}
             {!selection.length && focusedNode && visibleIds.has(focused) && !menu && !editing && panel?.kind !== 'preview' &&
-              focusedNode.media !== 'video' &&
-              (!imageAsset || (editable && removal.canRemoveAsset)) && (
+              focusedNode.media !== 'video' && !imageAsset && (
               <NodeToolbar
                 nodeId={focused}
                 isVisible
-                position={imageAsset ? Position.Bottom : Position.Top}
                 offset={23}
                 className="canvas-context"
                 aria-label="节点操作"
               >
-                {!imageAsset && (focusedNode.kind !== 'creation' || editable) && (
+                {(focusedNode.kind !== 'creation' || editable) && (
                   <ToolButton
                     label={focusedNode.kind === 'creation' ? '编辑节点' : '预览节点'}
                     onClick={() => open(focusedNode)}
@@ -804,7 +812,7 @@ function Board(props: BoardProps) {
                     {focusedNode.kind === 'creation' ? <EditOutlined /> : <EyeOutlined />}
                   </ToolButton>
                 )}
-                {!imageAsset && editable && focusedNode.kind !== 'creation' && (
+                {editable && focusedNode.kind !== 'creation' && (
                   <ToolButton
                     label="引用节点"
                     disabled={!focusedNode.referenceable || busy}
@@ -814,7 +822,7 @@ function Board(props: BoardProps) {
                   </ToolButton>
                 )}
                 {editable && removal.canRemoveAsset && (
-                  <ToolButton label={canHideResult(focusedNode, canvas) ? '从画布隐藏' : '移除素材节点'} onClick={removal.remove}>
+                  <ToolButton label={removal.assetLabel} onClick={removal.remove}>
                     <DeleteOutlined />
                   </ToolButton>
                 )}

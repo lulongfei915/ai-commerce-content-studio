@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { audioValues, CanvasAudioEditor } from '../src/features/canvas/CanvasAudio';
 import type { AudioNode, AudioRun } from '../src/features/canvas/api';
 import { CreationEditor } from '../src/features/creation/CreationEditor';
-import { defaults, defaultVideo, type Draft } from '../src/features/creation/api';
+import { defaults, defaultVideo, type Draft, type DraftEdits, type Reference } from '../src/features/creation/api';
 import type { Product } from '../src/features/products/api';
 import { apiPrefix } from '../src/shared/api/client';
 
@@ -27,8 +27,8 @@ const draft: Draft = {
 const enter = { key: 'Enter', keyCode: 13 };
 const noop = () => {};
 
-test('canvas keeps reference sources together and company templates in creation settings', async () => {
-  vi.stubGlobal('fetch', async (url: string) => Response.json(url.includes('/templates?') ? { items: [] } : []));
+test('canvas keeps reference sources together', async () => {
+  vi.stubGlobal('fetch', async () => Response.json([]));
   render(<CreationEditor draft={draft} product={product} categories={[]} token="csrf"
     onSaved={noop} onBusy={noop} onEdit={noop} inCanvas
     imageExecution={{ job: undefined, inProgress: false, loadingHistory: false, jobs: {},
@@ -40,12 +40,59 @@ test('canvas keeps reference sources together and company templates in creation 
   const assets = await screen.findByRole('dialog', { name: '引用公司素材' });
   expect(await within(assets).findByText('当前 SKU 暂无可引用的已批准图片')).toBeVisible();
   fireEvent.click(within(assets).getByRole('button', { name: '关闭' }));
-  fireEvent.click(screen.getByRole('button', { name: '创作设置' }));
-  const settings = screen.getByRole('dialog', { name: '创作设置' });
-  expect(await within(settings).findByText('没有匹配当前品类和用途的已发布模板。')).toBeVisible();
 });
 
-test.each(['main', 'video'] as const)('Enter generates %s in the canvas editor', (purpose) => {
+test('uploading from the canvas plus keeps the reference above the prompt', async () => {
+  const initial = { ...draft, prompt: '参考' };
+  const reference: Reference = {
+    id: 'reference-new', kind: 'upload', source_id: 'uploaded-file', source_version: 1,
+    file_id: 'uploaded-file', file_version: 1, origin: 'independent', label: '参考图.png',
+    media: 'image', usage: 'expression',
+  };
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith('/files/uploads')) return Response.json({ id: 'uploaded-file',
+      upload_path: `${apiPrefix}/files/uploaded-file/upload`, expires_at: '2026-12-09T00:00:00Z' });
+    if (url.endsWith('/files/uploaded-file/upload')) return new Response(null, { status: 204 });
+    if (url.endsWith('/files/uploaded-file/complete')) return Response.json({ id: 'uploaded-file' });
+    if (url.endsWith('/creations/draft/references')) {
+      return Response.json({ ...initial, version: 2, references: [reference] }, { status: 201 });
+    }
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetch);
+  const onEdit = vi.fn();
+
+  function Fixture() {
+    const [current, setCurrent] = useState(initial);
+    const [edits, setEdits] = useState<DraftEdits>();
+    return <CreationEditor draft={current} edits={edits} product={product} categories={[]} token="csrf"
+      onSaved={setCurrent} onBusy={noop} onEdit={(next) => { setEdits(next); onEdit(next); }} inCanvas
+      imageExecution={{ job: undefined, inProgress: false, loadingHistory: false, jobs: {},
+        submit: async () => {}, update: async () => {} }} />;
+  }
+
+  render(<Fixture />);
+  const prompt = screen.getByRole('textbox', { name: '提示词' });
+  prompt.focus();
+  const text = prompt.querySelector('div')!.firstChild as Text;
+  window.getSelection()!.collapse(text, text.length);
+  const add = screen.getByRole('button', { name: '添加参考' });
+  fireEvent.pointerDown(add);
+  add.focus();
+  fireEvent.click(add);
+  fireEvent.click(await screen.findByRole('menuitem', { name: '本地上传' }));
+  fireEvent.change(screen.getByLabelText('本地上传文件'), {
+    target: { files: [new File(['image'], '参考图.png', { type: 'image/png' })] },
+  });
+
+  const strip = await screen.findByRole('list', { name: '参考素材' });
+  expect(within(strip).getByRole('button', { name: '插入参考 1 标签' })).toBeVisible();
+  expect(prompt).toHaveTextContent('参考');
+  expect(prompt.querySelector('[data-prompt-reference="reference-new"]')).not.toBeInTheDocument();
+  expect(onEdit).not.toHaveBeenCalled();
+});
+
+test.each(['main', 'video'] as const)('canvas %s has no creation settings menu and Enter generates', (purpose) => {
   const current = { ...draft, purpose, video_parameters: purpose === 'video' ? defaultVideo : null };
   const submit = vi.fn(async () => {});
   const onEdit = vi.fn();
@@ -55,6 +102,7 @@ test.each(['main', 'video'] as const)('Enter generates %s in the canvas editor',
     imageExecution={{ inProgress: false, loadingHistory, job: undefined, jobs: {}, submit, update: async () => {} }} />;
   const page = render(editor(true));
   const prompt = screen.getByRole('textbox', { name: '提示词' });
+  expect(screen.queryByRole('button', { name: '创作设置' })).not.toBeInTheDocument();
   fireEvent.keyDown(prompt, enter);
   expect(submit).not.toHaveBeenCalled();
 

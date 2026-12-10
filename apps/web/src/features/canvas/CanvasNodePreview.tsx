@@ -5,7 +5,7 @@ import { canPreviewVideo, type Session } from '../auth/session';
 import { executionStatus, type ImageExecution } from '../creation/useImageExecution';
 import { VersionActions } from '../tasks/VersionActions';
 import type { Task } from '../tasks/api';
-import { nodePreview, type CanvasNode } from './api';
+import { nodePreview, uploadedImagePreview, type CanvasNode } from './api';
 import { statusLabel } from './status';
 
 export function CanvasNodePreview({
@@ -33,7 +33,7 @@ export function CanvasNodePreview({
   const video = node.media === 'video';
   const videoAllowed = !video || canPreviewVideo(session);
   const preview = node.previewable && node.file_version && videoAllowed
-    ? nodePreview(task.id, node.id, node.file_version, node.source_version ?? undefined)
+    ? uploadedImagePreview(node, nodePreview(task.id, node.id, node.file_version, node.source_version ?? undefined))
     : undefined;
   const source = node.source_creation_id;
   const locate = source ? () => onLocate(`creation:${source}`) : undefined;

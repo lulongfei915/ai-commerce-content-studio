@@ -147,7 +147,6 @@ async function verifySharedResults(task, sku, canvasDraft, quickDraft) {
 
   await openTask(task.name);
   await navigateEntry('快捷生成');
-  await page.getByRole('button', { name: '收起侧栏' }).click();
   await expect(page.locator('.workspace')).toHaveAttribute('data-sidebar-collapsed', 'true');
   const quickResults = page.getByRole('region', { name: '创作结果' });
   const sharedUrl = await preview(quickResults, canvas, panel());

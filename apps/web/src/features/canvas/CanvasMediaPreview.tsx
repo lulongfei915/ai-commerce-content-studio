@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Modal } from '../../shared/ui/Modal';
-import { nodePreview, type CanvasNode } from './api';
+import { nodePreview, uploadedImagePreview, type CanvasNode } from './api';
 
 export function CanvasMediaPreview({ node, taskId, onClose }: {
   node: CanvasNode; taskId: string; onClose: () => void;
@@ -29,7 +29,7 @@ export function CanvasMediaPreview({ node, taskId, onClose }: {
     );
   }
   const detailed = result && !fallback;
-  const src = detailed ? `${thumbnail}&detailed=true` : thumbnail;
+  const src = detailed ? `${thumbnail}&detailed=true` : uploadedImagePreview(node, thumbnail);
 
   return (
     <Modal title={result ? '图片结果预览' : '素材预览'} className="canvas-media-lightbox"

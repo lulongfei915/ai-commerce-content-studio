@@ -5249,6 +5249,7 @@ export interface operations {
                 file_version: number;
                 source_version?: number | null;
                 detailed?: boolean;
+                original?: boolean;
             };
             header?: never;
             path: {

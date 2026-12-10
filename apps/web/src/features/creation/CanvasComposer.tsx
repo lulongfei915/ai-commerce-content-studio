@@ -1,9 +1,5 @@
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
-import {
-  EditOutlined,
-  SettingOutlined,
-  ThunderboltFilled,
-} from '@ant-design/icons';
+import { EditOutlined, ThunderboltFilled } from '@ant-design/icons';
 import { apiWrite } from '../../shared/api/client';
 import type { Draft, DraftEdits } from './api';
 import { CompanyAssetDialog } from './CompanyAssetPicker';
@@ -33,7 +29,6 @@ type Props = {
   onInsertPreset: (prompt: string) => boolean;
   onRememberCaret: () => void;
   onChangeParameters: (values: DraftEdits) => void;
-  onTemplate: () => void;
   onCase: () => void;
   onUpload: () => void;
   onPhotos: () => void;
@@ -111,10 +106,6 @@ export function CanvasComposer(props: Props) {
               imageReferenceCount={imageReferenceCount(draft.references)}
               hasFirstFrame={draft.references.some((ref) => ref.usage === 'first_frame')}
               canvas={{ onReset: props.onResetParameters }} />
-            <button type="button" className="quick-parameter-trigger" disabled={busy} aria-haspopup="dialog"
-              onClick={props.onTemplate}>
-              <SettingOutlined aria-hidden="true" /> 创作设置
-            </button>
           </div>
           <div className="composer-submit-actions">
             {isVideo && <span ref={setCancelSlot} className="composer-cancel-slot" />}

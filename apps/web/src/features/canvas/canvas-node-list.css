@@ -4,8 +4,29 @@
   height: 100%;
   min-height: 0;
 }
-.canvas-node-list-message {
-  margin: 12px;
+.canvas-node-list-empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  min-height: 140px;
+  padding: 16px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  text-align: center;
+}
+.canvas-node-list-empty p {
+  margin: 0;
+}
+.canvas-node-list-empty .canvas-node-list-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--color-surface-hover);
+  color: var(--canvas-muted);
+  font-size: 20px;
 }
 .canvas-node-list-count {
   flex: none;

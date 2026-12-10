@@ -56,12 +56,14 @@ type Options = {
   onBlur: (event: FocusEvent) => void;
 };
 
-function referenceNode(id: string, { references, preview, referenceLabel }: Options) {
+function referenceNode(id: string, { references, preview, referenceLabel }: Options, added?: Reference) {
   const index = references.findIndex((ref) => ref.id === id);
-  const ref = references[index];
+  const ref = references[index] ?? (added?.id === id ? added : undefined);
+  const referenceIndex = index < 0 ? references.length : index;
   return schema.nodes.reference.create({
     id,
-    label: ref ? referenceLabel?.(ref) ?? `${ref.media === 'video' ? '视频' : '图片'} ${index + 1}` : '已移除的参考',
+    label: ref ? referenceLabel?.(ref) ?? `${ref.media === 'video' ? '视频' : '图片'} ${referenceIndex + 1}`
+      : '已移除的参考',
     preview: ref?.media === 'image' ? preview?.(ref) : undefined,
     missing: !ref,
   });
@@ -214,7 +216,7 @@ export function useCanvasPromptEditor(
     const { state } = editor;
     const { start = state.selection.from, end = state.selection.to } = range ?? {};
     if (start < 1 || end > state.doc.content.size - 1) return false;
-    const transaction = state.tr.replaceWith(start, end, referenceNode(ref.id, latest.current));
+    const transaction = state.tr.replaceWith(start, end, referenceNode(ref.id, latest.current, ref));
     if (serializePrompt(transaction.doc).length > (latest.current.maxLength ?? promptLimit)) return false;
     transaction.setSelection(Selection.near(transaction.doc.resolve(start + 1)));
     editor.dispatch(transaction.scrollIntoView());

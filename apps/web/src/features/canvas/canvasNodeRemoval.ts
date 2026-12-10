@@ -105,7 +105,7 @@ export function canvasNodeRemoval(options: Options) {
           await refresh();
         },
       });
-    } else if (canRemoveAsset && window.confirm('从画布移除此素材？')) {
+    } else if (canRemoveAsset) {
       void setPanel(undefined, () => {
         layout.save(remainingPositions);
         clearSelection();
@@ -125,7 +125,10 @@ export function canvasNodeRemoval(options: Options) {
     remove();
   }
 
-  return { canRemoveAsset, canRemoveCreation: Boolean(submitted || draft || audio), submitted, remove, onKeyDown };
+  return {
+    canRemoveAsset, assetLabel: hideResult ? '从画布隐藏' : '移除素材节点',
+    canRemoveCreation: Boolean(submitted || draft || audio), submitted, remove, onKeyDown,
+  };
 }
 
 type Selection = { node: CanvasNode; point: XYPosition }[];

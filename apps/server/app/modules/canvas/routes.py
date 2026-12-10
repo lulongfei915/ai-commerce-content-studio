@@ -137,6 +137,7 @@ def preview(
     storage: Storage,
     source_version: int | None = None,
     detailed: bool = False,
+    original: bool = False,
 ) -> Response:
     require_permission(identity, Permission.VIEW)
     tenant = identity.tenant.id
@@ -146,6 +147,15 @@ def preview(
         raise HTTPException(404, "canvas_preview_unavailable")
     if file.content_type == "video/mp4":
         return stream_private_file(file, request, identity, db, storage, inline=True)
+    if (
+        original and not is_result and node_id.startswith("upload:")
+        and Permission.CREATE in identity.grants
+        and file.width is not None and file.height is not None
+    ):
+        # Match the existing permission for downloading a canvas asset.
+        return stream_private_file(
+            file, request, identity, db, storage, inline=True, permission=Permission.CREATE,
+        )
     key = file.object_key
     revision = tenant, file.id, file.version
     db.rollback()
