@@ -139,6 +139,23 @@ test('studio operator selects one delivery version and submits the task', async 
   expect(screen.queryByRole('button', { name: '选择送审版本' })).toBeNull();
 });
 
+test('gallery combines case search and media type with a compact toolbar', async () => {
+  const requests: URLSearchParams[] = [];
+  vi.stubGlobal('fetch', async (url: string) => {
+    requests.push(new URL(url, 'http://localhost').searchParams);
+    return Response.json({ items: [], next_cursor: null });
+  });
+  render(<InspirationGallery categories={categories} token="test" canCreate={false}
+    canPlayVideo={false} revision={0} />);
+  const toolbar = within(screen.getByRole('region', { name: '案例列表' }));
+  expect(toolbar.queryByRole('combobox')).not.toBeInTheDocument();
+  fireEvent.change(toolbar.getByRole('searchbox'), { target: { value: '侧光' } });
+  const media = toolbar.getByRole('group', { name: '案例媒体' });
+  fireEvent.click(within(media).getByRole('button', { name: '视频' }));
+  await waitFor(() => expect(Object.fromEntries(requests.at(-1)!)).toEqual({ q: '侧光', media: 'video' }));
+  await toolbar.findByText('暂无符合条件的案例。');
+});
+
 test('gallery sends a licensed company case only to the explicitly selected compatible draft', async () => {
   let write;
   let removal;

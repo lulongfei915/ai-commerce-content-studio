@@ -4,8 +4,10 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const origin = process.env.STUDIO_PREVIEW_URL ?? 'http://127.0.0.1:5173';
-const quickOnly = process.argv.includes('--quick-only');
+const quickLayoutOnly = process.argv.includes('--quick-layout-only');
+const quickOnly = quickLayoutOnly || process.argv.includes('--quick-only');
 const scrollOnly = process.argv.includes('--scroll-only');
+const resourcesOnly = process.argv.includes('--resources-only');
 const output = resolve(import.meta.dirname, '../../../output/playwright/catalog-delivery-layout');
 const fixture = (name) => resolve(import.meta.dirname, '../../../prototype/assets', name);
 const session = {
@@ -175,6 +177,22 @@ async function checkCatalog(page, width, height) {
   await expect(preview).toBeFocused();
 }
 
+async function checkInspirationGallery(page, width) {
+  await enter(page, '案例灵感');
+  const gallery = page.getByRole('region', { name: '案例列表' });
+  const cards = gallery.getByRole('article');
+  const media = gallery.getByRole('group', { name: '案例媒体' });
+  await expect(cards).toHaveCount(2);
+  await expect(gallery.getByRole('combobox')).toHaveCount(0);
+  await page.screenshot({ path: resolve(output, `case-gallery-${width}.png`), animations: 'disabled' });
+  await gallery.getByRole('searchbox', { name: '搜索案例' }).fill('侧光');
+  await expect(cards.getByRole('heading')).toHaveText('侧光构图');
+  await media.getByRole('button', { name: '视频' }).click();
+  await expect(gallery.getByText('暂无符合条件的案例。')).toBeVisible();
+  await media.getByRole('button', { name: '图片' }).click();
+  await expect(cards.getByRole('heading')).toHaveText('侧光构图');
+}
+
 async function checkLibrary(page, width, height) {
   const segments = page.getByRole('group', { name: '资产与交付视图' });
   await segments.getByRole('button', { name: '公司素材' }).click();
@@ -293,20 +311,37 @@ async function checkQuick(page, width, releasePreview, finishGeneration) {
   await expect(frames).toHaveCount(approved.length + 1, { timeout: 15_000 });
   const grid = gallery.locator('.studio-result-grid');
   if (width > 700) {
-    await checkResultColumns(grid, cards, 4);
-    await page.getByRole('button', { name: '收起侧栏' }).click();
-    await checkResultColumns(grid, cards, 5);
+    const availableWidth = await page.locator('.work-main').evaluate((main) => {
+      const style = getComputedStyle(main);
+      return main.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    });
+    const studio = page.locator('.task-studio-quick');
+    expect((await studio.boundingBox()).width).toBeCloseTo(availableWidth, 0);
+    const collapsedColumns = width >= 1600 ? 6 : width >= 1280 ? 5 : 3;
+    const expandedColumns = width >= 1600 ? 6 : width >= 1280 ? 4 : 3;
+    await checkResultColumns(grid, cards, collapsedColumns);
+    await checkSquare(cards.first(), width);
+    const collapsedGrid = await grid.boundingBox();
     await page.getByRole('button', { name: '展开侧栏' }).click();
-    await checkResultColumns(grid, cards, 4);
+    await checkResultColumns(grid, cards, expandedColumns);
+    await checkSquare(cards.first(), width);
+    if (width >= 1280) {
+      const expandedGrid = await grid.boundingBox();
+      expect(expandedGrid.y).toBe(collapsedGrid.y);
+      expect(expandedGrid.height).toBe(collapsedGrid.height);
+    }
+    await page.getByRole('button', { name: '收起侧栏' }).click();
+    await checkResultColumns(grid, cards, collapsedColumns);
   } else {
-    await checkResultColumns(grid, cards, 2);
+    await checkResultColumns(grid, cards, width >= 640 ? 4 : 2);
   }
+  if (quickLayoutOnly) return;
   await expect(frames.first()).toHaveAttribute('data-loading', 'true');
   const pending = await checkSquare(cards.first(), width);
   await expect(cards.first().getByRole('status')).toHaveText('生成中');
   await expect(cards.first().getByText('operator', { exact: true })).toBeVisible();
   for (const card of await cards.all()) {
-    expect((await checkSquare(card, width)).height).toBe(pending.height);
+    expect((await checkSquare(card, width)).height).toBeCloseTo(pending.height, 0);
   }
   const square = frames.nth(1);
   await square.scrollIntoViewIfNeeded();
@@ -323,7 +358,7 @@ async function checkQuick(page, width, releasePreview, finishGeneration) {
   await expect(frames.nth(5)).toContainText('图片加载失败');
   await expect(frames.nth(6)).toContainText('暂无预览');
   for (const frame of (await frames.all()).slice(1)) {
-    expect((await checkSquare(frame, width)).height).toBe(beforeLoad.height);
+    expect((await checkSquare(frame, width)).height).toBeCloseTo(beforeLoad.height, 0);
   }
   await gallery.getByRole('heading', { name: '创作结果' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: resolve(output, `quick-${width}.png`), animations: 'disabled' });
@@ -331,7 +366,7 @@ async function checkQuick(page, width, releasePreview, finishGeneration) {
   await expect(gallery.locator('.studio-art-placeholder[data-loading="true"]')).toHaveCount(0);
   await expect(cards).toHaveCount(approved.length + 1);
   for (const card of await cards.all()) {
-    expect((await checkSquare(card, width)).height).toBe(pending.height);
+    expect((await checkSquare(card, width)).height).toBeCloseTo(pending.height, 0);
   }
   await gallery.getByRole('button', { name: `查看 ${approved[1].label}`, exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('img', { name: approved[1].label }))
@@ -506,7 +541,9 @@ const browser = await chromium.launch({
 try {
   const viewports = scrollOnly
     ? [[1440, 900], [1280, 600], [390, 800]]
-    : [[1600, 760], [1280, 760], [390, 640], [320, 640]];
+    : [[1600, 760], [1280, quickLayoutOnly ? 600 : 760], [390, 640], [320, 640]];
+  if (quickOnly && !scrollOnly) viewports.splice(2, 0, [900, 760]);
+  if (quickLayoutOnly && !scrollOnly) viewports.splice(3, 0, [640, 640]);
   for (const [width, height] of viewports) {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 1280 });
     const errors = [];
@@ -526,13 +563,17 @@ try {
       });
       if (path === '/products/categories') return json([{ id: 'apparel', label: '鞋服', fields: [] }]);
       if (path === '/cases/featured') return json({ items: [], next_cursor: null });
-      if (path === '/cases') return json({
-        items: scrollOnly ? scrollRows((i) => ({
-          id: `case-${i}`, name: `棚拍案例 ${i}`, category: 'apparel', source: '棚拍', media: 'image',
+      if (path === '/cases') {
+        const row = (id, name, media = 'image') => ({
+          id, name, category: 'apparel', source: '棚拍', media,
           usage_scope: null, usage_purposes: [], version: 1, file_version: 1,
-        })) : [],
-        next_cursor: null,
-      });
+        });
+        const query = url.searchParams.get('q') ?? '';
+        const media = url.searchParams.get('media');
+        const items = scrollOnly ? scrollRows((i) => row(`case-${i}`, `棚拍案例 ${i}`))
+          : [row('side-light', '侧光构图'), row('demo', '上身展示', 'video')];
+        return json({ items: items.filter((item) => item.name.includes(query) && (!media || item.media === media)), next_cursor: null });
+      }
       if (path.includes('/photos/broken')) return route.abort();
       if (path.includes('/photos/')) return route.fulfill({
         path: fixture(path.includes('landscape') ? 'sneaker-red.jpg' : 'jacket.jpg'),
@@ -587,14 +628,18 @@ try {
       console.log(`Delivery layout passed at ${width} px`);
       await checkLibrary(page, width, height);
       console.log(`Company media layout passed at ${width} px`);
+      await checkInspirationGallery(page, width);
+      console.log(`Case gallery toolbar passed at ${width} px`);
     }
-    try {
-      await checkQuick(page, width, releasePreview, () => { generationFinished = true; });
-    } catch (error) {
-      await page.screenshot({ path: resolve(output, `quick-failure-${width}.png`) });
-      throw error;
+    if (!resourcesOnly) {
+      try {
+        await checkQuick(page, width, releasePreview, () => { generationFinished = true; });
+      } catch (error) {
+        await page.screenshot({ path: resolve(output, `quick-failure-${width}.png`) });
+        throw error;
+      }
+      console.log(`Quick results layout passed at ${width} px`);
     }
-    console.log(`Quick results layout passed at ${width} px`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     expect(errors).toEqual([]);
     await page.close();

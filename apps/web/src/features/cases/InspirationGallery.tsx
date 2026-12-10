@@ -30,9 +30,7 @@ export function InspirationGallery({
   revision: number;
   onEdit?: (item: CreativeCase) => void;
 }) {
-  const [category, setCategory] = useState('');
   const [media, setMedia] = useState('');
-  const [purpose, setPurpose] = useState('');
   const [preview, setPreview] = useState<CreativeCase>();
   const [reference, setReference] = useState<CreativeCase>();
   const [message, setMessage] = useState('');
@@ -62,8 +60,8 @@ export function InspirationGallery({
   }, [taskId, canCreate, retry]);
   const load = useCallback(
     (q: string, cursor: string | null, signal: AbortSignal) =>
-      listCases(q, cursor, signal, category, media, purpose),
-    [category, media, purpose],
+      listCases(q, cursor, signal, '', media),
+    [media],
   );
   const page = useSearchPage(load, revision);
   const mediaView = (item: CreativeCase, detail = false) =>
@@ -111,7 +109,7 @@ export function InspirationGallery({
     <section aria-label="案例列表" className="resource-section work-scroll-page">
       <div className="resource-toolbar">
         <label className="resource-search">
-          <SearchOutlined />
+          <SearchOutlined aria-hidden="true" />
           <input
             type="search"
             aria-label="搜索案例"
@@ -123,8 +121,10 @@ export function InspirationGallery({
           {Object.entries({ '': '全部', image: '图片', video: '视频' }).map(([id, label]) => (
             <button
               key={id}
+              type="button"
               aria-pressed={media === id}
               onClick={() => {
+                if (media === id) return;
                 setMedia(id);
                 page.reload();
               }}
@@ -133,30 +133,6 @@ export function InspirationGallery({
             </button>
           ))}
         </div>
-        <select
-          aria-label="筛选案例品类"
-          value={category}
-          onChange={(e) => {
-            setCategory(e.target.value);
-            page.reload();
-          }}
-        >
-          <option value="">全部品类</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.label}
-            </option>
-          ))}
-        </select>
-        <select aria-label="筛选案例用途" value={purpose} onChange={(event) => {
-          setPurpose(event.target.value);
-          page.reload();
-        }}>
-          <option value="">全部用途</option>
-          <option value="main">商品主图</option>
-          <option value="detail">详情素材</option>
-          <option value="video">带货视频</option>
-        </select>
         <small className="resource-count">
           {page.next || page.hasPrevious ? '本页 ' : ''}
           {page.items.length} 个案例

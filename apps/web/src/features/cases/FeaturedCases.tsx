@@ -1,9 +1,9 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ArrowLeftOutlined, CheckOutlined, CloseOutlined, FileTextOutlined, LoadingOutlined,
+  ArrowLeftOutlined, CheckOutlined, CloseOutlined, LoadingOutlined,
   PictureOutlined, PlusOutlined, SearchOutlined, VideoCameraOutlined,
 } from '@ant-design/icons';
-import { apiFetch } from '../../shared/api/client';
+import { ApiError, apiFetch } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
 import { Modal } from '../../shared/ui/Modal';
 import { useSearchPage } from '../../shared/ui/useSearchPage';
@@ -20,6 +20,11 @@ const categoryLabel: Record<Product['category'], string> = {
   apparel: '鞋服', beauty: '美妆个护', home: '家居日用', digital: '数码配件',
 };
 
+function fetchPrompt(id: string, productId: string, purpose: UsagePurpose, signal?: AbortSignal) {
+  const query = new URLSearchParams({ product_id: productId, purpose });
+  return apiFetch<Schema['FeaturedPrompt']>(`/cases/${id}/prompt?${query}`, { signal });
+}
+
 export function FeaturedCases({ product, purpose, busy, error, existingFiles, canPlayVideo,
   trigger, onClose, onReference, onPrompt,
 }: {
@@ -31,6 +36,9 @@ export function FeaturedCases({ product, purpose, busy, error, existingFiles, ca
   const [importing, setImporting] = useState(false);
   const [search, setSearch] = useState('');
   const [importError, setImportError] = useState('');
+  const [prompt, setPrompt] = useState<string>();
+  const [promptError, setPromptError] = useState('');
+  const [promptRetry, setPromptRetry] = useState(0);
   const returning = useRef<HTMLButtonElement>();
   const back = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -53,6 +61,17 @@ export function FeaturedCases({ product, purpose, busy, error, existingFiles, ca
     }
   }, [current]);
 
+  useEffect(() => {
+    if (!current?.can_import_prompt) return;
+    const controller = new AbortController();
+    void fetchPrompt(current.id, product.id, purpose, controller.signal).then((response) => {
+      if (!controller.signal.aborted) setPrompt(response.prompt);
+    }).catch((cause: unknown) => {
+      if (!controller.signal.aborted) setPromptError(actionError(cause));
+    });
+    return () => controller.abort();
+  }, [current, product.id, purpose, promptRetry]);
+
   function changeSearch(value: string) {
     setSearch(value);
     position.current = 0;
@@ -67,41 +86,47 @@ export function FeaturedCases({ product, purpose, busy, error, existingFiles, ca
     setImporting(true);
     setImportError('');
     try {
-      const query = new URLSearchParams({ product_id: product.id, purpose });
-      const response = await apiFetch<Schema['FeaturedPrompt']>(`/cases/${item.id}/prompt?${query}`);
+      const response = await fetchPrompt(item.id, product.id, purpose);
+      setPrompt(response.prompt);
       onPrompt(response.prompt);
     } catch (cause) {
-      setImportError(actionError(cause));
+      if (cause instanceof ApiError && (cause.status === 403 || cause.status === 404)) {
+        setPrompt(undefined);
+        setPromptError(actionError(cause));
+      } else {
+        setImportError(actionError(cause));
+      }
     } finally {
       setImporting(false);
     }
   }
   const added = current && existingFiles.has(current.file_id);
+  const purposeName = purposeLabel[purpose];
 
   return <Modal title="精选案例" className="quick-dialog featured-case-drawer"
-    header={<div className="quick-dialog-heading">
-      <PictureOutlined aria-hidden="true" />
-      <div><strong>精选案例</strong><small>{purposeLabel[purpose]} · {product.sku}</small></div>
-    </div>}
+    header={current
+      ? <button ref={back} className="featured-case-back" type="button" disabled={busy || importing}
+        onClick={() => setCurrent(undefined)}><ArrowLeftOutlined aria-hidden="true" /> 返回案例</button>
+      : <div className="quick-dialog-heading"><strong>精选案例</strong><small>{product.name} · {purposeName}</small></div>}
     busy={busy || importing} returnFocusTo={trigger} onClose={onClose} viewport dismissOnBackdrop>
     <div className="featured-case-screen" hidden={Boolean(current)}>
       <div className="featured-case-toolbar">
         <div className="featured-case-search">
           <SearchOutlined aria-hidden="true" />
           <input ref={searchField} type="search" data-initial-focus aria-label="搜索案例名称或来源" maxLength={100}
-            value={search} placeholder="搜索案例名称或来源" onChange={(event) => changeSearch(event.target.value)} />
+            value={search} placeholder={`搜索${purposeName}案例`} onChange={(event) => changeSearch(event.target.value)} />
           {search && page.items.length > 0 && <button type="button" aria-label="清除搜索词" onClick={clearSearch}>
             <CloseOutlined aria-hidden="true" />
           </button>}
         </div>
-        <div className="featured-case-scope"><strong>{page.query ? '搜索结果' : '案例列表'}</strong>
+        <div className="featured-case-scope"><strong>{page.query ? '搜索结果' : `${purposeName}案例`}</strong>
           <span aria-live="polite">{page.loading ? '正在加载…' : !page.error
             ? `${page.next || page.hasPrevious ? '本页 ' : ''}${page.items.length} 个案例` : ''}</span>
         </div>
       </div>
       <div ref={list} role="region" aria-label="案例列表" className="featured-case-scroll">
         {page.loading ? <div className="featured-case-grid" aria-hidden="true">
-          {[0, 1, 2, 3].map((index) => <div className="featured-case-skeleton" key={index} />)}
+          {[0, 1, 2].map((index) => <div className="featured-case-skeleton" key={index} />)}
         </div> : page.error ? (
           <div className="featured-case-empty" role="alert">
             <PictureOutlined aria-hidden="true" />
@@ -121,6 +146,8 @@ export function FeaturedCases({ product, purpose, busy, error, existingFiles, ca
                 returning.current = event.currentTarget;
                 position.current = list.current?.scrollTop ?? 0;
                 setImportError('');
+                setPrompt(undefined);
+                setPromptError('');
                 setCurrent(item);
               }}>
                 <CaseMedia item={item} canPlayVideo={canPlayVideo} />
@@ -152,28 +179,38 @@ export function FeaturedCases({ product, purpose, busy, error, existingFiles, ca
     </div>
     {current && <div className="featured-case-screen">
       <div className="featured-case-scroll featured-case-detail">
-        <button ref={back} className="featured-case-back" type="button" disabled={busy || importing}
-          onClick={() => setCurrent(undefined)}><ArrowLeftOutlined aria-hidden="true" /> 返回案例</button>
-        <h3>{current.name}</h3>
         <CaseMedia item={current} canPlayVideo={canPlayVideo} detail />
-        <dl>
-          <div><dt>来源</dt><dd>{current.source}</dd></div>
-          <div><dt>使用范围</dt><dd>{current.usage_scope || caseLicensePending}</dd></div>
-        </dl>
+        <div className="featured-case-description">
+          <h3>{current.name}</h3>
+          <p className="featured-case-meta">
+            {current.media === 'video' ? '视频' : '图片'} · {purposeName} · {categoryLabel[current.category]}
+          </p>
+          {current.can_import_prompt && <div className="featured-case-prompt">
+            <strong>可导入提示词</strong>
+            {promptError ? <div role="alert">
+              <p>{promptError}</p>
+              <button type="button" onClick={() => {
+                setPromptError('');
+                setPromptRetry((attempt) => attempt + 1);
+              }}>重试</button>
+            </div> : prompt ? <p>{prompt}</p> : <p role="status">正在读取提示词…</p>}
+          </div>}
+          <p className="featured-case-meta">{current.source} · {current.usage_scope || caseLicensePending}</p>
+        </div>
       </div>
       <footer className="quick-dialog-footer featured-case-footer">
-        <p><strong>当前 SKU</strong> {product.sku} · {purposeLabel[purpose]}</p>
+        <p><strong>当前 SKU</strong> {product.sku} · {purposeName}</p>
         {(error || importError) && <p role="alert" className="work-error">{error || importError}</p>}
         <div className="work-actions">
-          {current.can_import_prompt && <button type="button" disabled={busy || importing}
-            onClick={() => void importPrompt(current)}>{importing ? <LoadingOutlined aria-hidden="true" />
-              : <FileTextOutlined aria-hidden="true" />} {importing ? '读取中…' : '导入提示词'}</button>}
-          {current.can_add_reference && <button type="button" className="work-primary"
+          {current.can_add_reference && <button type="button"
             disabled={busy || importing || added} onClick={() => {
               setImportError('');
               onReference(current);
             }}>{added ? <CheckOutlined aria-hidden="true" /> : <PlusOutlined aria-hidden="true" />}{' '}
               {added ? '已添加为参考' : '添加为参考'}</button>}
+          {prompt && <button type="button" className="work-primary" disabled={busy || importing}
+            onClick={() => void importPrompt(current)}>{importing && <LoadingOutlined aria-hidden="true" />}
+            {importing ? '读取中…' : '导入提示词'}</button>}
         </div>
       </footer>
     </div>}
