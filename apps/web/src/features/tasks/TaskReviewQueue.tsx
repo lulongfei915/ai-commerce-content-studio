@@ -6,7 +6,7 @@ import type { Session } from '../auth/session';
 import { statusLabel } from '../canvas/status';
 import { actionError } from '../creation/api';
 import { canReviewResult, type TaskResult } from '../creation/results';
-import { getTask, type Task } from './api';
+import { getTask, taskProductName, type Task } from './api';
 import { DeliveryMedia } from './DeliveryMedia';
 import { positionLabel, reviewStatus } from './delivery-labels';
 import { ReviewDialog } from './ReviewDialog';
@@ -134,7 +134,7 @@ export function TaskReviewQueue({ current, session, onReturn }: {
           {detailLoading && <p role="status">正在加载送审素材…</p>}
           {detail?.task.id === selected.task_id && !detailError && detail.task.products.map((product) => (
             <div className="delivery-product" key={product.id}>
-              <header><div><h3>{product.name}</h3><span>{product.sku}</span></div></header>
+              <header><div><h3>{taskProductName(detail.task, product)}</h3><span>{product.sku}</span></div></header>
               <div className="delivery-position-grid">
                 {detail.task.positions.filter((pos) => pos.product_id === product.id && selected.selections[pos.id]).map((pos) => {
                   const item = byId.get(selected.selections[pos.id]);

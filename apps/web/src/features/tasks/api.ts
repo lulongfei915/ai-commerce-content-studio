@@ -6,6 +6,12 @@ export type Task = Schema['TaskResponse'];
 export type TaskListItem = Schema['TaskListItem'];
 export type TaskLifecycleAction = Schema['TaskLifecycleChange']['action'];
 export type Purpose = Schema['PositionResponse']['purpose'];
+export function taskProductName(task: { name: string; products?: { name: string }[] } | undefined,
+  product?: { name: string }) {
+  if (!product) return '';
+  return task?.products?.length === 1 ? task.name : product.name;
+}
+
 export const purposeLabel: Record<Purpose, string> = {
   main: '主图',
   detail: '详情素材',

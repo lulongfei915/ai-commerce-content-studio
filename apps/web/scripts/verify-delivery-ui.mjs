@@ -182,10 +182,13 @@ try {
     const detail = page.getByRole('dialog', { name: '低帮帆布鞋 · 商品主图' });
     await expect(detail.getByRole('button', { name: '关闭', exact: true })).toBeInViewport({ ratio: 1 });
     await expect(detail.getByRole('link', { name: '下载交付版本' })).toBeInViewport({ ratio: 1 });
-    await expect.poll(() => detail.locator('img').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    const detailImage = detail.getByRole('img', { name: '素材预览' });
+    await expect(detailImage).toHaveAttribute('src', /detailed=true/);
+    await expect.poll(() => detailImage.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(detailImage).toBeInViewport({ ratio: 1 });
+    await expect(detail.getByText('1024 × 1024 px')).toBeVisible();
+    await expect(detail.getByText(/^(文件信息|商品实拍|来源任务)$/)).toHaveCount(0);
     await shoot('detail', detail);
-    await detail.getByRole('button', { name: '放大预览' }).click();
-    await expect(detail.locator('img')).toHaveAttribute('src', /detailed=true/);
     await page.keyboard.press('Escape');
     await expect(preview).toBeFocused();
 

@@ -191,45 +191,6 @@
   font-size: 14px;
 }
 .asset-detail-switch { display: none; }
-.asset-detail-file {
-  padding-top: 4px;
-  border-top: 1px solid var(--color-border);
-  font-size: 13px;
-}
-.asset-detail-file summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  min-height: 40px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-.asset-detail-file summary::-webkit-details-marker { display: none; }
-.asset-detail-file summary:hover { background: var(--color-surface-hover); }
-.asset-detail-file summary:focus-visible {
-  outline: 2px solid var(--work-focus);
-  outline-offset: -2px;
-}
-.asset-detail-file[open] summary svg { transform: rotate(90deg); }
-.asset-detail-filename {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 12px;
-  padding: 0 8px;
-}
-.asset-detail-filename p { margin: 8px 0 0; }
-.studio-dialog .asset-detail-filename button {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  padding: 0;
-}
-.studio-dialog .asset-detail-filename button:hover { background: var(--color-surface-hover); }
-.asset-detail-copy-status { margin: 6px 8px 0; }
-.asset-detail-copy-status:empty { margin: 0; }
 .asset-detail-drawer > header .studio-media-download {
   min-height: 40px;
   justify-content: center;

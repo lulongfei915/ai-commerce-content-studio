@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { App } from '../src/app/App';
 import { TaskSetup } from '../src/features/tasks/TaskSetup';
+import type { Task } from '../src/features/tasks/api';
 
 const selectedProduct = {
   id: 'red',
@@ -218,6 +219,21 @@ test('selected products can be reviewed and removed across product pages and sea
   expect(screen.queryByRole('checkbox', { name: /商品 0/ })).not.toBeInTheDocument();
   expect(screen.getByRole('checkbox', { name: /商品 6/ })).toBeChecked();
   expect(screen.getByRole('button', { name: '已选 1 件' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('adding products to a task removes duplicate helper copy from the picker and footer', async () => {
+  const task: Task = {
+    id: 'task', name: '吸管杯', status: 'draft', version: 1, products: [], positions: [],
+  };
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () =>
+    Response.json({ items: [selectedProduct], next_cursor: null })));
+  render(<TaskSetup task={task} categories={[]} token="csrf-test" onClose={vi.fn()} onSave={vi.fn()} />);
+
+  const dialog = screen.getByRole('dialog', { name: '添加商品到本次制作' });
+  await within(dialog).findByRole('checkbox', { name: /红色帆布鞋/ });
+  expect(within(dialog).queryByRole('heading', { name: '选择要加入的商品' })).not.toBeInTheDocument();
+  expect(within(dialog).queryByText('请先选择商品')).not.toBeInTheDocument();
+  expect(within(dialog).getByRole('group', { name: '可选商品' })).toBeVisible();
 });
 
 test('product cards distinguish available photos, failed previews and missing photos', async () => {

@@ -91,7 +91,7 @@ test('studio operator selects one delivery version and submits the task', async 
   const candidate = (id: string) => ({
     version_id: id, task_id: 'task', creation_id: 'c', product_id: 'shoe', purpose: 'main',
     label: `${id}.png`, sku: 'SHOE', version: 1, status: 'candidate', media: 'image',
-    previewable: true, file_version: null, matching_positions: ['pos'],
+    previewable: true, file_version: 1, matching_positions: ['pos'], width: 2304, height: 1728,
   });
   let submission: unknown = null;
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -106,6 +106,8 @@ test('studio operator selects one delivery version and submits the task', async 
     if (url.endsWith('/review-submission')) return Response.json(submission);
     if (url.includes('/adoption')) return Response.json(null);
     if (url.includes('/assets?')) return Response.json([candidate('v1'), candidate('v2')]);
+    if (url.endsWith('/assets/v2')) return Response.json(candidate('v2'));
+    if (url.endsWith('/assets/v2/quality')) return Response.json({});
     return new Response(null, { status: 404 });
   });
   render(<CompanyResults review={false} current={task} onReturn={() => {}}
@@ -116,6 +118,19 @@ test('studio operator selects one delivery version and submits the task', async 
   fireEvent.click(screen.getByRole('radio', { name: /候选 2/ }));
   fireEvent.click(screen.getByRole('button', { name: '确认选版' }));
   expect(screen.getByText('已选待送审')).toBeVisible();
+  const pick = screen.getByRole('button', { name: /^查看版本/ });
+  expect(pick).toHaveTextContent('送审版本 · V1');
+  expect(pick).not.toHaveTextContent('v2.png');
+  fireEvent.click(pick);
+  const detail = within(screen.getByRole('dialog', { name: '帆布鞋 · 商品主图' }));
+  expect(detail.getByRole('img', { name: '素材预览' })).toHaveAttribute(
+    'src', expect.stringContaining('detailed=true'),
+  );
+  expect(detail.getByText('2304 × 1728 px')).toBeVisible();
+  expect(detail.queryByText('文件信息')).not.toBeInTheDocument();
+  expect(detail.queryByText('商品实拍')).not.toBeInTheDocument();
+  expect(detail.getAllByRole('button')).toHaveLength(1);
+  fireEvent.click(detail.getByRole('button', { name: '关闭' }));
   fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
   const toolbar = screen.getByRole('group', { name: '交付工具栏' });
   expect(await within(toolbar).findByText('第 1 轮 · 待审核')).toBeVisible();

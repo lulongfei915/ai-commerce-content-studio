@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowRightOutlined, DownloadOutlined } from '@ant-design/icons';
 import type { TaskResult } from '../creation/results';
-import { purposes, type Task } from './api';
+import { purposes, taskProductName, type Task } from './api';
 import { DeliveryMedia } from './DeliveryMedia';
 import { DeliveryVersionPicker } from './DeliveryVersionPicker';
 import { assetSpec, positionLabel } from './delivery-labels';
@@ -94,7 +94,7 @@ export function DeliveryChecklist({
           <section className="delivery-product" key={product.id} aria-label={product.sku}>
             <header>
               <div>
-                <h3>{product.name}</h3>
+                <h3>{taskProductName(task, product)}</h3>
                 <span>{product.sku}</span>
               </div>
               <span>
@@ -212,7 +212,8 @@ export function DeliveryChecklist({
       })}
       {pickerPosition && (
         <DeliveryVersionPicker key={pickerPosition.id} position={pickerPosition}
-          productName={task?.products.find((product) => product.id === pickerPosition.product_id)?.name}
+          productName={taskProductName(task,
+            task?.products.find((product) => product.id === pickerPosition.product_id))}
           candidates={candidates(pickerPosition)} selectedId={adopted(pickerPosition)?.version_id}
           token={token} refreshing={refreshing} canAdopt={canAdopt}
           onClose={() => setPickerId(undefined)} onRefresh={onRefresh}

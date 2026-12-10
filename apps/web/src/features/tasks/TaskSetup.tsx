@@ -42,6 +42,7 @@ export function TaskSetup({
   const title = task ? '添加商品到本次制作' : '新建制作';
   const missing = !selected.length ? '请先选择商品'
     : !task && !contents.length ? '请选择制作内容' : '';
+  const visibleMissing = task ? '' : missing;
 
   async function submit() {
     if (busy || missing) return;
@@ -72,10 +73,11 @@ export function TaskSetup({
           <div className="task-setup-body" ref={bodyRef}>
             <fieldset
               className="task-setup-section task-setup-products"
-              aria-labelledby={productHeading}
+              aria-label={task ? '选择要加入的商品' : undefined}
+              aria-labelledby={task ? undefined : productHeading}
               disabled={busy}
             >
-              <h3 id={productHeading}>{task ? '选择要加入的商品' : '选择商品'}</h3>
+              {!task && <h3 id={productHeading}>选择商品</h3>}
               <ProductPicker
                 categories={categories}
                 initialId={initial?.id}
@@ -153,7 +155,7 @@ export function TaskSetup({
                 </button>
               )}
               <span id={summaryId} role="status">
-                {missing || (!task && `${contents.length} 类内容`)}
+                {visibleMissing || (!task && `${contents.length} 类内容`)}
               </span>
             </div>
             <div className="task-setup-actions">
@@ -162,7 +164,7 @@ export function TaskSetup({
                 type="button"
                 className="work-primary"
                 disabled={busy || Boolean(missing)}
-                aria-describedby={missing ? summaryId : undefined}
+                aria-describedby={visibleMissing ? summaryId : undefined}
                 onClick={() => { void submit(); }}
               >
                 {busy ? '保存中…' : task ? '确认添加' : `进入${creationModes[entry].label}`}

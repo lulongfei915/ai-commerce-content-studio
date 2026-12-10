@@ -29,6 +29,7 @@ test('signs in to the company and sends the session token for logout', async () 
     }
   });
   vi.stubGlobal('fetch', fetchMock);
+  localStorage.setItem('zaowu-sidebar-collapsed', 'false');
   render(<App />);
 
   expect(await screen.findByRole('dialog', { name: '造物 Studio' })).toBeInTheDocument();
@@ -36,6 +37,10 @@ test('signs in to the company and sends the session token for logout', async () 
   fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'test-password' } });
   fireEvent.click(screen.getByRole('button', { name: '登录' }));
   const account = await screen.findByRole('button', { name: 'studio，审核员，账号菜单' });
+  const expandSidebar = screen.getByRole('button', { name: '展开侧栏' });
+  expect(expandSidebar).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(expandSidebar);
+  expect(screen.getByRole('button', { name: '收起侧栏' })).toHaveAttribute('aria-expanded', 'true');
   expect(screen.queryByText('退出登录')).not.toBeInTheDocument();
   expect(screen.getByText('审核员')).toBeInTheDocument();
   expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get('X-Studio-Login')).toBe('1');
@@ -51,6 +56,11 @@ test('signs in to the company and sends the session token for logout', async () 
   );
   const logout = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/sessions/current'));
   expect(new Headers(logout?.[1]?.headers).get('X-CSRF-Token')).toBe('csrf-test');
+
+  fireEvent.change(screen.getByLabelText('账号'), { target: { value: session.email } });
+  fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'test-password' } });
+  fireEvent.click(screen.getByRole('button', { name: '登录' }));
+  expect(await screen.findByRole('button', { name: '展开侧栏' })).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('an expired workspace session prompts for login and ignores late 401s from that session', async () => {

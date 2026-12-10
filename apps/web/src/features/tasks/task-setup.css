@@ -74,6 +74,14 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--setup-control-gap);
 }
+.task-setup-products .task-product-options {
+  --product-picker-row-height: 79px;
+  min-height: calc(2 * var(--product-picker-row-height) + var(--setup-control-gap));
+  max-height: calc(2 * var(--product-picker-row-height) + var(--setup-control-gap));
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .studio-dialog .task-product-message {
   display: grid;
   grid-column: 1 / -1;
@@ -329,6 +337,9 @@
   }
   .task-product-options {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .task-setup-products .task-product-options {
+    --product-picker-row-height: 62px;
   }
   .task-product-option {
     grid-template-areas: "check photo name" "check photo sku";

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { CloseOutlined, SearchOutlined } from '@ant-design/icons';
 import { SearchBar } from '../../shared/ui/SearchBar';
 import { useSearchPage } from '../../shared/ui/useSearchPage';
-import { listArchivedTasks, listTasks, purposeLabel, type TaskLifecycleAction, type TaskListItem } from './api';
+import {
+  listArchivedTasks, listTasks, purposeLabel, taskProductName, type TaskLifecycleAction, type TaskListItem,
+} from './api';
 import { TaskEmpty } from './TaskEmpty';
 import { TaskLifecycleActions } from './TaskLifecycleActions';
 import { TaskListIdentity } from './TaskListIdentity';
@@ -132,7 +134,8 @@ export function TaskList({
     const ordered = matched.length
       ? [...matched, ...products.filter((product) => !matched.includes(product))]
       : products;
-    const productLabel = ({ name, sku }: { name: string; sku: string }) => `${name} · ${sku}`;
+    const productLabel = (product: { name: string; sku: string }) =>
+      `${taskProductName(task, product)} · ${product.sku}`;
     const status = displayStatus(task);
     const contents = task.contents?.map((purpose) => purposeLabel[purpose]).join('、');
     const progress = task.progress;

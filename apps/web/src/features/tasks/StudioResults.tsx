@@ -677,7 +677,6 @@ export function StudioResults({
           refresh={refresh}
           onClose={() => setPreview([])}
           showVersionTools
-          showOriginalName={Boolean(singleImage?.shortName)}
           resultInfo={{ download: singleImage?.download, submitter: singleImage?.submitter, protection }}
         />
       ) : focusedItem ? (

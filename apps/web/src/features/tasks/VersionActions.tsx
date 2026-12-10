@@ -367,12 +367,7 @@ export function VersionActions({
           放大查看结果
         </a>
       )}
-      {showMediaContext && !reviewLayout && (deliveryLayout ? !!photos?.length && (
-        <details className="delivery-detail-section">
-          <summary>商品实拍</summary>
-          <div className="delivery-photo-list">{photos}</div>
-        </details>
-      ) : photos)}
+      {showMediaContext && !reviewLayout && !deliveryLayout && photos}
       {canReview && (
         <>
           <label>

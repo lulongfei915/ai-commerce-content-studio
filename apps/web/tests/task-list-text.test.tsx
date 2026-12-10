@@ -57,7 +57,7 @@ test('a single product is shown inline without a details button', async () => {
   render(<TaskList showProgressTable onOpen={vi.fn()} />);
 
   const cell = within(await screen.findByRole('rowheader'));
-  expect(cell.getByText('咖啡杯 · 001')).toBeVisible();
+  expect(cell.getByText(`${task.name} · 001`)).toBeVisible();
   expect(cell.queryByRole('button')).not.toBeInTheDocument();
 });
 

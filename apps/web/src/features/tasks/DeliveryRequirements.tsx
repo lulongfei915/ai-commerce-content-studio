@@ -3,7 +3,7 @@ import { PlusOutlined } from '@ant-design/icons';
 import { Modal } from '../../shared/ui/Modal';
 import { apiWrite } from '../../shared/api/client';
 import { actionError } from '../creation/api';
-import { purposeLabel, purposes, type Purpose, type Task } from './api';
+import { purposeLabel, purposes, taskProductName, type Purpose, type Task } from './api';
 import type { components } from '../../shared/api/generated';
 import '../templates/company.css';
 import './delivery-requirements.css';
@@ -178,7 +178,7 @@ export function DeliveryRequirements({
                       商品
                       <select
                         className="requirement-product"
-                        title={task.products.find((p) => p.id === row.product_id)?.name}
+                        title={taskProductName(task, task.products.find((p) => p.id === row.product_id))}
                         value={row.product_id}
                         onChange={(e) => update(row.key, { product_id: e.target.value })}
                       >
@@ -187,8 +187,8 @@ export function DeliveryRequirements({
                             {task.products.some(
                               (other) => other.id !== p.id && other.name === p.name,
                             )
-                              ? `${p.name} · ${p.sku}`
-                              : p.name}
+                              ? `${taskProductName(task, p)} · ${p.sku}`
+                              : taskProductName(task, p)}
                           </option>
                         ))}
                       </select>

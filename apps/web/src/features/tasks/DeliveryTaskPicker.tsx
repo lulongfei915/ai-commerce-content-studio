@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { CheckOutlined, DownOutlined, RightOutlined } from '@ant-design/icons';
 import { Popover } from 'antd';
 import { useSearchPage } from '../../shared/ui/useSearchPage';
-import { listTasks } from './api';
+import { listTasks, taskProductName } from './api';
 import { TaskSearch } from './TaskList';
 import './delivery-dialogs.css';
 
@@ -77,7 +77,7 @@ function DeliveryTaskOptions({ id, currentId, onClose, onSelect }: {
               const matches = query ? products.filter(({ name, sku }) =>
                 name.toLowerCase().includes(query) || sku.toLowerCase().includes(query)) : [];
               const summary = (matches.length ? matches : products).slice(0, 2)
-                .map(({ name, sku }) => `${name} · ${sku}`).join(' / ');
+                .map((product) => `${taskProductName(task, product)} · ${product.sku}`).join(' / ');
               const { positions = 0, adopted = 0 } = task.progress ?? {};
               const progress = positions === 0 ? '暂无交付位置' : positions === adopted
                 ? `已配齐 ${adopted}/${positions}` : `待补齐 ${positions - adopted}`;

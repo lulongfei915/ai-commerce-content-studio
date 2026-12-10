@@ -7,7 +7,7 @@ import type { Session } from '../auth/session';
 import { statusLabel } from '../canvas/status';
 import { actionError } from '../creation/api';
 import type { TaskResult } from '../creation/results';
-import type { Task } from './api';
+import { taskProductName, type Task } from './api';
 import type { Adoption } from './DeliveryChecklist';
 import { DeliveryMedia } from './DeliveryMedia';
 import { DeliveryVersionPicker } from './DeliveryVersionPicker';
@@ -115,7 +115,7 @@ export function TaskReviewDelivery({
         if (!positions.length) return null;
         return (
           <section className="delivery-product" key={product.id} aria-label={product.sku}>
-            <header><div><h3>{product.name}</h3><span>{product.sku}</span></div></header>
+            <header><div><h3>{taskProductName(task, product)}</h3><span>{product.sku}</span></div></header>
             <div className="delivery-position-grid">
               {positions.map((pos) => {
                 const item = byId.get(selected[pos.id]);
@@ -139,10 +139,13 @@ export function TaskReviewDelivery({
                       {[pos.ratio, pos.resolution, pos.duration && `${pos.duration} 秒`].filter(Boolean).join(' · ') || '未设规格要求'}
                     </small>
                     {item && (
-                      <button className="delivery-picked" onClick={() => onOpen(item, pos.id)} aria-label={`查看版本 ${item.label}`}>
+                      <button type="button" className="delivery-picked" onClick={() => onOpen(item, pos.id)}
+                        aria-label={`查看版本 · ${positionLabel(pos)} · V${item.version}`} aria-haspopup="dialog">
                         <span className="delivery-picked-preview"><DeliveryMedia item={item} /></span>
-                        <span className="delivery-picked-copy"><strong>{item.label} · V{item.version}</strong>
-                          <small>{assetSpec(item)}</small></span>
+                        <span className="delivery-picked-copy">
+                          <strong>{current && downloadReady ? '当前交付' : '送审版本'} · V{item.version}</strong>
+                          {assetSpec(item) && <small>{assetSpec(item)}</small>}
+                        </span>
                       </button>
                     )}
                     <div className="delivery-position-actions">
@@ -167,7 +170,8 @@ export function TaskReviewDelivery({
       })}
       {pickerPosition && (
         <DeliveryVersionPicker key={pickerPosition.id} position={pickerPosition}
-          productName={task.products.find((product) => product.id === pickerPosition.product_id)?.name}
+          productName={taskProductName(task,
+            task.products.find((product) => product.id === pickerPosition.product_id))}
           candidates={available(pickerPosition).filter((item) =>
             !occupied.has(item.version_id) || selected[pickerPosition.id] === item.version_id)}
           selectedId={selected[pickerPosition.id]} refreshing={loading} canAdopt={editable}

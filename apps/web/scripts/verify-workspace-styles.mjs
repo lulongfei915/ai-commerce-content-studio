@@ -107,7 +107,7 @@ try {
         item_id: 'first', execution: { id: 'job', media: 'image', submitted_by: 'operator',
           outputs: [{ id: 'v1', status: 'pending_review' }] },
       }]);
-      if (feedbackOnly && path === '/tasks/task/results') return json([result]);
+      if (feedbackOnly && path === '/tasks/task/results') return json([{ ...result, downloadable: true }]);
       if (feedbackOnly && path === '/assets/v1') return json(result);
       if (batchEditingOnly && path === '/tasks/task/creations') {
         return json(new URL(route.request().url()).searchParams.get('entry') === 'batch' ? drafts : []);
@@ -498,30 +498,20 @@ try {
         await page.locator('dialog.batch-drawer').getByRole('button', { name: '关闭', exact: true }).click();
       }
       await nav('快捷生成');
-      const filePreview = page.getByRole('button', { name: `查看 ${result.label}` });
-      await filePreview.click();
-      const file = detail.getByText('文件信息', { exact: true });
-      const copy = detail.getByRole('button', { name: '复制文件名' });
-      await expect(file).toBeVisible();
-      await expect(copy).toBeHidden();
+      const resultPreview = page.getByRole('button', { name: `查看 ${result.label}` });
+      await resultPreview.click();
+      await expect(detail.getByText('文件信息', { exact: true })).toHaveCount(0);
+      await expect(detail.getByRole('button', { name: '复制文件名' })).toHaveCount(0);
+      await expect(detail.getByRole('link', { name: '下载原图' })).toBeVisible();
+      await expect(detail.getByRole('button', { name: '批准此版本' })).toBeInViewport();
       if (!hasTouch) {
         await original.getByRole('button', { name: '查看实拍 2' }).click();
         await expect.poll(() => original.getByRole('img').evaluate((img) => img.naturalHeight)).toBe(1540);
         await page.mouse.move(0, 0);
       }
       await page.screenshot({ path: resolve(output, `asset-detail-${width}.png`) });
-      await file.focus();
-      await page.keyboard.press('Enter');
-      await expect(detail.getByText(`原文件名：${result.label}`)).toBeVisible();
-      await expect(copy).toBeVisible();
-      if (!hasTouch) {
-        await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-        await copy.click();
-        await expect(detail.getByRole('status')).toHaveText('已复制文件名');
-        expect(await page.evaluate(() => globalThis.navigator.clipboard.readText())).toBe(result.label);
-      }
       await page.keyboard.press('Escape');
-      await expect(filePreview).toBeFocused();
+      await expect(resultPreview).toBeFocused();
       expect(errors).toEqual([]);
       await page.close();
       console.log(`${width}px batch row and asset comparison passed`);

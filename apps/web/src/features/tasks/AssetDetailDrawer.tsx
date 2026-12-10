@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import {
-  ClockCircleOutlined, CopyOutlined, DownloadOutlined, FullscreenOutlined, PictureOutlined, RightOutlined,
+  ClockCircleOutlined, DownloadOutlined, FullscreenOutlined, PictureOutlined,
 } from '@ant-design/icons';
 
 import { Modal } from '../../shared/ui/Modal';
@@ -33,7 +33,7 @@ function PreviewableImage({ image, onPreview }: {
   );
 }
 
-export function AssetDetailDrawer({ item, task, session, refresh, onClose, showVersionTools, showOriginalName,
+export function AssetDetailDrawer({ item, task, session, refresh, onClose, showVersionTools,
   positionId, resultInfo }: {
   item: TaskResult;
   task: Task;
@@ -41,7 +41,6 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
   refresh: () => void;
   onClose: () => void;
   showVersionTools?: boolean;
-  showOriginalName?: boolean;
   positionId?: string;
   resultInfo?: { download?: string; submitter?: string | null; protection?: string };
 }) {
@@ -50,7 +49,6 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
   const [source, setSource] = useState<string>();
   const [comparison, setComparison] = useState(false);
   const [enlarged, setEnlarged] = useState<DetailImage>();
-  const [copyStatus, setCopyStatus] = useState('');
   const groupId = useId();
   const product = task.products.find((entry) => entry.id === asset.product_id);
   const photo = product?.photos.find((entry) => entry.file_id === source) ?? product?.photos[0];
@@ -60,15 +58,6 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
     ? resultPreview(asset.task_id, asset.version_id, asset.file_version, asset.version, asset.media === 'image')
     : undefined;
   const canReview = canReviewResult(asset, session);
-
-  async function copyName() {
-    try {
-      await navigator.clipboard.writeText(asset.label);
-      setCopyStatus('已复制文件名');
-    } catch {
-      setCopyStatus('无法自动复制，请选中文件名复制。');
-    }
-  }
 
   return (
     <Modal title="素材详情" onClose={onClose} className="asset-detail-drawer" dismissOnBackdrop
@@ -136,18 +125,6 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
             )}
           </div>
         </div>
-        {showOriginalName && (
-          <details className="asset-detail-file">
-            <summary><RightOutlined aria-hidden="true" />文件信息</summary>
-            <div className="asset-detail-filename">
-              <p className="work-muted">原文件名：{asset.label}</p>
-              <button type="button" aria-label="复制文件名" title="复制文件名" onClick={() => void copyName()}>
-                <CopyOutlined aria-hidden="true" />
-              </button>
-            </div>
-            <p className="asset-detail-copy-status work-muted" role="status">{copyStatus}</p>
-          </details>
-        )}
         <VersionActions id={asset.version_id} task={task} session={session}
           refresh={refresh} reviewFooter={footer} onAssetChange={setAsset} focusRejectionReason
           showVersionTools={showVersionTools} positionId={positionId} />

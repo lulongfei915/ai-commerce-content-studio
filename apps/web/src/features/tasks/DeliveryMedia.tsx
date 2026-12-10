@@ -2,17 +2,18 @@ import { useState } from 'react';
 import { FileImageOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { resultPreview, type TaskResult } from '../creation/results';
 
-export function DeliveryMedia({ item, play = false, detailed = false }: {
+export function DeliveryMedia({ item, play = false, detailed = false, alt = '' }: {
   item: TaskResult;
   play?: boolean;
   detailed?: boolean;
+  alt?: string;
 }) {
   const [failed, setFailed] = useState(false);
   const src = item.previewable && item.file_version
-    ? resultPreview(item.task_id, item.version_id, item.file_version, item.version)
+    ? resultPreview(item.task_id, item.version_id, item.file_version, item.version, detailed && item.media === 'image')
     : undefined;
   if (src && !failed && item.media === 'image') {
-    return <img alt="" src={detailed ? `${src}&detailed=true` : src} onError={() => setFailed(true)} />;
+    return <img alt={alt} src={src} onError={() => setFailed(true)} />;
   }
   if (src && !failed && play && item.media === 'video') {
     return <video aria-label="交付视频" controls preload="metadata" src={src} onError={() => setFailed(true)} />;

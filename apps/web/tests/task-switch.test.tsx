@@ -216,7 +216,7 @@ test('switching tasks from the workbench keeps the entry and loads only the targ
   const table = await screen.findByRole('table', { name: '任务进度' });
   expect(within(table).getByRole('columnheader', { name: '待审核' })).toBeVisible();
   const blueRow = within(table).getByRole('row', { name: /秋季上新/ });
-  expect(within(blueRow).getByText(/蓝色帆布鞋.*blue/)).toBeVisible();
+  expect(within(blueRow).getByText(`${blue.task.name} · blue`)).toBeVisible();
   expect(within(blueRow).getByText('主图')).toBeVisible();
   expect(within(blueRow).getByRole('cell', { name: '1' })).toBeVisible();
   fireEvent.click(within(blueRow).getByRole('button', { name: `继续制作：${blue.task.name}` }));

@@ -1,42 +1,20 @@
 import { useEffect, useState } from 'react';
 
-const preferenceKey = 'zaowu-sidebar-collapsed';
-const compactQuery = '(max-width: 1100px)';
 const mobileQuery = '(max-width: 700px)';
 
-function readViewport() {
-  return {
-    compact: window.matchMedia?.(compactQuery).matches ?? false,
-    mobile: window.matchMedia?.(mobileQuery).matches ?? false,
-  };
-}
-
 export function useSidebarLayout() {
-  const [viewport, setViewport] = useState(readViewport);
-  const [preference, setPreference] = useState<boolean | null>(() => {
-    try {
-      const saved = localStorage.getItem(preferenceKey);
-      return saved === 'true' || saved === 'false' ? saved === 'true' : null;
-    } catch {
-      return null;
-    }
-  });
+  const [mobile, setMobile] = useState(() => window.matchMedia?.(mobileQuery).matches ?? false);
+  const [desktopCollapsed, setDesktopCollapsed] = useState(true);
 
   useEffect(() => {
-    const queries = [compactQuery, mobileQuery].map((query) => window.matchMedia?.(query));
-    const update = () => setViewport(readViewport());
-    queries.forEach((query) => query?.addEventListener('change', update));
-    return () => queries.forEach((query) => query?.removeEventListener('change', update));
+    const query = window.matchMedia?.(mobileQuery);
+    const update = (event: MediaQueryListEvent) => setMobile(event.matches);
+    query?.addEventListener('change', update);
+    return () => query?.removeEventListener('change', update);
   }, []);
 
-  const collapsed = !viewport.mobile && (preference ?? viewport.compact);
   function toggle() {
-    setPreference(!collapsed);
-    try {
-      localStorage.setItem(preferenceKey, String(!collapsed));
-    } catch {
-      // Keep the current session usable when browser storage is unavailable.
-    }
+    setDesktopCollapsed((collapsed) => !collapsed);
   }
-  return { collapsed, mobile: viewport.mobile, toggle };
+  return { collapsed: !mobile && desktopCollapsed, mobile, toggle };
 }
