@@ -1,7 +1,17 @@
-import { EyeOutlined, PictureOutlined, ToolOutlined } from '@ant-design/icons';
+import {
+  EditOutlined, EyeOutlined, PictureOutlined, RetweetOutlined, ScanOutlined, ScissorOutlined,
+  ToolOutlined,
+} from '@ant-design/icons';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Product } from '../products/api';
 import { starterSample } from '../templates/starters';
+import beautySpecification from '../templates/samples/beauty-specification.jpg';
+import cupBenefit from '../templates/samples/cup-benefit.jpg';
+import cupDetail from '../templates/samples/cup-detail.jpg';
+import cupSpecification from '../templates/samples/cup-specification.jpg';
+import headphoneBenefit from '../templates/samples/headphone-benefit.jpg';
+import headphoneDetail from '../templates/samples/headphone-detail.jpg';
+import headphoneSpecification from '../templates/samples/headphone-specification.jpg';
 import specification from '../templates/samples/specification.jpg';
 import type { Draft } from './api';
 import type { ToolKind } from './quickTools/api';
@@ -17,6 +27,19 @@ const detailSubjects: Record<Product['category'], string> = {
   digital: '外壳纹理、接口或按键布局',
 };
 
+const detailSamples = {
+  home: { benefit: cupBenefit, evidence: cupDetail, specification: cupSpecification },
+  digital: { benefit: headphoneBenefit, evidence: headphoneDetail, specification: headphoneSpecification },
+};
+
+const toolIcons = {
+  'image-reverse': ScanOutlined,
+  'video-reverse': ScanOutlined,
+  'image-edit': EditOutlined,
+  'video-remake': RetweetOutlined,
+  'video-edit': ScissorOutlined,
+};
+
 function starters(product: Product, purpose: Draft['purpose']): Starter[] {
   const subject = detailSubjects[product.category];
   const sample = (id: string) => starterSample(`preset-${product.category}-photo-${id}`)?.image;
@@ -25,18 +48,33 @@ function starters(product: Product, purpose: Draft['purpose']): Starter[] {
     { label: '生活场景', text: '选择符合实际用途的使用场景，自然光，商品主体清晰。', image: sample('scene') },
     { label: '整体构图', text: '完整展示商品，四边留白，保留自然接触阴影，画面简洁。' },
   ];
-  if (purpose === 'detail') return [
-    { label: '细节特写', text: `用柔和侧光和近景突出实拍可辨认的${subject}，保留真实颜色。`, image: sample('detail') },
-    { label: '卖点图', text: '围绕已确认的卖点（{{确认卖点}}）安排主体、特写和留白，便于后期排版。', image: sample('feature') },
-    {
-      label: '规格说明图', text: '把商品与已确认的规格信息分区排版。在预留的标注区只使用当前商品的规格（{{确认规格}}）。',
-      image: product.category === 'apparel' ? specification : undefined,
-    },
-  ];
+  if (purpose === 'detail') {
+    const detail = product.category === 'home' || product.category === 'digital'
+      ? detailSamples[product.category]
+      : {
+        benefit: sample('white'),
+        evidence: sample('feature'),
+        specification: product.category === 'apparel' ? specification : beautySpecification,
+      };
+    return [
+      {
+        label: '单卖点展示', text: '以商品全貌为视觉中心，突出一项已确认的卖点（{{确认卖点}}），为后期排版留白。',
+        image: detail.benefit,
+      },
+      {
+        label: '卖点证据图', text: `围绕已确认的卖点（{{确认卖点}}），近景展示实拍可辨认的${subject}，保留真实颜色和质感。`,
+        image: detail.evidence,
+      },
+      {
+        label: '规格说明图', text: '把商品与已确认的规格信息分区排版。在预留的标注区只使用当前商品的规格（{{确认规格}}）。',
+        image: detail.specification,
+      },
+    ];
+  }
   return [
-    { label: '商品环绕', text: '平稳环绕拍摄，展示商品全貌与实际结构。' },
-    { label: '细节推进', text: `镜头缓慢推进，展现实拍可见的${subject}。` },
-    { label: '全景与细节', text: '从全貌切入细节，再回到完整商品，保持色彩一致。' },
+    { label: '产品卖点演示', text: '平稳环绕展示商品全貌，再用近景演示一项已确认的卖点（{{确认卖点}}）。' },
+    { label: '商品细节展示', text: `镜头缓慢推进，展现实拍可见的${subject}。` },
+    { label: '使用场景演示', text: '在符合商品实际用途的场景中展示使用过程，从环境全景切到商品近景。' },
   ];
 }
 
@@ -76,9 +114,13 @@ function StarterButton({ item, prompt, current, disabled, onChoose }: {
     return () => window.removeEventListener('resize', place);
   }, [active]);
   return (
-    <div ref={anchor} className="quick-starter" onMouseEnter={() => {
-      if (item.image && !disabled) timer.current = window.setTimeout(() => setPreview(true), 350);
-    }} onMouseLeave={hide} onBlur={(event) => {
+    <div ref={anchor} className="quick-starter" onPointerEnter={(event) => {
+      if (event.pointerType !== 'touch' && item.image && !disabled) {
+        timer.current = window.setTimeout(() => setPreview(true), 350);
+      }
+    }} onPointerLeave={(event) => {
+      if (event.pointerType !== 'touch') hide();
+    }} onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) hide();
     }} onKeyDown={(event) => {
       if (event.key === 'Escape' && active) {
@@ -86,7 +128,8 @@ function StarterButton({ item, prompt, current, disabled, onChoose }: {
         hide();
       }
     }}>
-      <button type="button" disabled={disabled} aria-pressed={current === prompt}
+      <button type="button" className="quick-starter-action" data-thumbnail={Boolean(item.image)}
+        disabled={disabled} aria-pressed={current === prompt}
         aria-describedby={active ? id : undefined} onFocus={() => item.image && setPreview(true)}
         onClick={() => { hide(); onChoose(); }}>
         {item.image && <img className="quick-starter-thumb" src={item.image} alt="" />}
@@ -99,7 +142,7 @@ function StarterButton({ item, prompt, current, disabled, onChoose }: {
       </button>}
       {active && <div ref={example} className="quick-starter-example" role="tooltip" id={id}
         style={{ translate: `${offset}px 0` }}>
-        <strong>示例效果</strong>
+        <div className="quick-starter-example-heading"><strong>{item.label}</strong><span>示例效果</span></div>
         <img src={item.image} alt={`${item.label}示例`} />
       </div>}
     </div>
@@ -133,58 +176,65 @@ export function QuickShortcuts({ product, purpose, current, disabled, featuredBu
   const tools: ToolKind[] = video
     ? ['video-reverse', 'video-remake', 'video-edit']
     : ['image-reverse', 'image-edit'];
-  return <div className="studio-shortcuts">
-    <div className="quick-starter-group" aria-label="快捷提示词">
-      {starters(product, purpose).slice(0, 3).map((item) => {
-        const prompt = `以${product.name}为主体。${item.text}`;
-        return <StarterButton key={item.label} {...{ item, prompt, current, disabled }}
-          onChoose={() => onStarter(prompt)} />;
-      })}
-    </div>
-    <div className="quick-assistance-group" aria-label="快捷辅助入口">
-      <button ref={featuredButton} type="button" aria-disabled={disabled || undefined}
-        aria-haspopup="dialog" onClick={() => !disabled && onFeatured()}>
-        <PictureOutlined aria-hidden="true" /> 精选案例
-      </button>
-      <div ref={toolMenu} className="quick-tool-anchor" onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setMenu(false);
-      }}>
-        <button ref={toolsButton} type="button" disabled={disabled} aria-haspopup="menu"
-          aria-controls={menuId} aria-expanded={menu && !disabled} onClick={() => {
-            firstItem.current = 0;
-            setMenu(!menu);
-          }} onKeyDown={(event) => {
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-              event.preventDefault();
-              firstItem.current = event.key === 'ArrowDown' ? 0 : tools.length - 1;
-              if (menu) menuItems.current[firstItem.current]?.focus();
-              else setMenu(true);
-            }
-          }}>
-          <ToolOutlined aria-hidden="true" /> 快捷工具
+  return <div className="quick-shortcut-row">
+    <div className="studio-shortcuts">
+      <div className="quick-starter-group" aria-label="快捷提示词">
+        {starters(product, purpose).slice(0, 3).map((item) => {
+          const prompt = `以${product.name}为主体。${item.text}`;
+          return <StarterButton key={`${product.id}:${item.label}`} {...{ item, prompt, current, disabled }}
+            onChoose={() => onStarter(prompt)} />;
+        })}
+      </div>
+      <div className="quick-assistance-group" aria-label="快捷辅助入口">
+        <button ref={featuredButton} type="button" aria-disabled={disabled || undefined}
+          aria-haspopup="dialog" onClick={() => !disabled && onFeatured()}>
+          <PictureOutlined aria-hidden="true" /> 精选案例
         </button>
-        {menu && !disabled && <div role="menu" aria-label="适用工具" id={menuId} className="quick-tool-menu"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.stopPropagation();
+        <div ref={toolMenu} className="quick-tool-anchor" onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setMenu(false);
+        }}>
+          <button ref={toolsButton} type="button" disabled={disabled} aria-haspopup="menu"
+            aria-controls={menuId} aria-expanded={menu && !disabled} onClick={() => {
+              firstItem.current = 0;
+              setMenu(!menu);
+            }} onKeyDown={(event) => {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                firstItem.current = event.key === 'ArrowDown' ? 0 : tools.length - 1;
+                if (menu) menuItems.current[firstItem.current]?.focus();
+                else setMenu(true);
+              }
+            }}>
+            <ToolOutlined aria-hidden="true" /> 快捷工具
+          </button>
+          {menu && !disabled && <div role="menu" aria-label="适用工具" id={menuId} className="quick-tool-menu"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.stopPropagation();
+                event.preventDefault();
+                setMenu(false);
+                toolsButton.current?.focus();
+                return;
+              }
+              const from = menuItems.current.findIndex((item) => item === event.target);
+              const count = tools.length;
+              const next = ({
+                ArrowUp: (from + count - 1) % count, ArrowDown: (from + 1) % count, Home: 0, End: count - 1,
+              } as Record<string, number>)[event.key];
+              if (next === undefined) return;
               event.preventDefault();
-              setMenu(false);
-              toolsButton.current?.focus();
-              return;
-            }
-            const from = menuItems.current.findIndex((item) => item === event.target);
-            const count = tools.length;
-            const next = ({
-              ArrowUp: (from + count - 1) % count, ArrowDown: (from + 1) % count, Home: 0, End: count - 1,
-            } as Record<string, number>)[event.key];
-            if (next === undefined) return;
-            event.preventDefault();
-            menuItems.current[next]?.focus();
-          }}>
-          {tools.map((kind, index) => <button key={kind} type="button" role="menuitem" tabIndex={-1}
-            ref={(node) => { menuItems.current[index] = node; }}
-            onClick={() => { setMenu(false); onTool(kind); }}>{toolLabels[kind]}</button>)}
-        </div>}
+              menuItems.current[next]?.focus();
+            }}>
+            {tools.map((kind, index) => {
+              const Icon = toolIcons[kind];
+              return <button key={kind} type="button" role="menuitem" tabIndex={-1}
+                ref={(node) => { menuItems.current[index] = node; }}
+                onClick={() => { setMenu(false); onTool(kind); }}>
+                <Icon aria-hidden="true" /> {toolLabels[kind]}
+              </button>;
+            })}
+          </div>}
+        </div>
       </div>
     </div>
   </div>;

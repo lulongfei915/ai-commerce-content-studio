@@ -1,6 +1,7 @@
+.quick-shortcut-row { container-type: inline-size; }
 .workspace .studio-shortcuts {
-  gap: 7px 10px;
-  margin-top: 8px;
+  gap: 8px 12px;
+  padding: 8px 0;
 }
 
 .quick-starter-group,
@@ -13,17 +14,8 @@
 .quick-starter-group { flex-wrap: wrap; }
 .quick-assistance-group {
   flex: 0 0 auto;
-  position: relative;
-  padding-inline-start: 10px;
-}
-
-.quick-assistance-group::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  height: 18px;
-  width: 1px;
-  background: var(--color-border-control);
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--color-border);
 }
 
 .quick-starter { display: flex; position: relative; }
@@ -31,65 +23,90 @@
 .workspace .studio-shortcuts button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  height: 32px;
   min-height: 32px;
-  border: 1px solid var(--color-border-control);
-  border-radius: 8px;
-  padding: 3px 8px;
-  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 0 10px;
   white-space: nowrap;
 }
 
-.workspace .studio-shortcuts button:hover:not(:disabled) { background: var(--color-surface-hover); }
-.workspace .studio-shortcuts button[aria-pressed='true'] {
-  background: var(--color-accent-selected);
-  color: var(--color-focus);
+.workspace .studio-shortcuts .quick-starter-action {
+  border-color: transparent;
+  background: var(--color-surface-raised);
+  font-weight: 600;
 }
-.quick-starter-thumb { width: 23px; height: 23px; border-radius: 4px; object-fit: cover; }
+.workspace .studio-shortcuts .quick-starter-action[data-thumbnail='true'] { padding-inline-start: 3px; }
+.quick-starter-thumb { width: 32px; height: 24px; border-radius: 999px; object-fit: cover; }
+.workspace .quick-assistance-group > button, .workspace .quick-tool-anchor > button {
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
+}
+.workspace .quick-assistance-group .anticon { font-size: 15px; }
+.workspace .studio-shortcuts button:is(:hover:enabled, [aria-pressed='true'], [aria-expanded='true']) {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
 
 .workspace .studio-shortcuts .quick-starter-peek { display: none; }
 .quick-starter-example {
   position: absolute;
-  top: calc(100% + 5px);
+  top: calc(100% + 10px);
   inset-inline-start: 0;
   z-index: 16;
-  width: min(210px, 60vw);
-  padding: 9px;
+  width: min(272px, calc(100vw - 16px));
+  padding: 10px;
   display: grid;
-  gap: 6px;
+  gap: 8px;
   background: var(--color-surface);
-  border: 1px solid var(--color-border-control);
-  box-shadow: 0 8px 28px #0002;
-  border-radius: 10px;
+  border: 1px solid var(--color-border-strong);
+  box-shadow: 0 8px 24px var(--color-shadow);
+  border-radius: 8px;
   pointer-events: none;
 }
-
-.quick-starter-example img { width: 100%; max-height: 180px; object-fit: contain; }
-@media (hover: none), (pointer: coarse) {
-  .workspace .studio-shortcuts .quick-starter-peek { display: inline-flex; margin-left: 2px; }
+.quick-starter-example-heading { display: flex; justify-content: space-between; gap: 8px; }
+.quick-starter-example-heading span { color: var(--color-text-muted); font-size: 12px; }
+.quick-starter-example img { display: block; width: 100%; max-height: 180px; object-fit: contain; border-radius: 5px; }
+@container (max-width: 560px) {
+  .quick-starter-group { flex-basis: 100%; }
+  .quick-assistance-group { padding-inline-start: 0; border-inline-start: 0; }
 }
-
-.quick-save-fact-draft { display: flex; margin-top: 6px; }
-
+@media (hover: none), (pointer: coarse) {
+  .workspace .studio-shortcuts .quick-starter-peek {
+    display: inline-flex;
+    justify-content: center;
+    width: 28px;
+    padding: 0;
+    margin-inline-start: 2px;
+    background: var(--color-surface);
+  }
+}
 
 .quick-tool-anchor { position: relative; }
 .quick-tool-menu {
   position: absolute;
   z-index: 18;
-  top: calc(100% + 5px);
+  top: calc(100% + 8px);
   inset-inline-end: 0;
   display: grid;
-  gap: 3px;
-  min-width: 132px;
-  padding: 5px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-control);
-  border-radius: 9px;
-  box-shadow: 0 8px 24px #0003;
+  min-width: 176px;
+  padding: 4px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  box-shadow: 0 8px 20px var(--color-shadow);
 }
 .workspace .studio-shortcuts .quick-tool-menu button {
+  height: 34px;
   border: 0;
+  border-radius: 5px;
+  background: transparent;
   justify-content: flex-start;
+}
+.workspace .studio-shortcuts .quick-tool-menu button:is(:hover, :focus-visible) {
+  background: var(--color-surface-hover);
 }
 
 

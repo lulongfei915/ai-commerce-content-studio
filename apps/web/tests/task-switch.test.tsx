@@ -136,6 +136,36 @@ test('a failed quick results read can be retried without reopening the task', as
   expect(attempts).toBe(2);
 });
 
+test('a failed draft read can be retried from the composer without reloading results', async () => {
+  const { task, draft, result } = fixture('red', '春季上新', '红色帆布鞋');
+  let draftReads = 0;
+  const fetchMock = vi.fn<typeof fetch>(async (url) => {
+    const path = String(url);
+    if (path.startsWith('/api/v1/tasks?')) return Response.json({ items: [task] });
+    if (path === `/api/v1/tasks/${task.id}`) return Response.json(task);
+    if (path.endsWith('/creations?entry=quick&primary=false')) {
+      if (++draftReads === 1) throw new TypeError('Failed to fetch');
+      return Response.json([draft]);
+    }
+    if (path.endsWith('/results?scope=mine')) return Response.json([result]);
+    if (path.endsWith('/adoption')) return Response.json(null);
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  render(<Workspace session={session} busy={false} error={null} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: `继续制作：${task.name}` }));
+
+  const composer = within(await screen.findByRole('region', { name: '快捷创作' }));
+  expect(await composer.findByRole('alert')).toHaveTextContent('草稿加载失败');
+  expect(screen.queryByText('Failed to fetch')).not.toBeInTheDocument();
+  expect(await screen.findByText(result.label)).toBeVisible();
+  fireEvent.click(composer.getByRole('button', { name: '重试读取草稿' }));
+
+  await waitFor(() => expect(composer.getByRole('textbox', { name: '提示词' })).toHaveTextContent(draft.prompt));
+  expect(composer.queryByRole('alert')).not.toBeInTheDocument();
+  expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/results?scope=mine'))).toHaveLength(1);
+});
+
 test('a failed task switch cancels only the target prefetch', async () => {
   const red = fixture('red', '春季上新', '红色帆布鞋');
   const blue = fixture('blue', '秋季上新', '蓝色帆布鞋');

@@ -7,6 +7,7 @@ import { chromium, expect } from '@playwright/test';
 
 const origin = process.env.STUDIO_QUICK_URL ?? 'http://127.0.0.1:5179';
 const modelsOnly = process.argv.includes('--models-only');
+const appearanceOnly = process.argv.includes('--appearance-only');
 const countsOnly = process.argv.includes('--counts-only');
 const materialsOnly = process.argv.includes('--materials-only');
 const promptOnly = process.argv.includes('--prompt-only');
@@ -150,8 +151,7 @@ try {
     let job;
     const originalPrompt = '柔和自然光下展示鞋面细节。';
     const optimizedPrompt = '在柔和自然光下近距离拍摄帆布鞋，清晰呈现鞋面的纹理与轮廓。';
-    const templatePrompt = '使用模板提示词展示鞋面。';
-    const templateParameters = { ...parameters, ratio: '9:16', resolution: '2K', count: 2 };
+    const imagePrompt = '展示鞋面细节。';
     const page = await browser.newPage({
       viewport: { width, height: width === 320 ? 568 : 800 },
       hasTouch: downloadsOnly && width === 320,
@@ -232,12 +232,8 @@ try {
         items: [{ ...licensedCase, can_add_reference: true, can_import_prompt: false }],
         next_cursor: null,
       });
-      if (path === '/cases') return reply({ items: [licensedCase], next_cursor: null });
-      if (path === '/templates') return reply({
-        items: [{ id: 'template', published_version: 1, content: {
-          name: '商品摄影', purpose, prompt: templatePrompt, parameters: templateParameters,
-        } }],
-        next_cursor: null,
+      if (path === '/cases') return reply({
+        items: new URL(request.url()).searchParams.get('media') === 'video' ? [] : [licensedCase], next_cursor: null,
       });
       if (path.endsWith('/preview')) return route.fulfill({
         path: [secondReference.id, skuPhotos[1].id, skuPhotos[1].file_id].some((id) => path.endsWith(`/${id}/preview`))
@@ -319,23 +315,6 @@ try {
         const { expected_version, ...changes } = request.postDataJSON();
         expect(expected_version).toBe(draft.version);
         draft = { ...draft, ...changes, version: draft.version + 1 };
-        return reply(draft);
-      }
-      if (path === '/creations/d/template') {
-        const data = request.postDataJSON();
-        expect(data).toMatchObject({
-          expected_version: draft.version, template_id: 'template', template_version: 1,
-        });
-        draft = {
-          ...draft, template_id: 'template', template_version: 1, version: draft.version + 1,
-          parameters: templateParameters,
-          prompt: data.prompt_action === 'replace' ? templatePrompt : draft.prompt,
-        };
-        return reply(draft);
-      }
-      if (path === '/creations/d/template/clear') {
-        expect(request.postDataJSON()).toEqual({ expected_version: draft.version });
-        draft = { ...draft, template_id: null, template_version: null, version: draft.version + 1 };
         return reply(draft);
       }
       if (path === '/creations/d/assistances') {
@@ -530,6 +509,56 @@ try {
       continue;
     }
     const editor = page.getByRole('region', { name: '快捷创作' });
+    const results = page.getByRole('region', { name: '创作结果' });
+    const composer = editor.locator('.studio-composer');
+    const prompt = editor.getByRole('textbox', { name: '提示词' });
+    await expect(prompt).toBeEnabled();
+    if (appearanceOnly || !(countsOnly || modelsOnly)) {
+      const shortcutBar = editor.locator('.studio-shortcuts');
+      const [frame, resultsBox, shortcuts] = await Promise.all([
+        composer.boundingBox(), results.boundingBox(), shortcutBar.boundingBox(),
+      ]);
+      const leftGutter = frame.x - resultsBox.x;
+      const rightGutter = resultsBox.x + resultsBox.width - frame.x - frame.width;
+      expect(leftGutter).toBeCloseTo(rightGutter, 0);
+      expect(shortcuts.x).toBeCloseTo(frame.x);
+      expect(shortcuts.width).toBeCloseTo(frame.width);
+      await expect(shortcutBar).toHaveCSS('border-bottom-width', '0px');
+      await expect(page.locator('.work-main')).toHaveCSS('background-image', /^radial-gradient\(/);
+      await expect(composer).toHaveCSS('background-image', /^linear-gradient\(/);
+      const toolbar = editor.locator('.studio-toolbar');
+      const model = toolbar.getByRole('button', { name: /^生成模型/ });
+      await expect(toolbar.getByText(media === 'video' ? '视频生成' : '图片生成', { exact: true }))
+        .toHaveCSS('color', 'rgb(247, 247, 247)');
+      await expect(model).toHaveCSS('color', 'rgb(247, 247, 247)');
+      await expect(toolbar.getByRole('button', { name: /^画面规格/ })).toHaveCSS('color', 'rgb(247, 247, 247)');
+      await expect(model.locator('.anticon-down')).toHaveCSS('color', 'rgb(160, 160, 160)');
+      if (width >= 1280) {
+        expect(frame.width / resultsBox.width).toBeCloseTo(0.86);
+        expect(frame.height).toBeLessThanOrEqual(175);
+        const generate = await editor.getByRole('button', { name: '生成图片', exact: true }).boundingBox();
+        expect(Math.abs(frame.x + frame.width - generate.x - generate.width)).toBeLessThanOrEqual(16);
+      } else {
+        expect(leftGutter).toBeCloseTo(0);
+      }
+    }
+    if (appearanceOnly) {
+      await expect(results.getByRole('article')).toHaveCount(artwork.length);
+      await expect.poll(() => results.locator('.studio-art img')
+        .evaluateAll((images) => images.length > 0 && images.every((image) => image.naturalWidth > 0))).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: resolve(artifacts, `${media}-${width}-appearance.png`) });
+      const optimize = editor.getByRole('button', { name: '优化提示词' });
+      await expect(optimize).toBeDisabled();
+      await expect(optimize).toHaveCSS('opacity', '0.55');
+      await prompt.fill('柔和自然光下展示商品。');
+      await expect(optimize).toBeEnabled();
+      await expect(optimize).toHaveCSS('color', 'rgb(196, 196, 196)');
+      expect(errors).toEqual([]);
+      await page.close();
+      console.log(`${width}px ${media}: quick composer appearance passed`);
+      continue;
+    }
     if (width === 1280) {
       const avatar = page.locator('.work-profile .work-avatar');
       await expect(avatar).toBeVisible();
@@ -636,11 +665,8 @@ try {
       console.log(`${width}px ${media}: quick model menu passed`);
       continue;
     }
-    const prompt = editor.getByRole('textbox', { name: '提示词' });
-    await expect(prompt).toBeEnabled();
     const mentions = editor.getByRole('listbox', { name: '已添加图片' });
     const inline = prompt.locator('[data-prompt-reference]');
-    const composer = editor.locator('.studio-composer');
     const attachment = editor.getByRole('button', { name: '参考素材' });
     const materialMenu = page.getByRole('menu', { name: '添加素材' });
     const photoPicker = page.getByRole('dialog', { name: '选择商品实拍' });
@@ -685,20 +711,6 @@ try {
       await page.close();
       console.log(`${width}px ${media}: quick prompt passed`);
       continue;
-    }
-    const results = page.getByRole('region', { name: '创作结果' });
-    const resultsBox = await results.boundingBox();
-    expect(frame.x - resultsBox.x).toBeCloseTo(0);
-    expect(resultsBox.x + resultsBox.width - frame.x - frame.width).toBeCloseTo(0);
-    expect(resultsBox.width).toBeLessThanOrEqual(1000);
-    const shortcuts = await editor.locator('.studio-shortcuts').boundingBox();
-    expect(shortcuts.x).toBeCloseTo(frame.x);
-    expect(shortcuts.width).toBeCloseTo(frame.width);
-    if (width >= 1280) {
-      expect(resultsBox.width).toBeCloseTo(1000);
-      expect(frame.height).toBeLessThanOrEqual(175);
-      const generate = await editor.getByRole('button', { name: '生成图片', exact: true }).boundingBox();
-      expect(Math.abs(frame.x + frame.width - generate.x - generate.width)).toBeLessThanOrEqual(16);
     }
     const cards = results.getByRole('article');
     await expect(cards).toHaveCount(4);
@@ -764,7 +776,7 @@ try {
     const creationSettings = toolbar.getByRole('button', { name: '创作设置', exact: true });
     await expect(optimize).toBeVisible();
     await expect(optimize).toBeDisabled();
-    await expect(creationSettings).toBeVisible();
+    await expect(creationSettings).toHaveCount(0);
     await page.screenshot({ path: resolve(artifacts, `${media}-${width}-composer.png`) });
     const specs = editor.getByRole('button', { name: /画面规格/ });
     await verifyModelMenu();
@@ -979,27 +991,7 @@ try {
       await expect(inline).toHaveCount(1);
       await expect(inline).toHaveAttribute('data-prompt-reference', secondReference.id);
       await expect(prompt).toHaveText('以图片 1');
-      const editedPrompt = '保留这段尚未保存的正文。';
-      await prompt.fill(editedPrompt);
-      const templatePicker = toolbar.getByRole('group', { name: '创作设置' });
-      await creationSettings.click();
-      await expect(page.getByRole('dialog', { name: '创作设置' })).toHaveCount(0);
-      await expect(templatePicker).toBeInViewport({ ratio: 1 });
-      await templatePicker.getByRole('radio', { name: '商品摄影 · V1' }).check();
-      await expect(templatePicker.getByLabel('正文处理')).toHaveValue('keep');
-      await templatePicker.getByRole('button', { name: '确认应用' }).click();
-      await expect(templatePicker).toHaveCount(0);
-      await expect(prompt).toHaveText(editedPrompt);
-      await creationSettings.click();
-      await templatePicker.getByRole('radio', { name: '商品摄影 · V1' }).check();
-      await templatePicker.getByLabel('正文处理').selectOption('replace');
-      await templatePicker.getByRole('button', { name: '确认应用' }).click();
-      await expect(prompt).toHaveText(templatePrompt);
-      await creationSettings.click();
-      await templatePicker.getByRole('button', { name: '取消应用模板' }).click();
-      await expect(prompt).toHaveText(templatePrompt);
-      await expect(creationSettings).toBeVisible();
-      await prompt.fill(`${templatePrompt}@`);
+      await prompt.fill(`${imagePrompt}@`);
       await mentions.getByRole('option', { name: '图片 1' }).click();
       await expect(inline).toHaveAttribute('data-prompt-reference', secondReference.id);
       await page.screenshot({ path: resolve(artifacts, `inline-reference-${width}.png`) });
@@ -1019,7 +1011,7 @@ try {
       .toEqual(['PATCH /creations/d', 'POST /creations/d/executions']);
     if (media === 'image') {
       expect(draft.parameters).toMatchObject({ ratio: '9:16', resolution: '2K', count: 2 });
-      expect(draft.prompt).toBe(`${templatePrompt}[[ref:${secondReference.id}]]`);
+      expect(draft.prompt).toBe(`${imagePrompt}[[ref:${secondReference.id}]]`);
       await page.reload();
       await openTask();
       await expect(prompt.locator('[data-prompt-reference] img')).toBeVisible();
@@ -1053,12 +1045,11 @@ try {
     await expect(searchButton).toHaveCSS('outline-style', 'solid');
     await expect(searchButton).toHaveCSS('outline-offset', '-2px');
     await nav('案例灵感');
-    const category = page.getByRole('combobox', { name: '筛选案例品类' });
-    await checkSelectStyle(category, `select-cases-${width}-${media}.png`);
-    const caseCount = await page.locator('.resource-card').count();
-    await category.click();
-    await category.getByRole('option', { name: '鞋服' }).click();
-    await expect.poll(() => page.locator('.resource-card').count()).toBeLessThan(caseCount);
+    await expect(page.getByRole('region', { name: '案例列表' }).getByRole('combobox')).toHaveCount(0);
+    const caseCards = page.locator('.resource-card');
+    await expect(caseCards).toHaveCount(1);
+    await page.getByRole('group', { name: '案例媒体' }).getByRole('button', { name: '视频' }).click();
+    await expect(caseCards).toHaveCount(0);
     if (media === 'image' && (width === 1280 || width === 390)) {
       await page.getByRole('button', { name: '新增案例' }).click();
       const dialog = page.getByRole('dialog', { name: '新增案例' });

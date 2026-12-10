@@ -1,9 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import {
-  AimOutlined, AudioOutlined, BgColorsOutlined, CheckOutlined, CopyOutlined, ExperimentOutlined,
-  FileImageOutlined, FileTextOutlined, LoadingOutlined, PlusOutlined, RetweetOutlined, SwapOutlined,
-  UserOutlined,
-} from '@ant-design/icons';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { CheckOutlined, LoadingOutlined } from '@ant-design/icons';
 import { Modal } from '../../../shared/ui/Modal';
 import { actionError } from '../api';
 import {
@@ -17,19 +13,6 @@ import '../quick-dialog.css';
 import './quick-tools.css';
 
 type Destination = 'source' | 'supplement' | Replacement;
-
-const toolAppearance = {
-  'image-reverse': { icon: FileTextOutlined, subtitle: '提取构图、光线和主体描述' },
-  'video-reverse': { icon: FileTextOutlined, subtitle: '提取镜头、运镜和节奏' },
-  'image-edit': { icon: AimOutlined, subtitle: '标记区域并描述要改动的内容' },
-  'video-remake': { icon: RetweetOutlined, subtitle: '替换原片中的物品、人物、场景或音频' },
-  'video-edit': { icon: ExperimentOutlined, subtitle: '用文字指定镜头里的改动' },
-};
-
-const replacementIcons = {
-  object: FileImageOutlined, person: UserOutlined, scene: BgColorsOutlined, audio: AudioOutlined,
-};
-
 
 function ToolMedia({ source, name, onError }: {
   source: { src: string; media: Media }; name: string; onError?: () => void;
@@ -49,10 +32,10 @@ function FileDetails({ source }: { source: ReadyMaterial }) {
   </div>;
 }
 
-export function QuickToolDialog({ kind, taskId, productId, draftId, token, current, initial, trigger,
+export function QuickToolDialog({ kind, context, taskId, productId, draftId, token, current, initial, trigger,
   onClose, onPrompt,
 }: {
-  kind: ToolKind; taskId: string; productId: string; draftId?: string; token: string;
+  kind: ToolKind; context: string; taskId: string; productId: string; draftId?: string; token: string;
   current: Material[]; initial?: Material; trigger?: HTMLElement;
   onClose: () => void; onPrompt: (prompt: string) => void;
 }) {
@@ -60,6 +43,8 @@ export function QuickToolDialog({ kind, taskId, productId, draftId, token, curre
   const imageEdit = kind === 'image-edit';
   const remake = kind === 'video-remake';
   const media: Media = kind.startsWith('image-') ? 'image' : 'video';
+  const mediaLabel = media === 'image' ? '图片' : '视频';
+  const sourceLabel = imageEdit ? '原图' : media === 'image' ? '参考图' : reverse || remake ? '参考视频' : '原视频';
   const [source, setSource] = useState<ReadyMaterial>();
   const [picker, setPicker] = useState<Destination>();
   const [reading, setReading] = useState(false);
@@ -67,6 +52,7 @@ export function QuickToolDialog({ kind, taskId, productId, draftId, token, curre
   const [retryInitial, setRetryInitial] = useState(0);
   const [previewRevision, setPreviewRevision] = useState(0);
   const [prompt, setPrompt] = useState('');
+  const instruction = useRef<HTMLTextAreaElement>(null);
   const [regions, setRegions] = useState<ToolRegion[]>([]);
   const [references, setReferences] = useState<ReadyMaterial[]>([]);
   const [replacements, setReplacements] = useState<Partial<Record<Replacement, ReadyMaterial>>>({});
@@ -113,7 +99,7 @@ export function QuickToolDialog({ kind, taskId, productId, draftId, token, curre
 
   function materialPicker(destination: Destination, allowed: Media[], dismissible = true) {
     return <ToolMaterialPicker key={destination} allowed={allowed} current={current}
-      token={token} reverse={reverse} busy={reading} prominent={destination === 'source' && !source}
+      token={token} reverse={reverse} busy={reading}
       onBusy={setReading}
       onSelect={(file) => chooseMaterial(destination, file)} onCancel={dismissible ? () => setPicker(undefined) : undefined} />;
   }
@@ -124,8 +110,7 @@ export function QuickToolDialog({ kind, taskId, productId, draftId, token, curre
   const suggestion = edited ?? result?.suggestion ?? '';
   const valid = Boolean(source && (reverse || (remake ? Object.values(replacements).some(Boolean)
     : prompt.trim() && (!imageEdit || regions.length))));
-  const title = toolLabels[kind];
-  const { icon: ToolIcon, subtitle } = toolAppearance[kind];
+  const title = reverse ? `${mediaLabel}提示词反推` : toolLabels[kind];
   const twoPane = isSuggestion || isComparison || Boolean(source && !reverse);
 
   function process() {
@@ -141,19 +126,20 @@ export function QuickToolDialog({ kind, taskId, productId, draftId, token, curre
   }
 
   let body: ReactNode;
+  const sourceInfo = source && <div className="tool-source-info">
+    <div><span className="tool-source-caption">{sourceLabel}</span><FileDetails source={source} /></div>
+    <button type="button" disabled={frozen} onClick={() => setPicker('source')}>更换素材</button>
+  </div>;
   const sourceDetails = source && <div className="tool-source">
+    {sourceInfo}
     <div className="tool-source-media">
       <ToolMedia source={source} name="原素材" onError={() => setSourceError('素材预览不可用，请重新读取或更换素材。')} />
     </div>
-    <FileDetails source={source} />
-    <button type="button" className="tool-quiet" disabled={frozen} onClick={() => setPicker('source')}>
-      <SwapOutlined aria-hidden="true" /> 更换素材
-    </button>
   </div>;
 
   const promptField = <label className="tool-prompt">
-    <strong>{remake ? '补充替换要求（选填）' : '编辑提示词'}</strong>
-    <textarea rows={5} maxLength={2500} disabled={frozen} value={prompt} onChange={(event) => {
+    <strong>{remake ? '补充要求（可选）' : '编辑提示词'}</strong>
+    <textarea ref={instruction} rows={4} maxLength={2500} disabled={frozen} value={prompt} onChange={(event) => {
       clearResult();
       setPrompt(event.target.value);
     }} placeholder={imageEdit ? '例如：移除区域 1 内的道具，区域 2 换成参考图中的物品。'
@@ -162,7 +148,6 @@ export function QuickToolDialog({ kind, taskId, productId, draftId, token, curre
 
   const supplements = <>
     <div className="tool-supplements">
-      <strong>补充参考 <small>选填</small></strong>
       {references.map((file) => <div className="tool-file-line" key={file.fileId}>
         <FileDetails source={file} />
         <button type="button" disabled={frozen} aria-label={`移除${file.name}`} onClick={() => {
@@ -170,7 +155,9 @@ export function QuickToolDialog({ kind, taskId, productId, draftId, token, curre
           setReferences(references.filter((ref) => ref.fileId !== file.fileId));
         }}>移除</button>
       </div>)}
-      {references.length < 3 && <button type="button" disabled={frozen} onClick={() => setPicker('supplement')}><PlusOutlined aria-hidden="true" /> 添加参考素材</button>}
+      {references.length < 3 && <button type="button" disabled={frozen} onClick={() => setPicker('supplement')}>
+        {imageEdit ? '添加参考图（可选）' : '添加参考素材（可选）'}
+      </button>}
     </div>
     {picker === 'supplement' && materialPicker('supplement', imageEdit ? ['image'] : ['image', 'video', 'audio'])}
   </>;
@@ -190,70 +177,71 @@ export function QuickToolDialog({ kind, taskId, productId, draftId, token, curre
   } else if (source && isSuggestion) {
     body = <div className="tool-result-grid">
       <div className="tool-suggestion">
-        <label className="tool-prompt"><strong>反推提示词</strong>
+        <label className="tool-prompt"><strong>提示词建议</strong>
           <textarea rows={8} maxLength={6000} value={suggestion} onChange={(event) => {
             setEdited(event.target.value); setCopyStatus('');
           }} />
         </label>
         {result?.summary && <details><summary>镜头摘要</summary><p>{result.summary}</p></details>}
       </div>
-      <aside><strong className="tool-section-label">参考素材</strong>{sourceDetails}{sourcePicker}</aside>
+      <aside>{sourceDetails}{sourcePicker}</aside>
     </div>;
   } else if (source && imageEdit) {
     body = <div className="tool-edit-grid">
       <div className="tool-settings tool-edit-stage">
+        {sourceInfo}
         <ToolRegionEditor source={source} regions={regions} disabled={frozen} onChange={setRegions} />
-        <div className="tool-file-line"><FileDetails source={source} />
-          <button type="button" className="tool-quiet" disabled={frozen}
-            onClick={() => setPicker('source')}><SwapOutlined aria-hidden="true" /> 更换素材</button>
-        </div>
         {sourcePicker}
       </div>
-      <div className="tool-settings">{promptField}{supplements}</div>
+      <div className="tool-settings">
+        {promptField}
+        <div className="tool-edit-presets">
+          {['人物', '物品'].map((subject) => <button type="button" key={subject} disabled={frozen} onClick={() => {
+            const location = regions.length ? `区域 ${regions.length} 内` : '选区内';
+            const next = `移除${location}的${subject}，保留商品和其他区域。`;
+            setPrompt((current) => current.includes(next) ? current
+              : [current.trimEnd(), next].filter(Boolean).join('\n').slice(0, 2500));
+            instruction.current?.focus();
+          }}>去{subject}</button>)}
+        </div>
+        {supplements}
+      </div>
     </div>;
   } else if (source && remake) {
-    const armed = Object.values(replacements).filter(Boolean).length;
     body = <div className="tool-video-grid">
       <aside className="tool-video-source">
-        <strong className="tool-section-label">参考视频</strong>
         {sourceDetails}{sourcePicker}
       </aside>
       <div className="tool-settings">
-        <div className="tool-replacement-heading">
-          <strong>替换项</strong><small>{armed ? `已选择 ${armed} 项` : '选择要替换的内容'}</small>
-        </div>
+        <strong>替换内容</strong>
         <div className="tool-replacements">
           {(Object.keys(replacementLabels) as Replacement[]).map((key) => {
             const file = replacements[key];
             const label = replacementLabels[key];
-            const Icon = replacementIcons[key];
-            return <div key={key} className="tool-replacement-row" data-selected={Boolean(file)}>
-              <strong><Icon aria-hidden="true" /> {label}</strong>
-              <span title={file?.name}>{file?.name ?? '保留原片'}</span>
+            return <div key={key} className="tool-replacement-row">
+              <strong>{label}</strong>
+              <span title={file?.name}>{file?.name ?? '不替换'}</span>
               <button type="button" disabled={frozen} aria-label={`${file ? '更换' : '选择'}${label}`}
                 onClick={() => setPicker(key)}>{file ? '更换' : '选择'}</button>
               {file && <button type="button" disabled={frozen} aria-label={`移除${label}`}
-                onClick={() => { clearResult(); setReplacements({ ...replacements, [key]: undefined }); }}>移除</button>}
+                onClick={() => { clearResult(); setReplacements({ ...replacements, [key]: undefined }); }}>×</button>}
             </div>;
           })}
         </div>
         {picker && picker !== 'source' && picker !== 'supplement'
           && materialPicker(picker, picker === 'audio' ? ['audio'] : ['image', 'video'])}
-        {promptField}
+        <div className="tool-replacement-prompt">{promptField}</div>
       </div>
     </div>;
   } else if (source && !reverse) {
     body = <div className="tool-video-grid">
-      <aside className="tool-video-source"><strong className="tool-section-label">原视频</strong>
-        {sourceDetails}{sourcePicker}
-      </aside>
+      <aside className="tool-video-source">{sourceDetails}{sourcePicker}</aside>
       <div className="tool-settings">{promptField}{supplements}</div>
     </div>;
   } else {
     body = <>
       {sourceDetails ?? <div className="tool-source-label">
-        <strong>{reverse ? `选择用于反推的${media === 'image' ? '图片' : '视频'}`
-          : imageEdit ? '选择要编辑的原图' : remake ? '选择参考视频' : '选择原视频'}</strong>
+        <strong>选择{sourceLabel}</strong>
       </div>}
       {sourcePicker}
     </>;
@@ -266,10 +254,7 @@ export function QuickToolDialog({ kind, taskId, productId, draftId, token, curre
   }
 
   return <Modal title={title} viewport returnFocusTo={trigger} onClose={close}
-    header={<div className="quick-dialog-heading">
-      <ToolIcon aria-hidden="true" />
-      <div><strong>{title}</strong><small>{subtitle}</small></div>
-    </div>}
+    header={<div className="quick-dialog-heading"><strong>{title}</strong><small>{context}</small></div>}
     busy={frozen && !tool.retryPoll} className={`quick-dialog quick-tool-dialog${twoPane
       ? ' quick-tool-expanded' : ''}`}>
     <div className="quick-tool-body">
@@ -288,9 +273,10 @@ export function QuickToolDialog({ kind, taskId, productId, draftId, token, curre
     </div>
     <footer className="quick-dialog-footer quick-tool-footer">
       {tool.processing && <span role="status" className="tool-inline-status"><LoadingOutlined aria-hidden="true" /> 处理中…</span>}
+      {isSuggestion && <span className="tool-inline-status">尚未应用</span>}
       {result?.status === 'saved' && <span role="status" className="tool-saved"><CheckOutlined aria-hidden="true" /> 已保存到资产库</span>}
       <div className="work-actions">
-        <button type="button" className="tool-footer-dismiss" disabled={frozen && !tool.retryPoll} onClick={close}>{result?.status === 'saved' ? '完成' : '返回'}</button>
+        {result?.status === 'saved' && <button type="button" onClick={close}>完成</button>}
         {isSuggestion ? <>
           <button type="button" className="tool-copy" disabled={!suggestion.trim()} onClick={() => {
             if (!navigator.clipboard) {
@@ -299,14 +285,17 @@ export function QuickToolDialog({ kind, taskId, productId, draftId, token, curre
             }
             void navigator.clipboard.writeText(suggestion).then(() => setCopyStatus('已复制'))
               .catch(() => setCopyStatus('自动复制失败，可选中正文手动复制。'));
-          }}><CopyOutlined aria-hidden="true" /> 复制提示词</button>
+          }}>复制提示词</button>
           <button type="button" className="work-primary" disabled={!suggestion.trim()}
-            onClick={() => onPrompt(suggestion.trim())}><FileTextOutlined aria-hidden="true" /> 引入提示词框</button>
+            onClick={() => onPrompt(suggestion.trim())}>引入提示词框</button>
         </> : isComparison
-          ? <button type="button" className="work-primary" disabled={frozen || result?.status === 'saved' || Boolean(sourceError)}
-            onClick={() => void tool.save()}>另存为新素材</button>
+          ? result?.status === 'ready' && <>
+            <button type="button" disabled={frozen} onClick={() => { clearResult(); setSourceError(''); }}>返回设置</button>
+            <button type="button" className="work-primary" disabled={frozen || Boolean(sourceError)}
+              onClick={() => void tool.save()}>另存为新素材</button>
+          </>
           : <button type="button" className="work-primary" disabled={frozen || !valid || Boolean(sourceError)}
-            onClick={process}>{reverse ? '开始反推' : remake ? '执行替换' : '开始编辑'}</button>}
+            onClick={process}>{reverse ? '开始反推' : remake ? '执行替换' : '生成编辑预览'}</button>}
       </div>
     </footer>
   </Modal>;

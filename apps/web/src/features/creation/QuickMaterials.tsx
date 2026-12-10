@@ -13,7 +13,8 @@ import './quick-materials.css';
 
 const materialPopup = (node: HTMLElement) => node.closest('dialog') ?? document.body;
 
-export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onResults, onLibrary, onCompanyAssets, canvas, label, ariaLabel }: {
+export function QuickMaterialMenu({ disabled, onPhotos, onCases, onUpload, onResults, onLibrary, onCompanyAssets,
+  canvas, label, ariaLabel }: {
   disabled: boolean;
   onPhotos: () => void;
   onCases?: () => void;

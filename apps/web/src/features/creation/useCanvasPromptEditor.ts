@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { baseKeymap } from 'prosemirror-commands';
-import { history, redo, undo } from 'prosemirror-history';
+import { closeHistory, history, redo, undo } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
 import { Fragment, Schema, Slice, type Node } from 'prosemirror-model';
 import { EditorState, Selection, TextSelection, type Command } from 'prosemirror-state';
@@ -98,6 +98,7 @@ function deleteReference(backward: boolean): Command {
 export type CanvasPromptHandle = {
   insert: (ref: Reference) => boolean;
   insertText: (text: string) => boolean;
+  replaceText: (text: string) => void;
   rememberCaret: () => void;
 };
 
@@ -258,10 +259,22 @@ export function useCanvasPromptEditor(
     const anchor = state.doc.resolve(editor.posAtDOM(anchorNode, anchorOffset ?? 0));
     const focus = state.doc.resolve(editor.posAtDOM(focusNode, focusOffset ?? 0));
     const next = TextSelection.between(anchor, focus);
-    if (hasEditedSelection.current || !next.eq(state.selection)) {
-      editor.dispatch(state.tr.setSelection(next));
-    }
+    if (hasEditedSelection.current || !next.eq(state.selection)) editor.dispatch(state.tr.setSelection(next));
   }
 
-  return { view, insert, insertText, rememberCaret, fitsReference };
+  function replaceText(text: string) {
+    const editor = view.current;
+    if (!editor || latest.current.readOnly || text.length > (latest.current.maxLength ?? promptLimit)) return;
+    const { state } = editor;
+    if (text !== serializePrompt(state.doc)) {
+      const content = parsePrompt(text, latest.current).child(0).content;
+      const transaction = closeHistory(state.tr.replaceWith(1, state.doc.content.size - 1, content));
+      editor.dispatch(transaction.setSelection(Selection.atEnd(transaction.doc)));
+      editor.dispatch(closeHistory(editor.state.tr));
+    }
+    editor.focus();
+    editor.dom.scrollTop = editor.dom.scrollHeight;
+  }
+
+  return { view, insert, insertText, replaceText, rememberCaret, fitsReference };
 }

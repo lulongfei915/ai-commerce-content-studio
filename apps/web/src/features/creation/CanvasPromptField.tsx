@@ -166,7 +166,7 @@ export function CanvasPromptField({
     },
   });
   useImperativeHandle(control, () => ({
-    insert: editor.insert, insertText: editor.insertText, rememberCaret: editor.rememberCaret,
+    insert: editor.insert, insertText: editor.insertText, replaceText: editor.replaceText, rememberCaret: editor.rememberCaret,
   }));
 
   useLayoutEffect(() => {

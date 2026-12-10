@@ -79,6 +79,7 @@ export function TaskStudio({
   const [spatialDirty, setSpatialDirty] = useState(false);
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
+  const [draftLoadError, setDraftLoadError] = useState(false);
   const [error, setError] = useState('');
   const canCreate = session.permissions.includes('create');
   const token = session.csrf_token;
@@ -185,8 +186,8 @@ export function TaskStudio({
       .then((items) => {
         if (!request.signal.aborted) setDrafts((current) => mergeDrafts(current, items));
       })
-      .catch((cause: unknown) => {
-        if (!request.signal.aborted) setError(actionError(cause));
+      .catch(() => {
+        if (!request.signal.aborted) setDraftLoadError(true);
       })
       .finally(() => {
         if (!request.signal.aborted) setLoading(false);
@@ -224,6 +225,7 @@ export function TaskStudio({
       setActive(draft.id);
       return draft;
     } catch (cause) {
+      if (quick) throw cause;
       setError(actionError(cause));
     } finally {
       setCreating(false);
@@ -321,23 +323,7 @@ export function TaskStudio({
           </div>
         )}
       </header>
-      {error && (
-        <p role="alert" className="work-error">
-          {error}{' '}
-          {quick && (
-            <button
-              type="button"
-              onClick={() => {
-                setError('');
-                setLoading(true);
-                setRetry((value) => value + 1);
-              }}
-            >
-              重试读取草稿
-            </button>
-          )}
-        </p>
-      )}
+      {error && <p role="alert" className="work-error">{error}</p>}
       {quick && (
         <>
           {canCreate && product && purpose && (
@@ -358,7 +344,12 @@ export function TaskStudio({
                 : undefined}
               edits={edits[editorId]}
               busy={busy}
-              loading={loading || imageExecution.loadingHistory || Boolean(error)}
+              loading={loading || imageExecution.loadingHistory || draftLoadError}
+              onRetryDrafts={draftLoadError ? () => {
+                setDraftLoadError(false);
+                setLoading(true);
+                setRetry((value) => value + 1);
+              } : undefined}
               onCreate={create}
               onSaved={save}
               onEdit={edit}

@@ -12,11 +12,18 @@ const product = {
   id: 'shoe', sku: 'SHOE-01', name: '浅色帆布鞋', category: 'apparel',
   version: 1, fact_version: 1, facts: {}, photos: [], readiness: {},
 };
+const sampleProducts = [
+  { ...product, id: 'cup', sku: 'CUP-01', name: '咖啡杯', category: 'home' },
+  { ...product, id: 'headphone', sku: 'HEADPHONE-01', name: '头戴式耳机', category: 'digital' },
+];
 const task = {
-  id: 't', name: '快捷入口验收', products: [product], version: 1, status: 'draft',
-  positions: ['detail', 'video'].map((purpose) => ({
-    id: purpose, product_id: product.id, purpose, status: 'unfilled',
-  })),
+  id: 't', name: '快捷入口验收', products: [product, ...sampleProducts], version: 1, status: 'draft',
+  positions: [
+    ...['detail', 'video'].map((purpose) => ({
+      id: purpose, product_id: product.id, purpose, status: 'unfilled',
+    })),
+    ...sampleProducts.map(({ id }) => ({ id, product_id: id, purpose: 'detail', status: 'unfilled' })),
+  ],
 };
 const params = { provider: 'ark', model: 'seedream-5.5', ratio: '1:1', resolution: '1K', count: 1 };
 const video = { model: 'seedance-2.0', ratio: '16:9', resolution: '720p', duration: 5, count: 1 };
@@ -25,6 +32,10 @@ const draft = {
   task_id: task.id, version: 1, entry: 'quick', slot: 'primary',
   template_id: null, template_version: null, references: [],
 };
+const sampleDrafts = sampleProducts.map(({ id, name }) => ({
+  ...draft, id: `draft-${id}`, product_id: id, prompt: `${name}原正文`,
+}));
+const undoKey = process.platform === 'darwin' ? 'Meta+z' : 'Control+z';
 const licensed = {
   id: 'case', name: '鞋面侧光案例', source: '工作室', category: 'apparel', media: 'image',
   file_id: 'case-file', file_version: 1, version: 1, usage_scope: '内部使用',
@@ -83,7 +94,7 @@ try {
         nodes: [], edges: [], creations: [], layout: { positions: [], version: 0 },
         viewport: { x: 0, y: 0, zoom: 1, version: 0 },
       });
-      if (path === '/tasks/t/creations') return send([draft]);
+      if (path === '/tasks/t/creations') return send([draft, ...sampleDrafts]);
       if (path === '/products/categories') return send([{ id: 'apparel', label: '鞋服', fields: [] }]);
       if (path === '/creation-capabilities') return send({
         model: params.model, sizes: [{ ratio: '1:1', resolution: '1K', width: 1024, height: 1024 }],
@@ -150,32 +161,44 @@ try {
     });
     await page.goto(origin, { waitUntil: 'networkidle' });
     const open = page.getByRole('button', { name: `继续制作：${task.name}` });
-    if (await open.count()) await open.click();
     const editor = page.getByRole('region', { name: '快捷创作' });
+    await open.or(editor).first().waitFor({ state: 'visible' });
+    if (await open.isVisible()) await open.click();
     const prompt = editor.getByRole('textbox', { name: '提示词' });
     const starter = editor.getByRole('button', { name: '规格说明图', exact: true });
+    const featured = editor.getByRole('button', { name: '精选案例' });
+    const tools = editor.getByRole('button', { name: '快捷工具' });
+    const [starterBox, featuredBox, toolsBox] = await Promise.all(
+      [starter, featured, tools].map((control) => control.boundingBox()),
+    );
+    expect(featuredBox.y).toBe(toolsBox.y);
+    expect(featuredBox.height).toBe(starterBox.height);
+    if (width > 400) expect(featuredBox.y).toBe(starterBox.y);
+    else expect(featuredBox.y).toBeGreaterThan(starterBox.y);
+    await page.screenshot({ path: resolve(artifacts, `entries-${width}.png`) });
     await expect(prompt).toHaveText('手写原文');
     if (width > 400) await starter.hover();
     else await editor.getByRole('button', { name: '预览规格说明图' }).click();
     const peek = editor.getByRole('tooltip');
+    await expect(peek.getByText('规格说明图', { exact: true })).toBeVisible();
     await expect(peek.getByText('示例效果')).toBeVisible();
     await expect(peek).toBeInViewport({ ratio: 1 });
     await expect(prompt).toHaveText('手写原文');
     await page.screenshot({ path: resolve(artifacts, `shortcuts-${width}.png`) });
     await starter.click();
     const confirm = page.getByRole('dialog', { name: '预览提示词' });
-    await expect(confirm.getByText('手写原文')).toBeVisible();
-    await expect(confirm.locator('[data-incoming] strong')).toHaveCSS('color', 'rgb(247, 247, 247)');
-    await page.screenshot({ path: resolve(artifacts, `confirm-${width}.png`) });
-    await confirm.getByRole('button', { name: '取消' }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(prompt).toHaveText(/^以浅色帆布鞋为主体/);
+    await expect(prompt).toBeFocused();
+    await page.keyboard.press(undoKey);
     await expect(prompt).toHaveText('手写原文');
 
-    const featured = editor.getByRole('button', { name: '精选案例' });
     await featured.click();
     const cases = page.getByRole('dialog', { name: '精选案例' });
     const search = cases.getByRole('searchbox');
     await expect(cases.locator('.featured-case-search')).toHaveCSS('border-top-color', 'rgb(255, 255, 255)');
     await expect(cases.getByRole('article')).toHaveCount(6);
+    await expect(cases.getByText('详情素材案例', { exact: true })).toBeVisible();
     await expect(cases.getByText('6 个案例')).toBeVisible();
     await expect(cases.getByRole('article').nth(1)).toContainText('留白之间，自在生长');
     await expect(cases.getByRole('article').nth(4)).toContainText('仅供浏览');
@@ -187,10 +210,13 @@ try {
     await search.fill('侧光');
     await cases.getByRole('button', { name: /鞋面侧光案例/ }).click();
     await expect(cases.getByText(/SHOE-01 · 详情素材/)).toBeVisible();
+    await expect(cases.getByText('以商品实拍为主体，柔和侧光照亮鞋面。')).toBeVisible();
     await expect.poll(() => cases.getByRole('img', { name: '鞋面侧光案例成品' }).evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
     await page.screenshot({ path: resolve(artifacts, `case-${width}.png`) });
     await cases.getByRole('button', { name: '导入提示词' }).click();
     await expect(confirm.getByText(/柔和侧光照亮鞋面/)).toBeVisible();
+    await expect(confirm.locator('[data-incoming] strong')).toHaveCSS('color', 'rgb(247, 247, 247)');
+    await page.screenshot({ path: resolve(artifacts, `confirm-${width}.png`) });
     await confirm.getByRole('button', { name: '追加' }).click();
     await cases.getByRole('button', { name: '返回案例' }).click();
     await expect(search).toHaveValue('侧光');
@@ -199,23 +225,27 @@ try {
     await expect(prompt).toHaveText(/手写原文[\s\S]*柔和侧光/);
     expect(writes.length).toBe(0);
 
-    const tools = editor.getByRole('button', { name: '快捷工具' });
     await tools.click();
     const reverseMenu = page.getByRole('menuitem', { name: '提示词反推' });
     await expect(reverseMenu).toBeVisible();
     await expect(page.getByRole('menuitem', { name: '精准编辑' })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: '视频复刻' })).toHaveCount(0);
+    await page.screenshot({ path: resolve(artifacts, `tool-menu-${width}.png`) });
     await reverseMenu.click();
-    const reverse = page.getByRole('dialog', { name: '提示词反推' });
+    const reverse = page.getByRole('dialog', { name: '图片提示词反推' });
     await expect(reverse.getByRole('button', { name: '开始反推' })).toBeDisabled();
+    await expect(reverse.getByRole('button', { name: '上传图片' })).toBeVisible();
+    await expect(reverse.getByRole('button', { name: '从当前素材选择' })).toBeVisible();
     await expect(reverse.getByRole('img')).toHaveCount(0);
-    await expect(reverse.locator('.quick-dialog-heading > .anticon')).toHaveCSS('color', 'rgb(196, 196, 196)');
     await page.screenshot({ path: resolve(artifacts, `tool-select-${width}.png`) });
     await reverse.locator('input[type=file]').setInputFiles(image);
     await expect(reverse.getByText('sneaker-white.jpg')).toBeVisible();
+    await expect(reverse.getByText('800 × 600')).toBeVisible();
+    await expect(reverse.getByRole('button', { name: '更换素材' })).toHaveCount(1);
+    await page.screenshot({ path: resolve(artifacts, `tool-source-ready-${width}.png`) });
     expect(writes.some(({ path }) => path === '/quick-tools')).toBe(false);
     await reverse.getByRole('button', { name: '开始反推' }).click();
-    const suggestion = reverse.getByRole('textbox', { name: '反推提示词' });
+    const suggestion = reverse.getByRole('textbox', { name: '提示词建议' });
     await expect(suggestion).toHaveValue('自然侧光展示商品结构。');
     await page.screenshot({ path: resolve(artifacts, `prompt-tool-${width}.png`) });
     await suggestion.fill('手动润色后的侧光建议。');
@@ -251,7 +281,10 @@ try {
       await page.mouse.up();
       await expect(edit.getByText('1/8 区域')).toBeVisible();
       await edit.getByRole('textbox', { name: '编辑提示词' }).fill('移除区域 1 的道具');
-      await edit.getByRole('button', { name: '开始编辑' }).click();
+      await edit.getByRole('button', { name: '去人物' }).click();
+      await expect(edit.getByRole('textbox', { name: '编辑提示词' })).toHaveValue(/移除区域 1 的道具\n移除区域 1 内的人物/);
+      await edit.getByRole('textbox', { name: '编辑提示词' }).fill('移除区域 1 的道具');
+      await edit.getByRole('button', { name: '生成编辑预览' }).click();
       await expect(edit.getByLabel('处理前后对比')).toBeVisible();
       await page.screenshot({ path: resolve(artifacts, `precise-edit-${width}.png`) });
       expect(writes.some(({ path }) => path === '/quick-tools/edited/save')).toBe(false);
@@ -293,9 +326,39 @@ try {
       await expect(smartEdit.getByText('tool-video-fixture.mp4')).toBeVisible();
       await expect.poll(() => smartEdit.locator('video').evaluate((element) => element.readyState)).toBeGreaterThanOrEqual(2);
       await smartEdit.getByRole('textbox', { name: '编辑提示词' }).fill('移除 2–4 秒出现的道具，保留商品与运镜。');
-      await expect(smartEdit.getByRole('button', { name: '开始编辑' })).toBeEnabled();
+      await expect(smartEdit.getByRole('button', { name: '生成编辑预览' })).toBeEnabled();
       await page.screenshot({ path: resolve(artifacts, `video-edit-${width}.png`) });
       await page.keyboard.press('Escape');
+    }
+
+    const scope = page.getByRole('combobox', { name: '创作商品与用途' });
+    for (const { id, name } of sampleProducts) {
+      await scope.selectOption(`draft-${id}`);
+      const original = `${name}原正文`;
+      await expect(prompt).toHaveText(original);
+      const thumbnails = await editor.locator('.quick-starter-thumb').evaluateAll((images) => images.map((img) => img.src));
+      expect(new Set(thumbnails).size).toBe(3);
+      for (const label of ['单卖点展示', '卖点证据图', '规格说明图']) {
+        const button = editor.getByRole('button', { name: label, exact: true });
+        const thumbnail = button.locator('img');
+        await expect.poll(() => thumbnail.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+        if (width > 400) await button.hover();
+        else await editor.getByRole('button', { name: `预览${label}` }).tap();
+        await expect(peek).toBeVisible();
+        await expect(peek).toBeInViewport({ ratio: 1 });
+        const example = peek.getByRole('img', { name: `${label}示例` });
+        await expect.poll(() => example.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+        await expect(example).toHaveAttribute('src', await thumbnail.getAttribute('src'));
+        await expect(prompt).toHaveText(original);
+        if (label === '规格说明图') await page.screenshot({ path: resolve(artifacts, `starter-${id}-${width}.png`) });
+        await button.click();
+        await expect(peek).toHaveCount(0);
+        await expect(confirm).toHaveCount(0);
+        await expect(prompt).toHaveText(new RegExp(`^以${name}为主体`));
+        await expect(prompt).toBeFocused();
+        await page.keyboard.press(undoKey);
+        await expect(prompt).toHaveText(original);
+      }
     }
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);

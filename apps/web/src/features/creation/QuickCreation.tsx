@@ -1,10 +1,8 @@
 import { useRef, useState } from 'react';
 import {
   ArrowRightOutlined,
-  DownOutlined,
   ExclamationCircleOutlined,
   PictureOutlined,
-  SettingOutlined,
   ThunderboltOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons';
@@ -12,12 +10,9 @@ import { apiWrite } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
 import { FeaturedCases } from '../cases/FeaturedCases';
 import type { Category, Product } from '../products/api';
-import type { Task } from '../tasks/api';
-import { TemplateOptions } from '../templates/TemplatePicker';
-import type { Template } from '../templates/api';
+import { purposeLabel, type Task } from '../tasks/api';
 import { CanvasPromptField } from './CanvasPromptField';
 import { QuickMaterialMenu, QuickPhotoPicker, SelectedQuickMaterials } from './QuickMaterials';
-import { QuickParameterPopover } from './QuickParameterPopover';
 import { QuickParameters } from './QuickParameters';
 import { QuickShortcuts } from './QuickShortcuts';
 import { PromptInsertDialog, PROMPT_LIMIT } from './PromptInsertDialog';
@@ -41,6 +36,7 @@ import {
 } from './api';
 import { referenceTag } from './canvasPromptReferences';
 import type { ImageExecution } from './useImageExecution';
+import type { CanvasPromptHandle } from './useCanvasPromptEditor';
 
 type Props = {
   task: Task;
@@ -56,6 +52,7 @@ type Props = {
   edits?: DraftEdits;
   busy: boolean;
   loading: boolean;
+  onRetryDrafts?: () => void;
   onCreate: (
     product: string,
     purpose: Draft['purpose'],
@@ -81,6 +78,7 @@ export function QuickCreation({
   edits,
   busy,
   loading,
+  onRetryDrafts,
   onCreate,
   onSaved,
   onEdit,
@@ -88,8 +86,8 @@ export function QuickCreation({
   execution,
   onSubmitting,
 }: Props) {
-  const [panel, setPanel] = useState<'photos' | 'featured' | 'template' | 'library'>();
-  const [feedback, setFeedback] = useState<{ id: string; message: string; error?: boolean }>();
+  const [panel, setPanel] = useState<'photos' | 'featured' | 'library'>();
+  const [feedback, setFeedback] = useState<{ id: string; message: string }>();
   const [optimizing, setOptimizing] = useState(false);
   const scope = `${task.id}:${product.id}:${purpose}`;
   const [featuredScope, setFeaturedScope] = useState<string>();
@@ -98,6 +96,7 @@ export function QuickCreation({
   const isVideo = purpose === 'video';
   const working = useRef(false);
   const localFile = useRef<HTMLInputElement>(null);
+  const promptField = useRef<CanvasPromptHandle>(null);
   const generateButton = useRef<HTMLButtonElement>(null);
   const featuredButton = useRef<HTMLButtonElement>(null);
   const toolsButton = useRef<HTMLButtonElement>(null);
@@ -121,7 +120,6 @@ export function QuickCreation({
   ];
   const disabled = busy || loading || execution.inProgress;
   const editorFeedback = feedback?.id === editorId ? feedback : undefined;
-  const factDraft = edits && /\{\{(?:商品事实|确认规格|确认卖点)\}\}/.test(value.prompt);
 
   function change(next: DraftEdits) {
     if (disabled || working.current) return;
@@ -148,10 +146,7 @@ export function QuickCreation({
     let id = editorId;
     try {
       const draft = selected ?? (await onCreate(product.id, purpose, true));
-      if (!draft) {
-        setPanel((current) => current === 'template' ? undefined : current);
-        return;
-      }
+      if (!draft) return;
       id = draft.id;
       if (editorId !== id && edits) {
         onEdit(id, edits);
@@ -159,7 +154,7 @@ export function QuickCreation({
       }
       await operation(draft);
     } catch (cause) {
-      setFeedback({ id, message: actionError(cause), error: true });
+      setFeedback({ id, message: actionError(cause) });
     } finally {
       working.current = false;
       if (outputCount) onSubmitting(0, media);
@@ -211,25 +206,6 @@ export function QuickCreation({
     }
   }
 
-  function applyTemplate(template: Template, action: 'keep' | 'replace') {
-    void withDraft(async (draft) => {
-      const updated = await draftWrite(draft, token, '/template', {
-        template_id: template.id,
-        template_version: template.published_version,
-        prompt_action: action,
-      });
-      onSaved(updated);
-      onEdit(draft.id, action === 'keep' && value.prompt !== updated.prompt
-        ? {
-            prompt: value.prompt,
-            parameters: updated.parameters,
-            video: updated.video_parameters ?? undefined,
-          }
-        : undefined);
-      closePromptTool();
-    });
-  }
-
   function addMaterial(operation: (draft: Draft) => Promise<Draft>, keepOpen = false) {
     void withDraft(async (draft) => {
       onSaved(await operation(draft));
@@ -274,7 +250,7 @@ export function QuickCreation({
   function uploadMaterial(file: File) {
     const videoFile = isVideo && file.type === 'video/mp4';
     if (file.size > (videoFile ? 100 : 10) * 1024 * 1024) {
-      setFeedback({ id: editorId, message: videoFile ? '视频不能超过 100 MB。' : '图片不能超过 10 MB。', error: true });
+      setFeedback({ id: editorId, message: videoFile ? '视频不能超过 100 MB。' : '图片不能超过 10 MB。' });
       return;
     }
     addMaterial((draft) => uploadReference(draft, token, file));
@@ -299,6 +275,7 @@ export function QuickCreation({
           <CanvasPromptField
             key={editorId}
             variant="quick"
+            control={promptField}
             generateButton={generateButton}
             prompt={value.prompt}
             video={isVideo}
@@ -332,48 +309,10 @@ export function QuickCreation({
             imageReferenceCount={imageReferenceCount(references)}
             hasFirstFrame={references.some((ref) => ref.usage === 'first_frame')}
             fixedDuration={targetVideoSpec?.duration} disabled={disabled} onChange={change} />
-          <div className="studio-prompt-actions">
-            <button type="button" aria-busy={optimizing} disabled={disabled || !value.prompt.trim()}
-              onClick={optimizePrompt}>
-              <ThunderboltOutlined aria-hidden="true" /> {optimizing ? '优化中…' : '优化提示词'}
-            </button>
-            <QuickParameterPopover
-              label="创作设置"
-              width="wide"
-              open={panel === 'template'}
-              disabled={disabled}
-              onOpen={(open) => {
-                if (disabled) return;
-                if (open) {
-                  setFeedback(undefined);
-                  setPanel('template');
-                } else if (panel === 'template') {
-                  closePromptTool();
-                }
-              }}
-              triggerContent={<>
-                <SettingOutlined aria-hidden="true" /> 创作设置 <DownOutlined aria-hidden="true" />
-              </>}
-            >
-              {() => (
-                <TemplateOptions
-                  key={`${product.category}:${purpose}`}
-                  category={product.category}
-                  purpose={purpose}
-                  hasPrompt={Boolean(value.prompt.trim())}
-                  busy={disabled}
-                  error={editorFeedback?.message ?? ''}
-                  currentTemplate={selected?.template_id && selected.template_version
-                    ? { id: selected.template_id, version: selected.template_version } : undefined}
-                  onApply={applyTemplate}
-                  onClear={selected?.template_id ? () => void withDraft(async (draft) => {
-                    onSaved(await draftWrite(draft, token, '/template/clear', {}));
-                    closePromptTool();
-                  }) : undefined}
-                />
-              )}
-            </QuickParameterPopover>
-          </div>
+          <button type="button" className="studio-optimize-prompt" aria-busy={optimizing}
+            disabled={disabled || !value.prompt.trim()} onClick={optimizePrompt}>
+            <ThunderboltOutlined aria-hidden="true" /> {optimizing ? '优化中…' : '优化提示词'}
+          </button>
           <button
             type="button"
             ref={generateButton}
@@ -393,20 +332,29 @@ export function QuickCreation({
             {execution.inProgress ? '制作中' : isVideo ? '生成视频' : '生成图片'}
           </button>
         </div>
+        {onRetryDrafts && (
+          <div className="studio-generation-feedback studio-draft-load-error" data-error>
+            <ExclamationCircleOutlined aria-hidden="true" />
+            <span role="alert">草稿加载失败</span>
+            <button type="button" onClick={onRetryDrafts}>重试读取草稿</button>
+          </div>
+        )}
         {editorFeedback && !panel && (
           <div
             className="studio-generation-feedback"
-            data-error={editorFeedback.error || undefined}
-            role={editorFeedback.error ? 'alert' : 'status'}
+            data-error
+            role="alert"
           >
-            {editorFeedback.error && <ExclamationCircleOutlined aria-hidden="true" />}
+            <ExclamationCircleOutlined aria-hidden="true" />
             <span>{editorFeedback.message}</span>
           </div>
         )}
       </div>
       <QuickShortcuts product={product} purpose={purpose} current={value.prompt}
         disabled={disabled} featuredButton={featuredButton} toolsButton={toolsButton}
-        onStarter={insertPrompt} onFeatured={() => {
+        onStarter={(prompt) => {
+          if (!disabled && !working.current) promptField.current?.replaceText(prompt);
+        }} onFeatured={() => {
           setFeedback(undefined);
           setFeaturedScope(scope);
           setPanel('featured');
@@ -414,12 +362,6 @@ export function QuickCreation({
           setFeedback(undefined);
           setTool({ scope, kind, trigger: toolsButton.current ?? undefined });
         }} />
-      {factDraft && <div className="quick-save-fact-draft">
-        <button type="button" disabled={disabled} onClick={() => void withDraft(async (draft) => {
-          const saved = await saveInputs(draft);
-          setFeedback({ id: saved.id, message: '草稿已保存' });
-        })}>保存草稿</button>
-      </div>}
       {panel === 'photos' && (
         <QuickPhotoPicker
           key={product.id}
@@ -434,7 +376,7 @@ export function QuickCreation({
       )}
       {panel === 'featured' && featuredScope === scope && (
         <FeaturedCases product={product} purpose={purpose} busy={disabled}
-          error={editorFeedback?.error ? editorFeedback.message : undefined}
+          error={editorFeedback?.message}
           existingFiles={new Set(references.map((ref) => ref.file_id))} canPlayVideo={canPlayCaseVideo}
           trigger={featuredButton.current ?? undefined} onClose={closePromptTool}
           onPrompt={insertPrompt} onReference={(item) => addMaterial((draft) =>
@@ -446,7 +388,8 @@ export function QuickCreation({
       )}
       {tool?.scope === scope && (
         <QuickToolDialog key={`${scope}:${tool.kind}:${tool.initial?.input.id ?? ''}`}
-          kind={tool.kind} taskId={task.id} productId={product.id} draftId={selected?.id} token={token}
+          kind={tool.kind} context={`${product.name} · ${purpose === 'main' ? '商品主图' : purposeLabel[purpose]}`}
+          taskId={task.id} productId={product.id} draftId={selected?.id} token={token}
           current={currentMaterials(product, selected)} initial={tool.initial} trigger={tool.trigger}
           onClose={() => setTool(undefined)} onPrompt={(prompt) => insertPrompt(prompt, true)} />
       )}
@@ -461,7 +404,7 @@ export function QuickCreation({
       {panel === 'library' && (
         <CreationAssetLibrary key={product.id} taskId={task.id} productId={product.id} sku={product.sku}
           video={isVideo} references={references} busy={disabled}
-          error={editorFeedback?.error ? editorFeedback.message : undefined} onClose={closePromptTool}
+          error={editorFeedback?.message} onClose={closePromptTool}
           onAdd={(operation) => addMaterial((draft) => operation(draft, token))} />
       )}
     </section>

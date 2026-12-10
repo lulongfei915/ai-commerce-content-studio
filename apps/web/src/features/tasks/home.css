@@ -2,9 +2,17 @@
 .studio-quick {
   min-width: 0;
 }
-.task-studio-quick {
-  width: 100%;
-  max-width: 1000px;
+.work-main:has(> .task-studio-quick > .studio-quick) {
+  background-image: radial-gradient(ellipse 75% 95% at 50% 0%,
+    color-mix(in srgb, var(--color-brand) 13%, var(--color-bg)),
+    color-mix(in srgb, var(--color-brand) 6%, var(--color-bg)) 56%,
+    transparent);
+  background-size: 100% 260px;
+  background-repeat: no-repeat;
+}
+.studio-quick > :is(.studio-composer, .quick-shortcut-row) {
+  width: clamp(min(100%, 720px), 86%, 100%);
+  margin-inline: auto;
 }
 .studio-context {
   display: grid;
@@ -213,10 +221,14 @@
   padding: 4px;
 }
 .studio-composer {
-  background: var(--color-bg-input);
-  border: 1px solid var(--color-border-strong);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--color-bg-input) 95%, var(--color-brand)),
+    var(--color-bg-input) 48%,
+    color-mix(in srgb, var(--color-bg-input) 80%, var(--color-bg)));
+  border: 1px solid color-mix(in srgb, var(--color-border-strong) 85%, var(--color-bg-input));
   border-radius: 16px;
   padding: 11px 12px 9px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
 }
 .studio-composer:has(.studio-input .canvas-prompt-editor:focus) {
   border-color: var(--work-focus);
@@ -304,7 +316,7 @@
   margin-top: 7px;
 }
 .studio-toolbar b {
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
   padding: 0 2px;
 }
 .workspace .studio-toolbar button,
@@ -315,6 +327,15 @@
   padding: 4px;
   font-size: 12px;
 }
+.workspace .studio-toolbar .quick-parameter-trigger:not(:disabled, [aria-expanded='true']) {
+  color: var(--color-text-primary);
+}
+.studio-toolbar .quick-parameter-trigger:not(:disabled, [aria-expanded='true']) .anticon-down {
+  color: var(--color-text-muted);
+}
+.workspace .studio-toolbar .studio-optimize-prompt:enabled {
+  color: var(--color-text-secondary);
+}
 .workspace .studio-toolbar .studio-save {
   margin-left: auto;
   min-height: 36px;
@@ -323,39 +344,12 @@
   min-width: 118px;
   color: var(--color-text-inverse);
 }
-.studio-prompt-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-}
-.workspace .studio-toolbar .studio-prompt-actions button {
+.workspace .studio-toolbar .studio-optimize-prompt {
   padding-inline: 4px;
   white-space: nowrap;
 }
-.workspace .studio-toolbar .studio-prompt-actions button:hover:not(:disabled) {
+.workspace .studio-toolbar .studio-optimize-prompt:hover:not(:disabled) {
   background: var(--color-surface-hover);
-}
-.studio-prompt-actions .template-options {
-  gap: 8px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.studio-prompt-actions .template-options p {
-  margin: 0;
-}
-.studio-prompt-actions .template-options .creative-prewrap {
-  max-height: 6em;
-  overflow: auto;
-}
-.studio-prompt-actions .template-options .work-card {
-  padding: 8px;
-  gap: 8px;
-}
-.workspace .studio-toolbar .template-options .work-primary {
-  background: var(--work-accent);
-}
-.workspace .studio-toolbar .template-options .work-primary:hover:not(:disabled) {
-  background: var(--color-action-primary-hover);
 }
 .studio-generation-feedback {
   display: flex;
@@ -372,6 +366,16 @@
 .studio-generation-feedback[data-error] {
   background: var(--color-danger-bg);
   color: var(--color-danger);
+}
+.studio-draft-load-error {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.workspace .studio-draft-load-error button {
+  min-height: 28px;
+  margin-inline-start: auto;
+  padding: 2px 8px;
+  font-size: inherit;
 }
 .studio-results > header {
   display: flex;
@@ -424,14 +428,15 @@
   width: 148px;
 }
 .studio-result-grid {
+  --result-min-size: 200px;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--result-min-size)), 1fr));
   gap: 16px;
   padding: 10px 2px;
 }
 @media (min-width: 701px) {
-  .workspace[data-sidebar-collapsed='true'] .studio-result-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+  .task-studio-quick .studio-result-grid {
+    scrollbar-gutter: stable;
   }
 }
 .studio-result-card {
@@ -830,7 +835,7 @@
 }
 @media (max-width: 700px) {
   .studio-result-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --result-min-size: 140px;
   }
   .task-studio-quick .studio-context > :is(.task-studio-title, .studio-product) {
     flex: 1 1 125px;

@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { CloudUploadOutlined, FolderOpenOutlined, LoadingOutlined, RightOutlined } from '@ant-design/icons';
+import { LoadingOutlined } from '@ant-design/icons';
 import { actionError } from '../api';
 import { ReferenceThumbnail } from '../ReferenceThumbnail';
 import { acceptedMedia, loadMaterial, uploadToolMaterial, type Material, type Media, type ReadyMaterial } from './api';
 
-export function ToolMaterialPicker({ allowed, current, token, reverse, busy, prominent, onBusy, onSelect, onCancel }: {
+export function ToolMaterialPicker({ allowed, current, token, reverse, busy, onBusy, onSelect, onCancel }: {
   allowed: Media[];
   current: Material[];
   token: string;
   reverse: boolean;
   busy: boolean;
-  prominent?: boolean;
   onBusy: (busy: boolean) => void;
   onSelect: (source: ReadyMaterial) => void;
   onCancel?: () => void;
@@ -44,8 +43,10 @@ export function ToolMaterialPicker({ allowed, current, token, reverse, busy, pro
     }
   }
   const matches = current.filter((item) => allowed.includes(item.media));
-  const formats: Record<Media, string> = { image: 'JPG、PNG、WebP', video: 'MP4', audio: 'MP3、WAV' };
-  return <section className="tool-material-picker" aria-label="选取素材" data-prominent={prominent || undefined}>
+  const uploadLabel = allowed.length === 1
+    ? { image: '上传图片', video: '上传视频', audio: '上传音频' }[allowed[0]]
+    : '上传素材';
+  return <section className="tool-material-picker" aria-label="选取素材">
     <input ref={input} type="file" accept={acceptedMedia(allowed)} aria-label="上传工具素材"
       hidden disabled={busy} onChange={(event) => {
         const file = event.currentTarget.files?.[0];
@@ -54,14 +55,10 @@ export function ToolMaterialPicker({ allowed, current, token, reverse, busy, pro
       }} />
     <div className="tool-picker-actions">
       <button type="button" data-initial-focus disabled={busy} onClick={() => input.current?.click()}>
-        <CloudUploadOutlined aria-hidden="true" />
-        <span><strong>上传素材</strong>{prominent && <small>{allowed.map((media) => formats[media]).join(' · ')}</small>}</span>
-        {prominent && <RightOutlined aria-hidden="true" />}
+        {uploadLabel}
       </button>
       <button type="button" aria-expanded={browse} disabled={busy} onClick={() => setBrowse(!browse)}>
-        <FolderOpenOutlined aria-hidden="true" />
-        <span><strong>当前素材</strong>{prominent && <small>{matches.length ? `${matches.length} 项可选` : '从当前创作选取'}</small>}</span>
-        {prominent && <RightOutlined aria-hidden="true" />}
+        从当前素材选择
       </button>
       {onCancel && <button type="button" className="tool-quiet" disabled={busy} onClick={onCancel}>取消选择</button>}
     </div>
