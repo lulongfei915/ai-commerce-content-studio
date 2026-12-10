@@ -7,6 +7,10 @@ from ..shared.generation_timing import output_context
 from .generation_queue import notify_scheduler, release_delivery
 
 settings = get_settings()
+IMAGE_QUEUE = "studio-image"
+VIDEO_QUEUE = "studio-video"
+AUDIO_QUEUE = "studio-audio"
+LEGACY_QUEUE = "celery"
 celery_app = Celery("studio", broker=settings.redis_url, backend=settings.redis_url)
 celery_app.conf.update(
     task_track_started=True,
@@ -14,6 +18,15 @@ celery_app.conf.update(
     result_serializer="json",
     worker_disable_prefetch=True,
     broker_transport_options={"queue_order_strategy": "priority"},
+    task_default_queue=IMAGE_QUEUE,
+    task_queues={
+        name: {"exchange": name, "exchange_type": "direct", "routing_key": name}
+        for name in (IMAGE_QUEUE, VIDEO_QUEUE, AUDIO_QUEUE, LEGACY_QUEUE)
+    },
+    task_routes={
+        "studio.process_image": {"queue": IMAGE_QUEUE},
+        "studio.process_audio": {"queue": AUDIO_QUEUE},
+    },
 )
 
 

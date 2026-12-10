@@ -22,9 +22,11 @@ from app.adapters.ark_video import ArkVideoClient
 from app.entrypoints import generation_queue, scheduler, worker
 from app.main import app
 from app.modules.assets.models import PrivateFile
+from app.modules.canvas.models import CanvasAudioNode, CanvasAudioRun
 from app.modules.creation.models import Creation, CreationOutput
 from app.modules.execution import runner, video_runner
 from app.modules.execution.models import ImageStep
+from app.modules.execution.video_capacity import VideoCapacity
 from app.modules.identity.models import Membership, Tenant, User
 from app.modules.identity.security import get_login_limiter
 from app.modules.identity.service import hash_password
@@ -36,13 +38,21 @@ from ..module02.test_files import MemoryStorage
 from ..module05.test_canvas import API, create_draft, setup_task
 
 
-def submit_batch(client, headers, product, task):
-    batch = [
+def image_batch_drafts(client, headers, product, task, count):
+    return [
         create_draft(client, headers, task, product, entry="batch", primary=False,
                      prompt=f"产品棚拍，纯白背景，单个无标识灰色咖啡杯，构图方案 {i + 1}",
                      parameters={"ratio": "1:1", "count": 1})
-        for i in range(3)
+        for i in range(count)
     ]
+
+
+def submit_batch(client, headers, product, task, *, count=3):
+    batch = image_batch_drafts(client, headers, product, task, count)
+    return submit_image_drafts(client, headers, task, batch)
+
+
+def submit_image_drafts(client, headers, task, batch):
     response = client.post(f"{API}/tasks/{task['id']}/batches/image/executions",
                            headers=headers, json={
                                "idempotency_key": "batch",
@@ -107,6 +117,82 @@ def test_scheduler_prefers_interactive_jobs_and_dedupes_redispatch(client, db, m
     assert {task["args"][0] for task in published[2:]} == set(ids[:3])
     assert len(published) == 5
     assert all(published[i]["priority"] < published[2]["priority"] for i in range(2))
+    assert {task["queue"] for task in published} == {scheduler.IMAGE_QUEUE}
+
+
+def test_video_capacity_uses_video_specific_limits(db):
+    settings = Settings(
+        _env_file=None,
+        image_provider_slots=8,
+        image_tenant_slots=8,
+        video_provider_slots=3,
+        video_tenant_slots=2,
+    )
+
+    capacity = VideoCapacity(db, settings)
+
+    assert (capacity.provider_limit, capacity.tenant_limit) == (3, 2)
+
+
+def test_video_capacity_falls_back_to_legacy_image_limits(db):
+    settings = Settings(
+        _env_file=None,
+        image_provider_slots=6,
+        image_tenant_slots=3,
+    )
+
+    capacity = VideoCapacity(db, settings)
+
+    assert (capacity.provider_limit, capacity.tenant_limit) == (6, 3)
+
+
+def test_default_video_tenant_capacity_remains_four(db):
+    settings = Settings(_env_file=None)
+
+    assert settings.image_tenant_slots == 8
+    assert VideoCapacity(db, settings).tenant_limit == 4
+
+
+def test_scheduler_routes_each_media_to_its_own_queue(client, db, monkeypatch):
+    settings = Settings(_env_file=None, ark_api_key=SecretStr("test-key"))
+    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+    monkeypatch.setattr(scheduler, "get_settings", lambda: settings)
+    monkeypatch.setattr(scheduler, "SessionLocal", lambda: nullcontext(db))
+    monkeypatch.setattr(scheduler, "claim_delivery", lambda *_: "token")
+    monkeypatch.setattr(generation_queue, "notify_scheduler", lambda *_: None)
+    deliveries = {}
+
+    def publish(name, *, args, queue, **kwargs):
+        deliveries[args[0]] = (name, queue)
+
+    monkeypatch.setattr(scheduler.celery_app, "send_task", publish)
+    headers, product, _, task = setup_task(client, db)
+    image, = submit_batch(client, headers, product, task, count=1)
+    draft = create_draft(client, headers, task, product, purpose="video")
+    response = client.post(f"{API}/creations/{draft['id']}/executions", headers=headers, json={
+        "expected_version": draft["version"], "idempotency_key": "route-video",
+    })
+    assert response.status_code == 202, response.text
+    video = response.json()["outputs"][0]["id"]
+    node = CanvasAudioNode(tenant_id="alpha", task_id=task["id"], product_id=product["id"],
+                           parameters={})
+    db.add(node)
+    db.flush()
+    audio = CanvasAudioRun(node_id=node.id, user_id="alice", request_key="route-audio",
+                           snapshot={}, status="queued")
+    db.add(audio)
+    db.commit()
+
+    scheduler.dispatch()
+
+    assert deliveries == {
+        image: ("studio.process_image", "studio-image"),
+        video: ("studio.process_image", "studio-video"),
+        audio.id: ("studio.process_audio", "studio-audio"),
+    }
+    queues = worker.celery_app.amqp.queues
+    for _, name in deliveries.values():
+        assert queues[name].exchange.name == queues[name].routing_key == name
 
 
 @pytest.mark.parametrize(("provider_slots", "tenant_slots"), [(1, 4), (4, 1), (4, 8), (8, 4)])
@@ -115,7 +201,7 @@ def test_video_batch_refills_slots_and_allows_interactive_submission(
 ):
     settings = Settings(
         ark_api_key=SecretStr("test-key"), video_budget_unlimited=True,
-        image_provider_slots=provider_slots, image_tenant_slots=tenant_slots,
+        video_provider_slots=provider_slots, video_tenant_slots=tenant_slots,
     )
     monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
     monkeypatch.setattr(scheduler, "get_settings", lambda: settings)
@@ -155,8 +241,9 @@ def test_video_batch_refills_slots_and_allows_interactive_submission(
     ))
     deliveries = {}
 
-    def publish(name, *, args, priority, **kwargs):
+    def publish(name, *, args, priority, queue, **kwargs):
         assert name == "studio.process_image"
+        assert queue == scheduler.VIDEO_QUEUE
         deliveries[args[0]] = (priority, args)
 
     monkeypatch.setattr(scheduler, "claim_delivery",
@@ -246,6 +333,57 @@ def test_video_batch_refills_slots_and_allows_interactive_submission(
     assert archive_events == ["wake", "download"] * len(all_ids)
 
 
+def test_image_generation_allows_eight_active_outputs_for_one_tenant(
+    client, db, monkeypatch,
+):
+    headers, product, _, task = setup_task(client, db)
+    identifiers = submit_batch(client, headers, product, task, count=12)
+    settings = Settings(_env_file=None)
+    published = []
+    delivery_locks = set()
+
+    def claim(_, identifier):
+        if identifier in delivery_locks:
+            return None
+        delivery_locks.add(identifier)
+        return "token"
+
+    monkeypatch.setattr(scheduler, "get_settings", lambda: settings)
+    monkeypatch.setattr(scheduler, "SessionLocal", lambda: nullcontext(db))
+    monkeypatch.setattr(scheduler, "claim_delivery", claim)
+    monkeypatch.setattr(
+        scheduler.celery_app, "send_task",
+        lambda name, **options: published.append((name, options)),
+    )
+
+    scheduler.dispatch()
+    scheduler.dispatch()
+
+    assert len(published) == 8
+    assert all(options["queue"] == scheduler.IMAGE_QUEUE for _, options in published)
+
+    running = [options["args"][0] for _, options in published]
+    queued = next(identifier for identifier in identifiers if identifier not in running)
+    lease = datetime.utcnow() + timedelta(minutes=5)
+    for identifier in running:
+        db.get_one(CreationOutput, identifier).status = "generating"
+        db.get_one(ImageStep, identifier).lease = lease
+        delivery_locks.remove(identifier)
+    db.commit()
+
+    scheduler.dispatch()
+    assert len(published) == 8
+    assert runner.process(db, queued, MemoryStorage({}), settings) is None
+    assert db.get_one(CreationOutput, queued).status == "queued"
+
+    db.get_one(CreationOutput, running[0]).status = "pending_review"
+    db.commit()
+    scheduler.dispatch()
+    scheduler.dispatch()
+    assert len(published) == 9
+    assert published[-1][1]["args"][0] in set(identifiers) - set(running)
+
+
 @pytest.mark.parametrize("job_index", range(5))
 def test_worker_archives_valid_1k_image_without_another_scan(
     client, db, monkeypatch, job_index, caplog,
@@ -301,7 +439,7 @@ def test_result_lookup_returns_only_newly_archived_versions(client, db, monkeypa
 
 
 @pytest.mark.skipif(not os.getenv("STUDIO_LIVE_IMAGE_QUEUE"), reason="requires isolated Redis")
-@pytest.mark.parametrize("mode", ["solo", "threads", "mixed", "ark"])
+@pytest.mark.parametrize("mode", ["solo", "threads", "mixed", "batch-2", "batch-8", "ark"])
 def test_live_generation_latency(tmp_path, monkeypatch, mode):
     live = mode == "ark"
     if live and os.environ.get("STUDIO_LATENCY_LIVE_PROVIDER") != "1":
@@ -310,11 +448,17 @@ def test_live_generation_latency(tmp_path, monkeypatch, mode):
     Base.metadata.create_all(engine)
     sessions = sessionmaker(engine, expire_on_commit=False)
     settings = get_settings()
+    batch_size = 12 if mode in {"batch-2", "batch-8"} else 3
+    concurrency = {"solo": 1, "batch-8": 8}.get(mode, 2)
+    pool = "solo" if mode == "solo" else "threads"
     if live:
         assert settings.ark_api_key
     monkeypatch.setattr(settings, "image_budget_unlimited", False)
     monkeypatch.setattr(settings, "image_ceiling_cents", 100)
-    monkeypatch.setattr(settings, "image_budget_cents", 300 if live else 500)
+    monkeypatch.setattr(settings, "image_budget_cents", max(500, batch_size * 100))
+    if batch_size == 12:
+        monkeypatch.setattr(settings, "image_provider_slots", concurrency)
+        monkeypatch.setattr(settings, "image_tenant_slots", concurrency)
     monkeypatch.setattr(worker, "settings", settings)
     monkeypatch.setattr("app.shared.db.SessionLocal", sessions)
     monkeypatch.setattr(scheduler, "SessionLocal", sessions)
@@ -330,7 +474,7 @@ def test_live_generation_latency(tmp_path, monkeypatch, mode):
     queue = f"latency-{uuid4().hex}"
     real_send = worker.celery_app.send_task
     monkeypatch.setattr(worker.celery_app, "send_task",
-                        lambda name, **kwargs: real_send(name, queue=queue, **kwargs))
+                        lambda name, **kwargs: real_send(name, **(kwargs | {"queue": queue})))
     starts = []
     active = peak = 0
     lock = Lock()
@@ -365,7 +509,6 @@ def test_live_generation_latency(tmp_path, monkeypatch, mode):
         png = BytesIO()
         Image.new("RGB", (1024, 1024), "gray").save(png, format="PNG")
         monkeypatch.setattr(runner, "download", lambda *_: png.getvalue())
-    pool, concurrency = ("solo", 1) if mode == "solo" else ("threads", 2)
     try:
         with sessions.begin() as db:
             db.add_all([Tenant(id="alpha", slug="alpha", name="Alpha"),
@@ -377,7 +520,9 @@ def test_live_generation_latency(tmp_path, monkeypatch, mode):
             broker.delete(generation_queue.WAKE_KEY)
             with sessions() as db:
                 headers, product, _, task = setup_task(client, db)
-            batch = submit_batch(client, headers, product, task)
+            drafts = image_batch_drafts(client, headers, product, task, batch_size)
+            submitted = monotonic()
+            batch = submit_image_drafts(client, headers, task, drafts)
             assert broker.brpop([generation_queue.WAKE_KEY], timeout=1)
             scheduler.dispatch()
             scheduler.dispatch()
@@ -396,6 +541,8 @@ def test_live_generation_latency(tmp_path, monkeypatch, mode):
                 finished = {}
                 deadline = started + (75 if live else 12)
                 while monotonic() < deadline and len(finished) < len(output_ids):
+                    if broker.lpop(generation_queue.WAKE_KEY):
+                        scheduler.dispatch()
                     with sessions() as db:
                         statuses = {
                             identifier: db.get_one(CreationOutput, identifier).status
@@ -405,7 +552,7 @@ def test_live_generation_latency(tmp_path, monkeypatch, mode):
                                                       "pending_review"}, statuses
                     for identifier, status in statuses.items():
                         if status == "pending_review":
-                            finished.setdefault(identifier, monotonic() - started)
+                            finished.setdefault(identifier, monotonic() - submitted)
                     sleep(0.025)
                 assert len(finished) == len(starts) == len(output_ids), statuses
                 assert len(storage.objects) == len(output_ids)

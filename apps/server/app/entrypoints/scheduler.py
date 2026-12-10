@@ -1,6 +1,6 @@
 import logging
 from argparse import ArgumentParser
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Iterable
 from datetime import datetime
 from time import sleep
@@ -13,6 +13,7 @@ from sqlalchemy import case, or_, select
 from app.api.router import api_router  # noqa: F401
 from app.modules.canvas.models import CanvasAudioNode, CanvasAudioRun
 from app.modules.creation.models import Creation, CreationOutput
+from app.modules.execution.image_capacity import ImageCapacity
 from app.modules.execution.models import Execution, ImageStep
 from app.modules.execution.video_capacity import VideoCapacity
 from app.shared.config import get_settings
@@ -20,7 +21,7 @@ from app.shared.db import SessionLocal
 from app.shared.entitlements import paid_call_block
 
 from .generation_queue import DELIVERY_SECONDS, WAKE_KEY, claim_delivery, release_delivery
-from .worker import celery_app
+from .worker import AUDIO_QUEUE, IMAGE_QUEUE, VIDEO_QUEUE, celery_app
 
 RECOVERY_SECONDS = 5
 QUEUED_LIMIT = 32
@@ -73,11 +74,16 @@ def dispatch(after_tenant: str = "", *, held_executions: tuple[str, ...] = ()) -
         if held_executions:
             query = query.where(Execution.id.not_in(held_executions))
         result = cast(list[tuple[str, str, str, str, str | None]], list(db.execute(query)))
-        queued_video = {
-            identifier for identifier, _, status, _, media in result
-            if status == "queued" and media == "video"
+        output_queues = {
+            identifier: VIDEO_QUEUE if media == "video" else IMAGE_QUEUE
+            for identifier, _, _, _, media in result
         }
-        video_capacity = VideoCapacity(db, settings) if queued_video else None
+        queued_media = {
+            output_queues[identifier] for identifier, _, status, _, _ in result
+            if status == "queued"
+        }
+        video_capacity = VideoCapacity(db, settings) if VIDEO_QUEUE in queued_media else None
+        image_capacity = ImageCapacity(db, settings) if IMAGE_QUEUE in queued_media else None
         audio_query = (
             select(CanvasAudioRun.id, CanvasAudioNode.tenant_id, CanvasAudioRun.status)
             .join(CanvasAudioNode, CanvasAudioRun.node_id == CanvasAudioNode.id)
@@ -94,33 +100,39 @@ def dispatch(after_tenant: str = "", *, held_executions: tuple[str, ...] = ()) -
         if status == "queued" and entry == "batch"
     }
     rows = [(identifier, tenant, status) for identifier, tenant, status, _, _ in result]
-    audio_ids = {identifier for identifier, _, _ in audio}
+    output_queues.update((identifier, AUDIO_QUEUE) for identifier, _, _ in audio)
     rows.extend(audio)
     rows.sort(key=lambda row: row[0] in batch)
     identifiers = dispatch_order(rows, after_tenant=after_tenant, queued_limit=len(rows))
     queued = {identifier: tenant for identifier, tenant, status in rows if status == "queued"}
     next_tenant = None
-    queued_count = 0
+    queued_count: Counter[str] = Counter()
     for identifier in identifiers:
         tenant = queued.get(identifier)
         is_batch = identifier in batch
+        queue = output_queues[identifier]
         if tenant is not None:
-            if queued_count >= QUEUED_LIMIT:
-                break
-            if video_capacity is not None and identifier in queued_video:
+            if queued_count[queue] >= QUEUED_LIMIT:
+                continue
+            # Pending deliveries count until the worker claims them in the database.
+            if queue == IMAGE_QUEUE and image_capacity is not None:
+                if not image_capacity.allows(tenant):
+                    continue
+                image_capacity.occupy(tenant)
+            if queue == VIDEO_QUEUE and video_capacity is not None:
                 if not video_capacity.allows(tenant, is_batch=is_batch):
                     continue
-                # A pending delivery still needs a slot even if another scan published it.
                 video_capacity.occupy(tenant, is_batch=is_batch)
-            queued_count += 1
+            queued_count[queue] += 1
         token = claim_delivery(settings.redis_url, identifier)
         if token is None:
             continue
         try:
             celery_app.send_task(
-                "studio.process_audio" if identifier in audio_ids else "studio.process_image",
+                "studio.process_audio" if queue == AUDIO_QUEUE else "studio.process_image",
                 args=[identifier, token], expires=DELIVERY_SECONDS,
                 priority=6 if is_batch else 0, retry=False,
+                queue=queue,
             )
         except Exception:
             release_delivery(settings.redis_url, identifier, token)

@@ -59,8 +59,10 @@ class Settings(BaseSettings):
     image_budget_cents: int = Field(default=0, ge=0)
     image_budget_unlimited: bool = Field(default_factory=shared_workbench)
     image_ceiling_cents: int = Field(default=0, ge=0)
-    image_tenant_slots: int = Field(default=4, gt=0)
+    image_tenant_slots: int = Field(default=8, gt=0)
     image_provider_slots: int = Field(default=8, gt=0)
+    video_tenant_slots: int | None = Field(default=None, gt=0)
+    video_provider_slots: int | None = Field(default=None, gt=0)
     ark_vision_model: str = ""
     ark_prompt_model: str = DEFAULT_ARK_PROMPT_MODEL
     assistance_budget_unlimited: bool = False

@@ -28,7 +28,23 @@ services:
   worker:
     <<: *server
     restart: unless-stopped
-    command: ["celery", "-A", "app.entrypoints.worker:celery_app", "worker", "-l", "INFO", "--concurrency=2", "--prefetch-multiplier=1", "--hostname=studio@%h"]
+    command: ["celery", "-A", "app.entrypoints.worker:celery_app", "worker", "-l", "INFO", "--pool=threads", "--concurrency=${STUDIO_WORKER_CONCURRENCY:-8}", "--prefetch-multiplier=1", "--queues=studio-image,celery", "--hostname=studio-image@%h"]
+    stop_grace_period: 5m
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  worker-video:
+    <<: *server
+    restart: unless-stopped
+    command: ["celery", "-A", "app.entrypoints.worker:celery_app", "worker", "-l", "INFO", "--pool=threads", "--concurrency=${STUDIO_VIDEO_WORKER_CONCURRENCY:-2}", "--prefetch-multiplier=1", "--queues=studio-video", "--hostname=studio-video@%h"]
+    stop_grace_period: 5m
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  worker-audio:
+    <<: *server
+    restart: unless-stopped
+    command: ["celery", "-A", "app.entrypoints.worker:celery_app", "worker", "-l", "INFO", "--pool=threads", "--concurrency=${STUDIO_AUDIO_WORKER_CONCURRENCY:-2}", "--prefetch-multiplier=1", "--queues=studio-audio", "--hostname=studio-audio@%h"]
     stop_grace_period: 5m
     depends_on:
       migrate: {condition: service_completed_successfully}

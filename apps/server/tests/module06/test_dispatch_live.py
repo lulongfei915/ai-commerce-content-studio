@@ -73,7 +73,7 @@ def test_redis_loss_worker_and_private_download(tmp_path, monkeypatch):
     monkeypatch.setattr(
         worker.celery_app,
         "send_task",
-        lambda name, **kwargs: real_send(name, queue=queue, **kwargs),
+        lambda name, **kwargs: real_send(name, **(kwargs | {"queue": queue})),
     )
     monkeypatch.setitem(app.dependency_overrides, get_db, get_session)
     monkeypatch.setitem(app.dependency_overrides, get_login_limiter, lambda: lambda *_: None)

@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 from PIL import Image, UnidentifiedImageError
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adapters.ark_image import ArkImageClient, ImageGenerationRequest
@@ -23,6 +23,7 @@ from app.shared.entitlements import PaidCallBlocked, check_provider_send, paid_c
 from app.shared.generation_timing import generation_stage, log_duration
 
 from .archive import commit_leased_step
+from .image_capacity import ImageCapacity
 from .models import Execution, ImageStep
 from .sources import verify_sources
 
@@ -165,21 +166,7 @@ def process(db: Session, identifier: str, storage: ObjectStorage, settings: Sett
         return None
     try:
         if phase == "queued":
-            active = list(
-                db.scalars(
-                    select(Execution.tenant_id)
-                    .join(ImageStep)
-                    .join(CreationOutput, CreationOutput.id == ImageStep.output_id)
-                    .where(CreationOutput.status.in_(("generating", "unknown")))
-                    .where(
-                        func.coalesce(Execution.snapshot["media"].as_string(), "image") != "video"
-                    )
-                )
-            )
-            if (
-                len(active) >= settings.image_provider_slots
-                or active.count(job.tenant_id) >= settings.image_tenant_slots
-            ):
+            if not ImageCapacity(db, settings).allows(job.tenant_id):
                 db.rollback()
                 return None
             sources = frozen_media(db, job.tenant_id, snap)

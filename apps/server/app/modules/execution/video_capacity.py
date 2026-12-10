@@ -11,8 +11,11 @@ from .models import Execution, ImageStep
 
 class VideoCapacity:
     def __init__(self, db: Session, settings: Settings) -> None:
-        self.provider_limit = settings.image_provider_slots
-        self.tenant_limit = settings.image_tenant_slots
+        self.provider_limit = settings.video_provider_slots or settings.image_provider_slots
+        legacy_tenant_limit = (
+            settings.image_tenant_slots if "image_tenant_slots" in settings.model_fields_set else 4
+        )
+        self.tenant_limit = settings.video_tenant_slots or legacy_tenant_limit
         self.active = 0
         self.batch_active = 0
         self.tenant_active: Counter[str] = Counter()

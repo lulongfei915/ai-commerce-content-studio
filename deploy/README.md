@@ -32,7 +32,7 @@ release exec -T worker celery -A app.entrypoints.worker:celery_app inspect ping
 
 ## 联合备份与恢复
 
-1. 记录写入冻结时刻，停 `edge`、`scheduler`、`api` 与 `worker`，确认无其他数据库或桶写入方。用 `umask 077` 创建备份目录。使用带凭据保护的 MySQL 客户端配置，制作包含 binlog 坐标的 `mysql.sql`。
+1. 记录写入冻结时刻，停 `edge`、`scheduler`、`api`、`worker`、`worker-video` 与 `worker-audio`，确认无其他数据库或桶写入方。用 `umask 077` 创建备份目录。使用带凭据保护的 MySQL 客户端配置，制作包含 binlog 坐标的 `mysql.sql`。
 2. 用备份账号及同一套数据库、对象配置运行 `python -m app.entrypoints.recovery capture <目录>`。命令需要 `PAID_CALLS_PAUSED=true`，保存现存对象的版本 ID、大小和 SHA-256，同时校验就绪媒体均已入包。将目录加密后存入隔离备份位置并监视作业退出状态。按留存计划维护 MySQL binlog 和对象版本。
 3. 准备空的隔离库、已开启版本保护的空桶和空 Redis。使用目标配置及 `PAID_CALLS_PAUSED=true` 运行 `recovery restore <目录>` 校验备份并恢复对象，然后导入同目录的 `mysql.sql`。运行 `recovery verify <目录>` 对比数据库行、归档引用和对象 SHA-256。开始升级或其他数据写入前完成该比较。
 4. 如需恢复到全量备份之后的时间，按记录的坐标应用连续 binlog，同时选择该时间点对应的对象版本。对这一目标时间点重新核对业务行、引用和对象哈希。共享库单租户场景在隔离库恢复，按已确认的租户映射回灌。
