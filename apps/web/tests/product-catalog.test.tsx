@@ -47,6 +47,9 @@ test('keeps the card brief and opens the full editable record from the photo', a
 
   const [card, draftCard] = await screen.findAllByRole('article');
   expect(within(card).getByRole('heading', { name: product.name })).toBeVisible();
+  expect(within(card).getByRole('img', { name: '商品实拍' })).toHaveAttribute(
+    'src', expect.stringContaining('/photo/preview?detailed=true'),
+  );
   expect(within(card).getByText(product.sku)).toBeVisible();
   expect(card).not.toHaveTextContent(/鞋服|米白|已确认/);
   expect(draftCard).not.toHaveTextContent(/待完善|尚未填写规格/);
@@ -104,7 +107,7 @@ test('shows legacy color, specs and shared evidence in the details and keeps all
   fireEvent.click(screen.getByRole('button', { name: '查看实拍 2' }));
   expect(screen.getByRole('img', { name: '低帮运动鞋实拍 2' })).toHaveAttribute(
     'src',
-    expect.stringContaining('/side/'),
+    expect.stringContaining('/side/preview?detailed=true'),
   );
   fireEvent.click(screen.getByRole('button', { name: '用此商品创作' }));
   expect(onStart).toHaveBeenCalledOnce();

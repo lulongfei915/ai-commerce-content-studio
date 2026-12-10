@@ -73,7 +73,7 @@ export function ProductCatalog({
               onClick={(event) => openDetails(event, product)}
             >
               <CardPreviewImage
-                src={product.photos[0] && photoPreviewUrl(product.id, product.photos[0].file_id)}
+                src={product.photos[0] && photoPreviewUrl(product.id, product.photos[0].file_id, true)}
                 alt="商品实拍"
                 emptyLabel="暂无实拍"
                 loading="lazy"

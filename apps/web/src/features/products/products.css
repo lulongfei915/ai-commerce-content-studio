@@ -27,8 +27,8 @@
 }
 .products-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(0, min(252px, 100%)));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--product-column-min, 220px)), 1fr));
+  gap: 14px;
 }
 .product-card {
   display: flex;
@@ -543,9 +543,12 @@
   font-weight: 650;
 }
 @media (max-width: 700px) {
-  .products-page,
-  .products-grid {
+  .products-page {
     gap: 14px;
+  }
+  .products-grid {
+    --product-column-min: 136px;
+    gap: 10px;
   }
   .products-heading h2 {
     font-size: 22px;
@@ -569,9 +572,6 @@
   }
 }
 @media (max-width: 460px) {
-  .products-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .new-product-photos:not(.is-empty) {
     --product-photo-size: 60px;
   }

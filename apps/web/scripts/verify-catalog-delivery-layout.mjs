@@ -86,9 +86,12 @@ async function checkResultColumns(grid, cards, columns) {
   const firstRow = boxes.filter((box) => box.y === boxes[0].y);
   expect(firstRow).toHaveLength(columns);
   for (const box of boxes) expect(box.width).toBeCloseTo(boxes[0].width, 0);
-  const gridBox = await grid.boundingBox();
+  const contentRight = await grid.evaluate((element) => (
+    element.getBoundingClientRect().left + element.clientLeft + element.clientWidth
+    - parseFloat(getComputedStyle(element).paddingRight)
+  ));
   const last = firstRow.at(-1);
-  expect(last.x + last.width).toBeCloseTo(gridBox.x + gridBox.width - 2, 0);
+  expect(last.x + last.width).toBeCloseTo(contentRight, 0);
 }
 
 async function checkImage(frame, width, dimensions) {
@@ -119,6 +122,7 @@ async function checkCatalog(page, width, height) {
   await expect(cards).toHaveCount(4);
   const covers = await cards.locator('.product-cover').all();
   const first = await checkImage(covers[0], width);
+  await expect(covers[0].getByRole('img')).toHaveAttribute('src', /detailed=true/);
   await checkSquare(cards.first(), width);
   await checkImage(covers[1], width);
   await expect(covers[2]).toContainText('暂无实拍');
@@ -126,17 +130,24 @@ async function checkCatalog(page, width, height) {
   for (const cover of covers.slice(2)) {
     expect((await checkSquare(cover, width)).height).toBe(first.height);
   }
+  const grid = page.locator('.products-grid');
+  const columnCount = () => grid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length);
   if (width >= 1280) {
-    const boxes = await Promise.all((await cards.all()).map((card) => card.boundingBox()));
-    expect(boxes[0].width).toBeGreaterThanOrEqual(240);
-    expect(boxes[0].width).toBeLessThanOrEqual(260);
-    expect(boxes[0].y).toBe(boxes[1].y);
+    const expand = page.getByRole('button', { name: '展开侧栏' });
+    await expect.poll(columnCount).toBe(width === 1600 ? 6 : 5);
+    await expand.click();
+    await expect.poll(columnCount).toBe(width === 1600 ? 5 : 4);
+    if (width === 1280) await checkResultColumns(grid, cards, 4);
+    await page.getByRole('button', { name: '收起侧栏' }).click();
+    await expect.poll(columnCount).toBe(width === 1600 ? 6 : 5);
     const actions = await Promise.all((await cards.getByRole('button', { name: '用此商品制作' }).all())
       .map((button) => button.boundingBox()));
     expect(actions[0].y).toBe(actions[1].y);
     await page.setViewportSize({ width, height: 520 });
     expect((await covers[0].boundingBox()).height).toBe(first.height);
     await page.setViewportSize({ width, height });
+  } else {
+    await checkResultColumns(grid, cards, 2);
   }
   await expect(cards.nth(1).getByRole('heading')).toHaveAttribute('title', portrait.name);
   await expect(covers[0]).toBeInViewport({ ratio: 1 });

@@ -47,7 +47,7 @@ export function ProductDetails({ product, category, onClose, onEdit, onStart }: 
               <div className="product-detail-cover">
                 {photo ? (
                   <img
-                    src={photoPreviewUrl(product.id, photo.file_id)}
+                    src={photoPreviewUrl(product.id, photo.file_id, true)}
                     alt={`${product.name}实拍 ${photoIndex + 1}`}
                   />
                 ) : (
