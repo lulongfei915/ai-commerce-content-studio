@@ -27,8 +27,9 @@ import { CanvasPanelContent } from './CanvasPanelContent';
 import { CanvasReferenceMode } from './CanvasReferenceMode';
 import { AddChoices, CanvasTools, ToolButton, type AddKind } from './CanvasTools';
 import type { Canvas, CanvasNode, Positions, Viewport } from './api';
-import { audioPath, writeCanvasNode, type AudioNode, type NodeAction } from './api';
+import { audioPath, createTextNode, writeCanvasNode, type AudioNode, type NodeAction } from './api';
 import { CanvasAudioResults, type AudioValues } from './CanvasAudio';
+import { CanvasTextEditor } from './CanvasTextEditor';
 import { canHideResult, canvasBatchRemoval, canvasNodeRemoval, isCanvasTypingTarget } from './canvasNodeRemoval';
 import {
   defaultPositions,
@@ -171,9 +172,9 @@ function Board(props: BoardProps) {
       downloads,
     } : undefined,
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     setNodes((current) => {
-      // Keep React Flow's measurements so refreshed nodes and their edges stay visible.
+      // Apply graph changes before paint and retain measurements for surviving nodes.
       const previous = new Map(current.map((node) => [node.id, node]));
       return modelNodes.map((node) => {
         const prior = previous.get(node.id);
@@ -225,6 +226,10 @@ function Board(props: BoardProps) {
   const camera = useCanvasCamera(flow, focused, saveCamera);
 
   function open(node: CanvasNode, after?: () => void) {
+    if (node.media === 'text') {
+      clearPanel(after);
+      return;
+    }
     if (node.kind === 'creation' && !editable) return;
     void setPanel({ kind: node.kind === 'creation' ? 'edit' : 'preview', id: node.id }, () => {
       if (node.kind === 'creation' && node.media !== 'audio') onSelect(node.source_id);
@@ -255,7 +260,7 @@ function Board(props: BoardProps) {
       setFocused(node.id);
       if (target instanceof HTMLElement) target.focus({ preventScroll: true });
     };
-    if (linking && node.data.kind === 'creation') connect(linking, node.id);
+    if (linking && node.data.kind === 'creation' && node.data.media !== 'text') connect(linking, node.id);
     else if (node.data.kind === 'creation') open(node.data, select);
     else clearPanel(select);
   }
@@ -352,6 +357,16 @@ function Board(props: BoardProps) {
     });
     const position = menu?.position;
     setMenu(undefined);
+    if (kind === 'text') {
+      void setPanel(undefined, undefined, {
+        run: async () => {
+          const created = await createTextNode(task.id, token);
+          addPosition(`creation:${created.id}`, position);
+          await reload();
+        },
+      });
+      return;
+    }
     const productId = sku || (task.products.length === 1 ? task.products[0].id : '');
     openAdd({ kind, point, position, origin }, productId);
   }
@@ -440,7 +455,10 @@ function Board(props: BoardProps) {
   const removalOptions = {
     ...props, taskId: task.id,
     audioNodes,
-    onDiscardAudio: (node: AudioNode) => editAudio(node.id, node.version),
+    onDiscardAudio: (node: AudioNode) => {
+      props.onDiscard(node.id);
+      editAudio(node.id, node.version);
+    },
     locked: pickingReference || moving || Boolean(panel && panel.kind !== 'edit'),
     setPanel, refresh: refreshAfter, clearSelection: () => {
       setNodeSelection();
@@ -477,7 +495,23 @@ function Board(props: BoardProps) {
   const allowImageRemoval = editable && !removalOptions.locked &&
     !selection.length && !menu && !editing && !mediaPreview;
   const videoPreviewAllowed = canPreviewVideo(session);
+  const canRenameNodes = editable && task.status !== 'archived';
+  const renameDisabled = busy || moving || pickingReference || Boolean(linking || menu || mediaPreview) ||
+    layout.state !== 'saved';
   const interactiveNodes = executionNodes.map((node): FlowNode => {
+    if (canRenameNodes && !node.hidden) {
+      node = { ...node, data: { ...node.data, rename: {
+        disabled: renameDisabled,
+        save: async (name) => {
+          onBusy(true);
+          try {
+            await changeNode(node, { kind: 'rename', name });
+          } finally {
+            onBusy(false);
+          }
+        },
+      } } };
+    }
     if (node.data.kind === 'creation') {
       const id = node.id;
       node = { ...node, data: { ...node.data, selectedOutput: selectedOutputs[id],
@@ -494,6 +528,13 @@ function Board(props: BoardProps) {
         user={session.user_id} manage={session.permissions.includes('manage')}
         play={videoPreviewAllowed} download={session.permissions.includes('download')}
         onRefresh={async () => { await reload(); }} /> } };
+    }
+    if (node.data.text) {
+      node = { ...node, data: { ...node.data, textEditor: <CanvasTextEditor
+        node={node.data.source_id} content={node.data.text} task={task.id} token={token}
+        editable={editable && task.status !== 'archived'}
+        suspended={busy || moving || pickingReference || Boolean(linking)}
+        reload={reload} /> } };
     }
     if (node.data.media === 'video') {
       node = { ...node, data: { ...node.data, canPlayVideo: videoPreviewAllowed } };
@@ -663,6 +704,7 @@ function Board(props: BoardProps) {
         ref={stage}
         tabIndex={-1}
         onKeyDownCapture={(event) => {
+          if (event.target instanceof Element && event.target.closest('.canvas-node-rename, .canvas-node-title')) return;
           if (selection.length && !isCanvasTypingTarget(event.target) &&
             !event.nativeEvent.isComposing && !event.metaKey && !event.ctrlKey && !event.altKey) {
             if (event.key === 'Escape' && !menu && !mediaPreview && !busy) {
@@ -831,7 +873,7 @@ function Board(props: BoardProps) {
               </NodeToolbar>
             )}
           </ReactFlow>
-          {!visibleIds.size && !menu && panel?.kind !== 'results' && editable && (
+          {!visibleIds.size && !menu && editable && (
             <AddChoices start onChoose={chooseAdd} disabled={busy} hasRemoved={Boolean(removed.length)}
               empty={sku && task.products.length > 1 && canvas.nodes.length > 0
                 ? <span>当前 SKU 暂无节点 <button type="button" onClick={() => filterSku('')}>查看全部 SKU</button></span>

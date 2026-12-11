@@ -1,4 +1,4 @@
-import { CheckOutlined, CloseOutlined, InboxOutlined, PictureOutlined, SendOutlined, SoundOutlined, VideoCameraOutlined } from '@ant-design/icons';
+import { CheckOutlined, CloseOutlined, FileTextOutlined, InboxOutlined, PictureOutlined, SendOutlined, SoundOutlined, VideoCameraOutlined } from '@ant-design/icons';
 import { useRef, useState } from 'react';
 import { canPreviewVideo, type Session } from '../auth/session';
 import { actionError } from '../creation/api';
@@ -13,6 +13,7 @@ const mediaDetails = {
   image: { label: '图片', Icon: PictureOutlined },
   video: { label: '视频', Icon: VideoCameraOutlined },
   audio: { label: '音频', Icon: SoundOutlined },
+  text: { label: '文本', Icon: FileTextOutlined },
 };
 
 function itemLabel({ data }: FlowNode) {
@@ -99,8 +100,9 @@ export function CanvasNodeList({
             : undefined;
           const ready = Boolean(run || (output ?? data).previewable);
           const editing = editingId === id ? rename : undefined;
-          const thumbnail = data.media === 'audio'
-            ? <span className="reference-thumbnail"><SoundOutlined aria-hidden="true" /></span>
+          const Icon = mediaDetails[data.media].Icon;
+          const thumbnail = data.media === 'audio' || data.media === 'text'
+            ? <span className="reference-thumbnail"><Icon aria-hidden="true" /></span>
             : <ReferenceThumbnail video={data.media === 'video'} src={media?.preview ?? data.preview} />;
           return (
             <li key={id} data-node-id={id} data-active={active === id || undefined}

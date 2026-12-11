@@ -17,8 +17,8 @@ from app.shared.studio_errors import reject
 
 from .audio import ACTIVE as AUDIO_ACTIVE
 from .audio import task_audio
-from .models import CanvasLayout, CanvasViewport
-from .schemas import CanvasEdge, CanvasNode, CanvasView, LayoutView, ViewportView
+from .models import CanvasLayout, CanvasTextNode, CanvasViewport
+from .schemas import CanvasEdge, CanvasNode, CanvasView, LayoutView, TextNodeContent, ViewportView
 
 
 def layout_view(row: CanvasLayout | None) -> LayoutView:
@@ -261,6 +261,16 @@ def project(
         )
         for node in audio
     )
+    nodes.extend(
+        CanvasNode(
+            id=f"creation:{node.id}", kind="creation", source_id=node.id, label="生成文本",
+            media="text", status="ready" if node.answer else "draft",
+            text=TextNodeContent.model_validate(node, from_attributes=True),
+        )
+        for node in db.scalars(select(CanvasTextNode).where(
+            CanvasTextNode.tenant_id == tenant, CanvasTextNode.task_id == task_id,
+        ).order_by(CanvasTextNode.id))
+    )
     by_id = {node.id: node for node in nodes}
     for point in layout.positions:
         edit = edits.get(point.id, {})
@@ -313,7 +323,8 @@ def check_positions(canvas: CanvasView, previous: LayoutView) -> None:
             }
             and node.id not in referenced
         )
-        if not (failed_result or (node.kind == "creation" and node.submitted)):
+        hideable_creation = node.kind == "creation" and (node.submitted or node.media == "text")
+        if not (failed_result or hideable_creation):
             reject("positions", "canvas_node_not_hideable")
     for identifier in added:
         node = nodes[identifier]

@@ -10,6 +10,16 @@ import './canvas.css';
 
 const CanvasPage = lazy(loadCanvasPage);
 
+function withoutDiscardedNodes(canvas: Canvas, discarded: ReadonlySet<string>): Canvas {
+  return {
+    ...canvas,
+    nodes: canvas.nodes.filter((node) => !discarded.has(node.id)),
+    edges: canvas.edges.filter((edge) => !discarded.has(edge.source) && !discarded.has(edge.target)),
+    creations: canvas.creations.filter((draft) => !discarded.has(`creation:${draft.id}`)),
+    audio_nodes: canvas.audio_nodes?.filter((audio) => !discarded.has(`creation:${audio.id}`)),
+  };
+}
+
 export function CanvasWorkspace({ onMerge, initial, ...props }: CanvasProps & {
   onMerge: (drafts: Canvas['creations']) => void;
   initial?: CanvasPrefetch;
@@ -19,6 +29,7 @@ export function CanvasWorkspace({ onMerge, initial, ...props }: CanvasProps & {
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
   const entry = useRef(initial);
+  const discardedNodes = useRef(new Set<string>());
   const refreshCanvas = useRef<ReturnType<typeof canvasReads>>();
   const markReady = useCallback(() => setReady(true), []);
   const load = useCallback(() => refreshCanvas.current?.(true) ??
@@ -35,8 +46,10 @@ export function CanvasWorkspace({ onMerge, initial, ...props }: CanvasProps & {
       }, controller.signal,
       (updated) => {
         entry.current = undefined;
-        setCanvas(updated);
-        onMerge(updated.creations);
+        const discarded = discardedNodes.current;
+        const graph = discarded.size ? withoutDiscardedNodes(updated, discarded) : updated;
+        setCanvas(graph);
+        onMerge(graph.creations);
         setError('');
       },
       (cause) => {
@@ -129,13 +142,10 @@ export function CanvasWorkspace({ onMerge, initial, ...props }: CanvasProps & {
             }}
             onReady={markReady}
             onDiscard={(id) => {
-              const nodeId = `creation:${id}`;
-              setCanvas((current) => current && ({
-                ...current,
-                nodes: current.nodes.filter((node) => node.id !== nodeId),
-                edges: current.edges.filter((edge) => edge.target !== nodeId),
-                creations: current.creations.filter((draft) => draft.id !== id),
-              }));
+              // An in-flight canvas read may still contain the deleted draft.
+              const discarded = discardedNodes.current;
+              discarded.add(`creation:${id}`);
+              setCanvas((current) => current && withoutDiscardedNodes(current, discarded));
               props.onDiscard(id);
             }}
           />

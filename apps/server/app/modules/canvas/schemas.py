@@ -46,13 +46,19 @@ class ViewportView(ViewportPoint):
     version: int
 
 
+class TextNodeContent(BaseModel):
+    question: str
+    answer: str
+    version: int
+
+
 class CanvasNode(BaseModel):
     id: str
     kind: Literal["creation", "upload", "case", "result"]
     source_id: str
     label: str
     display_name: str | None = None
-    media: Literal["image", "video", "audio"]
+    media: Literal["image", "video", "audio", "text"]
     product_id: str | None = None
     source_creation_id: str | None = None
     file_id: str | None = None
@@ -66,6 +72,7 @@ class CanvasNode(BaseModel):
     referenceable: bool = False
     execution_id: str | None = None
     submitted: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
+    text: TextNodeContent | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class CanvasEdge(BaseModel):

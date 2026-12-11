@@ -98,14 +98,9 @@
 .workspace .canvas-audio-player-controls button:is(:hover, :focus-visible) {
   background: var(--color-accent-selected);
 }
-.canvas-node:has(.canvas-audio-player) {
-  width: 220px;
-  border-color: transparent;
-  background: transparent;
-}
-.canvas-node:has(.canvas-audio-player) > :is(.canvas-node-heading, .canvas-node-meta) {
+.canvas-generation-node .canvas-audio-player-heading {
   display: none;
 }
-.canvas-audio-results:has(.canvas-audio-player) {
-  padding: 0;
+.canvas-generation-node .canvas-audio-results:has(.canvas-audio-player) {
+  padding: 6px;
 }

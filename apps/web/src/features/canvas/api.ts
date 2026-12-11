@@ -10,11 +10,19 @@ export type AudioNode = Schema['AudioNodeView'];
 export type AudioRun = Schema['AudioRunView'];
 export type AudioEdit = Schema['AudioNodeEdit'];
 export type AudioParameters = Required<Schema['AudioParameters']>;
+export type TextNodeContent = Schema['TextNodeContent'];
 
 const path = (task: string) => `/tasks/${encodeURIComponent(task)}/canvas`;
 const canvasReadTimeoutMs = 15000;
 export const audioPath = (task: string, node?: string) =>
   `${path(task)}/audio${node ? `/${encodeURIComponent(node)}` : ''}`;
+
+export const createTextNode = (task: string, token: string) =>
+  apiWrite<Schema['TextNodeCreated']>(`${path(task)}/text`, token);
+
+export function generateText(task: string, node: string, token: string, body: Schema['TextGenerationRequest']) {
+  return apiWrite<TextNodeContent>(`${path(task)}/text/${encodeURIComponent(node)}/generate`, token, body);
+}
 
 export function audioContent(task: string, node: string, run: string, download = false) {
   return `${apiPrefix}${audioPath(task, node)}/runs/${encodeURIComponent(run)}/content${download ? '?download=true' : ''}`;

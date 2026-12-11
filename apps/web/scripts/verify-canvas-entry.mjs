@@ -703,6 +703,78 @@ async function checkNodeList(browser, width) {
   }
 }
 
+async function checkDraftRemoval(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 740 } });
+  const audio = { ...node, id: 'creation:audio', kind: 'creation', media: 'audio',
+    status: 'draft', source_id: 'audio', label: '音频生成' };
+  let layout = { positions: [
+    { id: node.id, x: 70, y: 80 }, { id: audio.id, x: 420, y: 120 },
+  ], version: 1 };
+  const flow = page.locator('.react-flow__viewport');
+  const audioNode = flow.locator('[data-id="creation:audio"]');
+  const editor = page.getByRole('dialog', { name: audio.label });
+  const staleRead = gate();
+  const freshRead = gate();
+  let staleStarted = false;
+  let freshStarted = false;
+  let requests = 0;
+  let deleted = false;
+  try {
+    await openList(page, 3, async route => {
+      const read = ++requests;
+      const snapshot = {
+        nodes: deleted ? [node] : [node, audio], edges: [], creations: [],
+        audio_nodes: deleted ? [] : [{
+          id: 'audio', product_id: product.id, version: 1, prompt: '', runs: [],
+          parameters: { model: 'seed-audio-1.5', output_format: 'wav', sample_rate: 44100 },
+        }],
+        viewport: savedViewport, layout,
+      };
+      if (read === 2) {
+        staleStarted = true;
+        await staleRead.promise;
+      } else if (read === 3) {
+        freshStarted = true;
+        await freshRead.promise;
+      }
+      return route.fulfill({ json: snapshot });
+    });
+    await page.route('**/canvas/audio/audio?*', route => {
+      expect(route.request().method()).toBe('DELETE');
+      deleted = true;
+      return route.fulfill({ status: 204 });
+    });
+    await page.route('**/canvas/layout', route => {
+      const { expected_version, positions } = route.request().postDataJSON();
+      expect(expected_version).toBe(layout.version);
+      layout = { positions, version: layout.version + 1 };
+      return route.fulfill({ json: layout });
+    });
+    await enter(page, '画布');
+    await audioNode.click();
+    await expect(editor).toBeVisible();
+    await expect(flow).not.toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 44, 69)');
+    await page.evaluate(() => window.dispatchEvent(new window.Event('online')));
+    await expect.poll(() => staleStarted).toBe(true);
+    await audioNode.press('Delete');
+    await expect(audioNode).toHaveCount(0, { timeout: 2000 });
+    await expect(editor).toHaveCount(0);
+    await expect(flow).toHaveCSS('transform', 'matrix(0.75, 0, 0, 0.75, 44, 69)');
+    await expect(flow.locator('[data-id="upload:sample"]')).toBeVisible();
+    staleRead.resolve();
+    await expect.poll(() => freshStarted).toBe(true);
+    await expect(audioNode).toHaveCount(0);
+    const refreshed = page.waitForResponse(response => response.url().endsWith('/canvas'));
+    freshRead.resolve();
+    await refreshed;
+    await expect(audioNode).toHaveCount(0);
+  } finally {
+    staleRead.resolve();
+    freshRead.resolve();
+    await page.close();
+  }
+}
+
 function waveFixture() {
   const rate = 8000;
   const wave = Buffer.alloc(44 + rate * 4);
@@ -751,7 +823,7 @@ async function checkAudioPlayer(browser, width) {
     });
     await enter(page, '画布');
     const player = page.locator('.canvas-audio-player');
-    await expect(player.getByText('音频节点 1')).toBeVisible();
+    await expect(page.locator('.canvas-generation-node .canvas-node-heading').getByText('音频节点 1')).toBeVisible();
     await expect(player.getByLabel('总时长')).toHaveText('00:02');
     const bars = player.locator('.canvas-audio-waveform-bars > span');
     await expect.poll(() => bars.evaluateAll(items => new Set(items.map(bar => bar.style.height)).size))
@@ -926,10 +998,90 @@ async function checkBatchRemoval(browser) {
   }
 }
 
+async function checkInlineNodeRename(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 740 }, deviceScaleFactor: 1.5 });
+  const nodes = [
+    { ...node, id: 'creation:image', source_id: 'image', kind: 'creation', media: 'image', label: '图片生成', status: 'draft' },
+    { ...node, id: 'creation:video', source_id: 'video', kind: 'creation', media: 'video', label: '视频生成', status: 'draft' },
+    { ...node, id: 'creation:audio', source_id: 'audio', kind: 'creation', media: 'audio', label: '音频生成', status: 'draft' },
+  ];
+  const layout = { version: 1, positions: nodes.map(({ id }, index) => ({ id, x: 255 + index * 235, y: 242 })) };
+  const writes = [];
+  let failNext = false;
+  try {
+    await openList(page, 3, route => route.fulfill({
+      json: { nodes, edges: [], creations: [], viewport: { ...savedViewport, zoom: 1 }, layout },
+    }), {
+      canvasWrite: (route, path) => {
+        const entry = nodes.find(({ id }) => path.endsWith(encodeURIComponent(id)));
+        expect(entry).toBeTruthy();
+        expect(route.request().method()).toBe('PATCH');
+        const { expected_version, name } = route.request().postDataJSON();
+        expect(expected_version).toBe(layout.version);
+        if (failNext) {
+          failNext = false;
+          layout.version++;
+          return route.fulfill({ status: 409, json: { detail: 'version_conflict' } });
+        }
+        writes.push(entry.id);
+        entry.display_name = name;
+        layout.version++;
+        return route.fulfill({ status: 204 });
+      },
+    });
+    await enter(page, '画布');
+    const title = name => page.getByRole('button', { name: `重命名节点：${name}` });
+    const field = page.getByRole('textbox', { name: '节点名称' });
+    await title('图片生成').click();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('图片生成');
+    expect(await field.evaluate(input => [input.selectionStart, input.selectionEnd])).toEqual([0, 4]);
+    await field.fill('  商品主图  ');
+    if (screenshotDirectory) await page.screenshot({ path: join(screenshotDirectory, '01-inline-node-rename.png') });
+    await field.press('Enter');
+    await expect(title('商品主图')).toBeFocused();
+
+    await title('视频生成').click();
+    await field.fill('取消本次修改');
+    await field.press('Escape');
+    await expect(title('视频生成')).toBeFocused();
+    expect(writes).toEqual(['creation:image']);
+    await title('视频生成').click();
+    await field.fill('商品展示视频');
+    failNext = true;
+    await page.getByRole('button', { name: '保存名称' }).click();
+    await expect(page.locator('.canvas-node-rename').getByRole('alert')).toContainText('画布已同步');
+    await expect(field).toHaveValue('商品展示视频');
+    await field.press('Enter');
+    await expect(title('商品展示视频')).toBeFocused();
+
+    await title('音频节点 1').click();
+    await field.fill('产品解说配音');
+    await page.getByRole('button', { name: '保存名称' }).click();
+    await expect(title('产品解说配音')).toBeFocused();
+    expect(writes).toEqual(['creation:image', 'creation:video', 'creation:audio']);
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const restoreCanvas = page.getByRole('navigation', { name: '工作区' }).getByRole('button', { name: '画布', exact: true });
+    await expect(restoreCanvas.or(title('商品主图'))).toBeVisible();
+    if (await restoreCanvas.isVisible()) await restoreCanvas.click();
+    const names = ['商品主图', '商品展示视频', '产品解说配音'];
+    for (const name of names) await expect(title(name)).toBeVisible();
+    await page.getByRole('button', { name: '节点列表', exact: true }).click();
+    const list = page.getByRole('dialog', { name: '节点列表' });
+    for (const name of names) await expect(list.getByText(name, { exact: true })).toBeVisible();
+    if (screenshotDirectory) await page.screenshot({ path: join(screenshotDirectory, '02-renamed-nodes.png') });
+  } finally {
+    await page.close();
+  }
+}
+
 if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
+  const inlineRename = () => checkInlineNodeRename(browser);
   const actions = [
+    inlineRename,
     () => checkNodeList(browser, 1280), () => checkNodeList(browser, 320),
     () => checkAudioPlayer(browser, 1280), () => checkAudioPlayer(browser, 320),
   ];
@@ -938,12 +1090,15 @@ try {
   const criticalPath = () => checkEntryCriticalPath(browser);
   const timeout = () => checkCanvasTimeout(browser);
   const viewport = () => checkViewportFallback(browser);
-  const checks = process.argv.includes('--save-feedback-only') ? saveFeedback
+  const draftRemoval = () => checkDraftRemoval(browser);
+  const checks = process.argv.includes('--draft-removal-only') ? [draftRemoval]
+    : process.argv.includes('--inline-rename-only') ? [inlineRename]
+    : process.argv.includes('--save-feedback-only') ? saveFeedback
     : process.argv.includes('--timeout-only') ? [timeout]
     : process.argv.includes('--critical-path-only') ? [criticalPath]
     : process.argv.includes('--viewport-only') ? [viewport]
     : process.argv.includes('--batch-only') ? [batch] : process.argv.includes('--actions-only') ? actions : [
-    ...actions, ...saveFeedback,
+    ...actions, ...saveFeedback, draftRemoval,
     batch, criticalPath, timeout, viewport,
     () => checkNodeDrag(browser), () => checkRemovedNode(browser),
     () => checkResultPreview(browser, 1280), () => checkResultPreview(browser, 320),

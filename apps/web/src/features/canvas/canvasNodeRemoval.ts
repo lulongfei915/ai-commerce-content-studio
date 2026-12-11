@@ -36,7 +36,7 @@ function nodeRemovalRules(
     : undefined;
   const audio = node?.kind === 'creation' && node.media === 'audio'
     ? audioNodes?.find((item) => item.id === node.source_id) : undefined;
-  const submitted = Boolean(node?.kind === 'creation' && (node.submitted ||
+  const submitted = Boolean(node?.kind === 'creation' && (node.media === 'text' || node.submitted ||
     audio?.runs.length ||
     canvas.nodes.some((item) => item.source_creation_id === node.source_id)));
   const hideResult = Boolean(node && canHideResult(node, canvas));
@@ -87,7 +87,10 @@ export function canvasNodeRemoval(options: Options) {
         return target?.prompt ? `${label} · ${target.prompt.slice(0, 32)}` : label;
       });
       const affected = labels.length ? `\n下游引用仍会保留：\n${labels.map((label) => `• ${label}`).join('\n')}` : '';
-      if (!window.confirm(`从画布移除此生成节点？作品和生成记录会保留，可在「恢复已移除节点」中找回。${affected}`)) return;
+      const confirmation = node.media === 'text'
+        ? '从画布移除此文本节点？可在「恢复已移除节点」中找回。'
+        : `从画布移除此生成节点？作品和生成记录会保留，可在「恢复已移除节点」中找回。${affected}`;
+      if (!window.confirm(confirmation)) return;
       void setPanel(undefined, () => {
         layout.save(movePositions(layout.value, [{ id: node.id, x: point.x, y: point.y, hidden: true }]));
         clearSelection();
@@ -98,11 +101,11 @@ export function canvasNodeRemoval(options: Options) {
         if (audio) onDiscardAudio?.(audio);
         if (remainingPositions.length !== layout.value.length) layout.save(remainingPositions);
         clearSelection();
+        void refresh();
       }, {
         discardEdits: true,
         run: async () => {
           await discardDraft(taskId, session.csrf_token, draft, audio);
-          await refresh();
         },
       });
     } else if (canRemoveAsset) {

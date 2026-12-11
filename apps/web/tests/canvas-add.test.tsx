@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { Canvas } from '../src/features/canvas/api';
@@ -35,8 +35,9 @@ afterEach(() => {
 });
 
 function fixture(products = [cup], purposes: Draft['purpose'][] = ['detail'], canvas = emptyCanvas,
-  { manage = false, download = false, onOpenCases }: {
+  { manage = false, download = false, onOpenCases, onReload, canCreate = true }: {
     manage?: boolean; download?: boolean; onOpenCases?: () => void;
+    onReload?: () => Promise<Canvas>; canCreate?: boolean;
   } = {}) {
   const onCreate = vi.fn(async () => undefined);
   const positions = products.flatMap((product) => purposes.map((purpose) => ({
@@ -44,6 +45,12 @@ function fixture(products = [cup], purposes: Draft['purpose'][] = ['detail'], ca
   }))) as Task['positions'];
   function CanvasFixture() {
     const [busy, setBusy] = useState(false);
+    const [currentCanvas, setCanvas] = useState(canvas);
+    async function reload() {
+      const next = await (onReload?.() ?? Promise.resolve(canvas));
+      setCanvas(next);
+      return next;
+    }
     return (
       <CanvasPage
         task={{ id: 'task', name: '新品', status: 'active', version: 1, products, positions }}
@@ -52,11 +59,11 @@ function fixture(products = [cup], purposes: Draft['purpose'][] = ['detail'], ca
           user_id: 'person', email: 'studio@example.test',
           tenant: { id: 'company', slug: 'studio', name: 'Studio' },
           role: manage ? 'admin' : 'designer',
-          permissions: ['view', 'create', ...(manage ? ['manage' as const] : []), ...(download ? ['download' as const] : [])],
+          permissions: ['view', ...(canCreate ? ['create' as const] : []), ...(manage ? ['manage' as const] : []), ...(download ? ['download' as const] : [])],
           csrf_token: 'csrf-test',
         }}
         active="" drafts={[]} edits={{}} busy={busy} onBusy={setBusy}
-        canvas={canvas} reload={async () => canvas} onReferenceSaved={noop} onReady={noop}
+        canvas={currentCanvas} reload={reload} onReferenceSaved={noop} onReady={noop}
         onSaved={noop} onSelect={noop} onEdit={noop} onDiscard={noop}
         onSpatialDirty={noop} onCreate={onCreate} onOpenCases={onOpenCases}
       />
@@ -85,7 +92,46 @@ test('an empty canvas offers the four generation entries in order', async () => 
   expect(start.getAllByRole('button').map((button) => button.textContent)).toEqual([
     '生成文本', '图片生成', '视频生成', '音频生成',
   ]);
-  expect(start.getByRole('button', { name: '生成文本' })).toBeDisabled();
+  expect(start.getByRole('button', { name: '生成文本' })).toBeEnabled();
+});
+
+test('a text node submits its question and shows the saved model answer in the node', async () => {
+  let canvas = emptyCanvas;
+  const blank = { question: '', answer: '', version: 1 };
+  const generated = { question: '写一句杯子卖点', answer: '轻盈随行，冷热都好喝。', version: 2 };
+  const node = {
+    id: 'creation:text-one', kind: 'creation', source_id: 'text-one',
+    media: 'text', label: '生成文本', status: 'draft', previewable: false, referenceable: false,
+  } as const;
+  const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path.endsWith('/canvas/text')) {
+      canvas = { ...emptyCanvas, nodes: [{ ...node, text: blank }] };
+      return Response.json({ id: node.source_id }, { status: 201 });
+    }
+    if (path.endsWith('/canvas/text/text-one/generate')) {
+      expect(JSON.parse(String(init?.body))).toEqual({ question: generated.question, expected_version: 1 });
+      if (fetch.mock.calls.filter(([url]) => url.endsWith('/generate')).length === 1) {
+        return Response.json({ detail: 'text_generation_failed' }, { status: 502 });
+      }
+      canvas = { ...emptyCanvas, nodes: [{ ...node, status: 'ready', text: generated }] };
+      return Response.json(generated);
+    }
+    return Response.json({ version: 2 });
+  });
+  vi.stubGlobal('fetch', fetch);
+  fixture([], [], emptyCanvas, { onReload: async () => canvas });
+
+  fireEvent.click(await screen.findByRole('button', { name: '生成文本' }));
+  const textNode = within(await screen.findByTestId('rf__node-creation:text-one'));
+  const question = textNode.getByLabelText('问题');
+  const generate = textNode.getByText('生成回答');
+  expect(generate).toBeDisabled();
+  fireEvent.change(question, { target: { value: generated.question } });
+  fireEvent.click(generate);
+  expect(await textNode.findByText('模型未返回可用回答，请重试。')).toBeInTheDocument();
+  expect(question).toHaveValue(generated.question);
+  fireEvent.click(generate);
+  await waitFor(() => expect(textNode.getByLabelText('模型回答')).toHaveValue(generated.answer));
 });
 
 test('an image node inherits the only image purpose in the delivery scope', async () => {
@@ -239,6 +285,14 @@ test('the empty node list shows a decorative icon and no add action', async () =
   expect(panel.queryByRole('button', { name: '添加节点' })).not.toBeInTheDocument();
 });
 
+test('the canvas start choices stay visible when the node list opens on hover', async () => {
+  fixture();
+  const list = await screen.findByRole('button', { name: '节点列表' });
+  fireEvent.pointerOver(list, { pointerType: 'mouse' });
+  expect(await screen.findByRole('dialog', { name: '节点列表' })).toBeVisible();
+  expect(screen.getByRole('group', { name: '开始创作' })).toBeVisible();
+});
+
 test('the independent node list toggles without changing the hand tool mode', async () => {
   const result: Canvas['nodes'][number] = {
     id: 'result:output', kind: 'result', source_id: 'output', product_id: 'cup',
@@ -314,4 +368,62 @@ test('the material picker displays product context without repeating the SKU sel
   expect(within(picker).getByText('001 · 咖啡杯')).toBeInTheDocument();
   expect(within(picker).queryByRole('combobox')).not.toBeInTheDocument();
   expect(picker).toHaveAttribute('aria-modal', 'false');
+});
+
+test('image, video and audio drafts use the same generation frame', async () => {
+  const canvas: Canvas = {
+    ...emptyCanvas,
+    nodes: (['image', 'video', 'audio'] as const).map((media) => ({
+      id: `creation:${media}`, kind: 'creation', source_id: media, product_id: cup.id,
+      media, status: 'draft', label: media, previewable: false, referenceable: false,
+    })),
+  };
+  fixture([cup], ['detail', 'video'], canvas);
+  await screen.findByText('音频节点 1', { selector: 'b' });
+  const nodes = document.querySelectorAll('.canvas-generation-node');
+  expect(nodes).toHaveLength(3);
+  for (const node of nodes) {
+    expect(node.querySelector('.canvas-node-heading')).toHaveTextContent('草稿');
+    expect(node.querySelector('.canvas-node-media')).toBeInTheDocument();
+    expect(node.querySelector('.canvas-node-meta')).not.toBeInTheDocument();
+  }
+});
+
+
+test('clicking a canvas title renames the node and refreshes the node list', async () => {
+  const image: Canvas['nodes'][number] = {
+    id: 'creation:image', kind: 'creation', source_id: 'image', product_id: cup.id,
+    media: 'image', status: 'draft', label: '图片生成', previewable: false, referenceable: false,
+  };
+  const canvas = { ...emptyCanvas, nodes: [image] };
+  const writes = vi.fn();
+  vi.stubGlobal('fetch', async (url: string, options?: RequestInit) => {
+    if (options?.method === 'PATCH') {
+      writes(url, JSON.parse(String(options.body)));
+      return new Response(null, { status: 204 });
+    }
+    return Response.json(emptyCanvas);
+  });
+  fixture([cup], ['main'], canvas, { onReload: async () => ({
+    ...canvas, nodes: [{ ...image, display_name: '商品海报' }],
+    layout: { ...canvas.layout, version: 2 },
+  }) });
+  const node = await screen.findByTestId('rf__node-creation:image');
+  // jsdom cannot measure a React Flow node.
+  node.style.visibility = 'visible';
+  fireEvent.click(within(node).getByRole('button', { name: '重命名节点：图片生成' }));
+  const field = screen.getByRole('textbox', { name: '节点名称' }) as HTMLInputElement;
+  expect(field).toHaveFocus();
+  expect(field.selectionEnd).toBe('图片生成'.length);
+  fireEvent.change(field, { target: { value: '  商品海报  ' } });
+  fireEvent.submit(field.closest('form')!);
+  const renamed = await screen.findByRole('button', { name: '重命名节点：商品海报' });
+  expect(writes).toHaveBeenCalledTimes(1);
+  expect(writes).toHaveBeenCalledWith('/api/v1/tasks/task/canvas/nodes/creation%3Aimage', {
+    expected_version: 1, name: '商品海报',
+  });
+  expect(renamed).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: '节点列表' }));
+  const list = await screen.findByRole('dialog', { name: '节点列表' });
+  expect(within(list).getByText('商品海报')).toBeVisible();
 });

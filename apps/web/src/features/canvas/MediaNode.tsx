@@ -11,8 +11,9 @@ import { uploadedImagePreview } from './api';
 import { inlineMediaSelection, type FlowNode } from './graph';
 import { CanvasImageActivity } from './CanvasImageActivity';
 import { CanvasVideoResults } from './CanvasVideoResults';
+import { CanvasNodeTitle } from './CanvasNodeTitle';
 import { statusLabel } from './status';
-import { activeImageStatuses } from '../creation/useImageExecution';
+import { activeImageStatuses, executionStatus } from '../creation/useImageExecution';
 
 type MediaSize = { width: number; height: number };
 
@@ -86,10 +87,13 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
   const results = inlineMediaSelection(data);
   const [loaded, setLoaded] = useState<{ url: string; size: MediaSize }>();
   const [imageActionsDismissed, setImageActionsDismissed] = useState(false);
-  const imageDraft = kind === 'creation' && media === 'image';
-  const videoDraft = kind === 'creation' && media === 'video';
-  const inlineMedia = Boolean(data.audioResults || (videoDraft &&
-    (data.videoResults?.length || data.imageJob || data.syncIssue || activeImageStatuses.has(status))));
+  const generation = kind === 'creation';
+  const imageDraft = generation && media === 'image';
+  const videoDraft = generation && media === 'video';
+  const textDraft = generation && media === 'text';
+  const showVideoResults = videoDraft && Boolean(
+    data.videoResults?.length || data.imageJob || data.syncIssue || activeImageStatuses.has(status),
+  );
   const imageActive = imageDraft && (activeImageStatuses.has(status) ||
     data.imageJob?.outputs.some((output) => activeImageStatuses.has(output.status)));
   const imageAsset = kind !== 'creation' && media === 'image' && Boolean(preview);
@@ -119,34 +123,43 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
   const context = [sku, data.purpose].filter(Boolean).join(' · ');
   const version = kind === 'result' ? source_version : file_version;
   const title = [inlineResult?.node.label ?? label, context, imageAsset ? state : ''].filter(Boolean).join(' · ');
-  const imageClass = imageDraft ? ' canvas-image-node' : imageAsset ? ' canvas-image-asset' : '';
+  const frameClass = generation ? ' canvas-generation-node' : imageAsset ? ' canvas-image-asset' : '';
   const displayLabel = data.display_name ?? (imageUrl ? data.imageLabel ?? label : label);
   const metadata = [sku ?? (kind === 'case' ? '案例' : '素材'), data.purpose, version ? `V${version}` : '']
     .filter(Boolean).join(' · ');
+  const outputs = videoDraft ? data.imageJob?.outputs : undefined;
+  const videoOutput = video
+    ? outputs?.find(({ id }) => id === video.source_id)
+    : outputs?.find((output) => activeImageStatuses.has(output.status)) ?? outputs?.[0];
+  const generationState = videoOutput
+    ? executionStatus('video', videoOutput)
+    : (videoDraft && video ? statusLabel[video.status] ?? video.status : state);
   const nodeMenu = Boolean(data.nodeMenu || (image && actions) || videoDetails);
   const content = (
-    <div className={`canvas-node canvas-node-${kind}${imageClass}${imageUrl ? ' canvas-image-present' : ''}${videoUrl ? ' canvas-video-present' : ''}${inlineMedia ? ' canvas-node-inline-media' : ''}`}
+    <div className={`canvas-node canvas-node-${kind}${frameClass}${textDraft ? ' canvas-text-node' : ''}${imageUrl ? ' canvas-image-present' : ''}${videoUrl ? ' canvas-video-present' : ''}`}
       data-canvas-node-menu={nodeMenu || undefined}
       data-image-actions-dismissed={imageAsset && imageActionsDismissed || undefined}
       onClick={imageAsset ? () => setImageActionsDismissed(true) : undefined}
       onMouseLeave={imageAsset ? () => setImageActionsDismissed(false) : undefined}
       style={frameWidth ? { width: frameWidth } : undefined}>
-      {kind === 'creation' && media !== 'audio' && (
+      {generation && (media === 'image' || media === 'video') && (
         <Handle id="input" type="target" position={Position.Left} isConnectable={isConnectable} />
       )}
       {kind === 'result' && (
         <Handle id="origin" type="target" position={Position.Top} isConnectable={false} />
       )}
       <div className="canvas-node-heading">
-        {media === 'audio' ? <SoundOutlined aria-hidden="true" /> : media === 'video'
+        {textDraft ? <FileTextOutlined aria-hidden="true" /> : media === 'audio' ? <SoundOutlined aria-hidden="true" /> : media === 'video'
           ? <VideoCameraOutlined aria-hidden="true" /> : <PictureOutlined aria-hidden="true" />}
-        <b title={imageDraft || imageAsset ? title : label}>{displayLabel}</b>
+        <CanvasNodeTitle label={displayLabel} title={generation || imageAsset ? title : label} rename={data.rename} />
         {dimensions && <span className="canvas-image-node-status">{dimensions.width} × {dimensions.height}</span>}
-        {imageDraft && !imageUrl && !imageActive && <span className="canvas-image-node-status">{state}</span>}
+        {generation && !textDraft && !imageUrl && !imageActive && (!data.audioResults || status === 'saved') &&
+          <span className="canvas-image-node-status" role={videoDraft ? "status" : undefined}>{generationState}</span>}
       </div>
-      {data.audioResults ?? <div className="canvas-node-media" style={ratio ? { aspectRatio: ratio } : undefined}>
+      {textDraft ? data.textEditor : <div className="canvas-node-media" style={ratio ? { aspectRatio: ratio } : undefined}
+        data-audio-player={data.audioResults ? true : undefined}>
         {data.linkedReference && <span className="canvas-node-linked">已引用</span>}
-        {imageUrl ? (
+        {data.audioResults ?? (imageUrl ? (
           <img key={imageUrl} loading="lazy" draggable={false} src={imageUrl}
             alt={inlineResult ? '生成图片' : ''}
             onLoad={({ currentTarget: img }) => {
@@ -170,17 +183,17 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
             {media === 'audio' ? <SoundOutlined /> : media === 'video' ? <VideoCameraOutlined />
               : imageDraft ? <PictureFilled /> : <PictureOutlined />}
           </span>
-        )}
+        ))}
         {inlineResult && <ImageResultControls {...results} />}
         {imageDraft && <CanvasImageActivity data={data} />}
       </div>}
-      {videoDraft && inlineMedia && <CanvasVideoResults data={data} metadata={metadata} results={results} />}
-      {!imageDraft && !imageAsset && !(videoDraft && inlineMedia) && <div className="canvas-node-meta">
+      {showVideoResults && <CanvasVideoResults data={data} output={videoOutput} results={results} />}
+      {!generation && !imageAsset && <div className="canvas-node-meta">
         <span>{metadata}</span>
         <span>{state}</span>
       </div>}
-      {media === 'audio' ? null : kind === 'creation' ? (
-        <Handle id="output" type="source" position={imageDraft ? Position.Right : Position.Bottom}
+      {media === 'audio' || textDraft ? null : kind === 'creation' ? (
+        <Handle id="output" type="source" position={Position.Right}
           isConnectable={false} />
       ) : (
         <Handle
@@ -199,7 +212,7 @@ export const MediaNode = memo(function MediaNode({ data, isConnectable }: NodePr
     </div>
   );
   // Keep the player mounted when a canvas tool temporarily disables the menu.
-  if (!nodeMenu && !videoUrl) return content;
+  if (!nodeMenu && !videoUrl && !data.rename) return content;
   return (
     <Dropdown disabled={!nodeMenu} trigger={['contextMenu']} autoFocus overlayClassName="studio-canvas-menu"
       menu={{

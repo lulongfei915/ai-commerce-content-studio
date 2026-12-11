@@ -355,15 +355,11 @@
   padding: 3px 7px;
   font-size: 10px;
 }
-.canvas-node-inline-media .canvas-node-meta,
-.canvas-video-present .canvas-node-meta {
-  position: static;
-}
 .canvas-media-symbol {
   font-size: 32px;
   color: var(--color-icon-subtle);
 }
-.canvas-background .canvas-image-node.canvas-node {
+.canvas-background .canvas-generation-node.canvas-node {
   display: block;
   background: var(--color-surface);
   border-color: var(--color-border);
@@ -372,16 +368,16 @@
 .canvas-background .react-flow__node:is(.canvas-focused, .selected) > .canvas-node {
   box-shadow: 0 0 0 calc(1px / var(--canvas-zoom, 1)) var(--canvas-selection-color);
 }
-.canvas-background .react-flow__node:focus-visible > .canvas-image-node.canvas-node {
+.canvas-background .react-flow__node:focus-visible > .canvas-generation-node.canvas-node {
   outline: 1px dashed var(--color-focus);
   outline-offset: 3px;
 }
-:is(.canvas-image-node, .canvas-image-asset) .canvas-node-heading {
+:is(.canvas-generation-node, .canvas-image-asset) .canvas-node-heading {
   width: 100%;
   justify-content: flex-start;
   color: var(--color-text-secondary);
 }
-:is(.canvas-image-node, .canvas-image-asset) .canvas-node-heading b {
+:is(.canvas-generation-node, .canvas-image-asset) .canvas-node-heading b {
   font-weight: 500;
 }
 .canvas-node-heading .canvas-image-node-status {
@@ -446,7 +442,7 @@
 .canvas-background .canvas-image-asset .react-flow__handle.connectable:hover {
   background: var(--canvas-accent);
 }
-.canvas-image-node .canvas-node-media {
+.canvas-generation-node .canvas-node-media {
   position: relative;
   height: auto;
   aspect-ratio: 16 / 9;
@@ -556,7 +552,7 @@
 .canvas-stage[data-reference-mode] :is(.canvas-inline-controls, .canvas-media-actions) {
   display: none;
 }
-.canvas-image-node .canvas-node-media:has(.canvas-image-activity) .canvas-media-symbol {
+.canvas-generation-node .canvas-node-media:has(.canvas-image-activity) .canvas-media-symbol {
   visibility: hidden;
 }
 .canvas-image-activity {
@@ -629,15 +625,22 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.canvas-image-node:not(.canvas-image-present) .canvas-node-heading {
+.canvas-generation-node:not(.canvas-image-present) .canvas-node-heading {
   padding: 0;
   font-size: 10px;
 }
-.canvas-image-node .canvas-media-symbol {
+.canvas-generation-node .canvas-node-media[data-audio-player] {
+  aspect-ratio: auto;
+  min-height: 110px;
+}
+.canvas-generation-node .canvas-node-media[data-audio-player] > * {
+  width: 100%;
+}
+.canvas-generation-node .canvas-media-symbol {
   color: var(--color-icon-subtle);
   font-size: 24px;
 }
-.canvas-background .canvas-image-node.canvas-node .react-flow__handle {
+.canvas-background .canvas-generation-node.canvas-node .react-flow__handle {
   display: grid;
   place-items: center;
   width: 14px;
@@ -646,13 +649,13 @@
   background: var(--canvas-ground);
   color: var(--color-text-secondary);
 }
-.canvas-background .canvas-image-node .react-flow__handle-left {
+.canvas-background .canvas-generation-node .react-flow__handle-left {
   left: -10px;
 }
-.canvas-background .canvas-image-node .react-flow__handle-right {
+.canvas-background .canvas-generation-node .react-flow__handle-right {
   right: -10px;
 }
-.canvas-image-node .react-flow__handle::after {
+.canvas-generation-node .react-flow__handle::after {
   content: '';
   width: 4px;
   height: 4px;
@@ -660,7 +663,7 @@
   background: currentColor;
   opacity: 0.65;
 }
-.canvas-background .canvas-image-node .react-flow__handle.connectable:is(:hover, .connectingto) {
+.canvas-background .canvas-generation-node .react-flow__handle.connectable:is(:hover, .connectingto) {
   border-color: var(--color-focus);
   background: var(--color-accent-selected);
   color: var(--color-focus);
@@ -882,4 +885,81 @@
   .canvas-panel-editor .creative-reference-actions {
     margin-left: 0;
   }
+}
+
+.workspace .canvas-node-heading .canvas-node-title {
+  display: flex;
+  min-width: 0;
+  min-height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.workspace .canvas-node-heading .canvas-node-title:not([aria-disabled='true']):hover {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.workspace .canvas-node-title[aria-disabled='true'] { cursor: inherit; }
+.canvas-node-heading:has(.canvas-node-rename) {
+  width: 100%;
+  gap: 4px;
+}
+.canvas-node-heading:has(.canvas-node-rename) .canvas-image-node-status {
+  display: none;
+}
+.canvas-node-rename {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 118px;
+  gap: 2px;
+  padding: 1px 2px 1px 5px;
+  border: 1px solid var(--color-focus);
+  border-radius: 5px;
+  background: var(--color-surface-overlay);
+  color: var(--color-text-primary);
+}
+.workspace .canvas-node-rename input {
+  flex: 1;
+  min-height: 21px;
+  width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  outline: none;
+}
+.workspace .canvas-node-rename button {
+  display: grid;
+  flex: 0 0 21px;
+  place-items: center;
+  min-height: 21px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+.workspace .canvas-node-rename button:enabled:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+.canvas-node-rename > p[role='alert'] {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  width: max-content;
+  max-width: 215px;
+  margin: 0;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--color-surface-overlay);
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
 }

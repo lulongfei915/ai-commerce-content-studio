@@ -26,10 +26,12 @@ from .node_routes import router as node_router
 from .preview import preview_file
 from .schemas import CanvasView, LayoutEdit, LayoutView, ViewportEdit, ViewportView
 from .service import check_positions, layout_view, needs_position_validation, project
+from .text_routes import router as text_router
 
 router = APIRouter(prefix="/tasks/{task_id}/canvas", tags=["画布"])
 router.include_router(audio_router)
 router.include_router(node_router)
+router.include_router(text_router)
 
 
 @router.get("")

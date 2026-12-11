@@ -1,0 +1,45 @@
+.canvas-background .canvas-generation-node.canvas-text-node {
+  width: 252px;
+}
+
+.canvas-text-editor {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.canvas-text-editor label {
+  display: grid;
+  gap: 4px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.canvas-text-editor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--canvas-border);
+  border-radius: 6px;
+  background: var(--work-surface, var(--color-surface));
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: none;
+}
+
+.canvas-text-editor textarea:focus-visible {
+  outline: 2px solid var(--color-text-secondary);
+  outline-offset: 1px;
+}
+
+.canvas-text-editor button {
+  justify-self: end;
+}
+
+.canvas-text-editor p {
+  margin: 0;
+  font-size: 12px;
+}

@@ -556,6 +556,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/canvas/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Text */
+        post: operations["create_text_api_v1_tasks__task_id__canvas_text_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/canvas/text/{node_id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Text */
+        post: operations["generate_text_api_v1_tasks__task_id__canvas_text__node_id__generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/canvas": {
         parameters: {
             query?: never;
@@ -2232,7 +2266,7 @@ export interface components {
              * Media
              * @enum {string}
              */
-            media: "image" | "video" | "audio";
+            media: "image" | "video" | "audio" | "text";
             /** Product Id */
             product_id?: string | null;
             /** Source Creation Id */
@@ -2265,6 +2299,7 @@ export interface components {
             execution_id?: string | null;
             /** Submitted */
             submitted?: true | null;
+            text?: components["schemas"]["TextNodeContent"] | null;
         };
         /** CanvasView */
         CanvasView: {
@@ -3893,6 +3928,27 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** TextGenerationRequest */
+        TextGenerationRequest: {
+            /** Expected Version */
+            expected_version: number;
+            /** Question */
+            question: string;
+        };
+        /** TextNodeContent */
+        TextNodeContent: {
+            /** Question */
+            question: string;
+            /** Answer */
+            answer: string;
+            /** Version */
+            version: number;
+        };
+        /** TextNodeCreated */
+        TextNodeCreated: {
+            /** Id */
+            id: string;
+        };
         /** TimeNote */
         TimeNote: {
             /** Start */
@@ -5350,6 +5406,73 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_text_api_v1_tasks__task_id__canvas_text_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextNodeCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_text_api_v1_tasks__task_id__canvas_text__node_id__generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextGenerationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextNodeContent"];
+                };
             };
             /** @description Validation Error */
             422: {

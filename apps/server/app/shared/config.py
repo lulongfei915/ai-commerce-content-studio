@@ -7,6 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_ARK_VIDEO_MODEL = "doubao-seedance-2-0-260128"
 DEFAULT_ARK_PROMPT_MODEL = "doubao-seed-2-1-pro-260915"
+DEFAULT_ARK_TEXT_MODEL = "deepseek-v4-1-flash-261017"
 
 
 def shared_workbench(settings: dict[str, object]) -> bool:
@@ -65,6 +66,7 @@ class Settings(BaseSettings):
     video_provider_slots: int | None = Field(default=None, gt=0)
     ark_vision_model: str = ""
     ark_prompt_model: str = DEFAULT_ARK_PROMPT_MODEL
+    ark_text_model: str = DEFAULT_ARK_TEXT_MODEL
     assistance_budget_unlimited: bool = False
     assistance_ceiling_cents: int = Field(default=0, ge=0)
 

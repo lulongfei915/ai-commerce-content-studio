@@ -1249,7 +1249,7 @@ try {
     }
     const hintBox = await hint.boundingBox();
     await expect(entries).toHaveText(['生成文本', '图片生成', '视频生成', '音频生成']);
-    await expect(entries.first()).toBeDisabled();
+    await expect(entries.first()).toBeEnabled();
     const firstEntry = await entries.first().boundingBox();
     for (const entry of await entries.all()) {
       const bounds = await entry.boundingBox();

@@ -5,6 +5,7 @@ import {
   CompressOutlined,
   DownOutlined,
   FileImageOutlined,
+  FileTextOutlined,
   HistoryOutlined,
   SoundOutlined,
   PlusOutlined,
@@ -20,10 +21,11 @@ import { Tooltip } from 'antd';
 import { useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import type { SaveState } from './useVersionedSave';
 
-export type AddKind = 'photos' | 'image' | 'video' | 'audio' | 'cases' | 'upload' | 'results' | 'restore';
+export type AddKind = 'photos' | 'text' | 'image' | 'video' | 'audio' | 'cases' | 'upload' | 'results' | 'restore';
 
 const Icon = {
   photos: CameraOutlined,
+  text: FileTextOutlined,
   image: FileImageOutlined,
   video: VideoCameraOutlined,
   audio: SoundOutlined,
@@ -33,6 +35,7 @@ const Icon = {
 };
 const labels = {
   photos: '选择商品实拍',
+  text: '生成文本',
   image: '图片生成',
   video: '视频生成',
   audio: '音频生成',
@@ -108,11 +111,7 @@ export function AddChoices({
           {empty ?? <><SendOutlined className="canvas-select-icon" aria-hidden="true" /><span>双击画布，添加节点</span></>}
         </div>
         <div className="canvas-start-choices">
-          <button type="button" disabled title="文本生成暂未开放" aria-description="文本生成暂未开放">
-            <CanvasStartIcon kind="text" />
-            生成文本
-          </button>
-          {(['image', 'video', 'audio'] as const).map((kind) => option(kind, <CanvasStartIcon kind={kind} />))}
+          {(['text', 'image', 'video', 'audio'] as const).map((kind) => option(kind, <CanvasStartIcon kind={kind} />))}
         </div>
         {hasRemoved && <div className="canvas-start-restore">{option('restore')}</div>}
       </div>
@@ -127,6 +126,7 @@ export function AddChoices({
     >
       {editable && <div className="canvas-menu-group">
         <span>新建节点</span>
+        {option('text')}
         {option('image')}
         {option('video')}
         {option('audio')}

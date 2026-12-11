@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import JSON, ForeignKey, ForeignKeyConstraint, String, Text, UniqueConstraint
+from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.modules.identity.models import new_id
@@ -70,3 +71,17 @@ class CanvasAudioRun(Base):
     result_url: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(String(80))
     file_id: Mapped[str | None] = mapped_column(ForeignKey("private_files.id"))
+
+
+class CanvasTextNode(Base):
+    __tablename__ = "canvas_text_nodes"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id", "task_id"], ["tasks.tenant_id", "tasks.id"]),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(String(36))
+    task_id: Mapped[str] = mapped_column(String(36), index=True)
+    question: Mapped[str] = mapped_column(Text, default="")
+    answer: Mapped[str] = mapped_column(Text().with_variant(LONGTEXT(), "mysql"), default="")
+    version: Mapped[int] = mapped_column(default=1)

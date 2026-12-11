@@ -7,10 +7,12 @@ import type { ImageExecution } from '../creation/useImageExecution';
 import { activeImageStatuses } from '../creation/useImageExecution';
 import type { Canvas, CanvasNode, Positions } from './api';
 import { nodePreview } from './api';
+import type { CanvasNodeRename } from './CanvasNodeTitle';
 import { purposeLabel, type Task } from '../tasks/api';
 
 export type FlowNode = Node<CanvasNode & {
   sku?: string;
+  rename?: CanvasNodeRename;
   purpose?: string;
   preview?: string;
   imageLabel?: string;
@@ -30,6 +32,7 @@ export type FlowNode = Node<CanvasNode & {
   };
   syncIssue?: boolean;
   audioResults?: ReactNode;
+  textEditor?: ReactNode;
   imageActions?: {
     preview: (node: CanvasNode) => void;
     details: (node: CanvasNode) => void;
