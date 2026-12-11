@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>提示词专家 · 桌面设计评审</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root { color-scheme: dark; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; background: #111; color: #f2f2f2; }
+    body { margin: 0; }
+    .review-bar { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; padding: 14px 20px; border-bottom: 1px solid #333; background: #191919; }
+    h1 { margin: 0 8px 0 0; font-size: 16px; }
+    [role="group"] { display: flex; gap: 4px; flex-wrap: wrap; }
+    button, a { font: inherit; color: #ddd; }
+    button { min-height: 34px; padding: 4px 10px; background: #222; border: 1px solid #3c3c3c; border-radius: 6px; cursor: pointer; }
+    button[aria-pressed="true"] { color: #fff; background: #414141; border-color: #666; }
+    a { text-underline-offset: 3px; }
+    .review-body { display: grid; justify-items: start; padding: 16px 20px 24px; overflow: auto; }
+    .review-scale { color: #bdbdbd; font-size: 12px; }
+    .frame-box { position: relative; overflow: hidden; outline: 1px solid #3c3c3c; border-radius: 8px; background: #141414; }
+    iframe { position: absolute; inset: 0 auto auto 0; display: block; border: 0; transform-origin: top left; }
+  </style>
+</head>
+<body>
+  <header class="review-bar">
+    <h1>提示词专家 · 桌面设计稿</h1>
+    <div role="group" aria-label="分辨率">
+      <button type="button" data-profile="desktop" aria-pressed="false">1920 × 1200</button>
+      <button type="button" data-profile="retina" aria-pressed="true">2560 × 1600</button>
+    </div>
+    <div role="group" aria-label="页面状态">
+      <button type="button" data-scene="setup" aria-pressed="true">未选任务</button>
+      <button type="button" data-scene="task-steamer" aria-pressed="false">已选 SKU</button>
+      <button type="button" data-scene="single" aria-pressed="false">已生成结果</button>
+    </div>
+    <div role="group" aria-label="预览比例">
+      <button type="button" data-scale="fit" aria-pressed="true">适合窗口</button>
+      <button type="button" data-scale="native" aria-pressed="false">100% 原尺寸</button>
+    </div>
+    <output class="review-scale" id="scale-label"></output>
+    <a id="open-screen" href="设计图/桌面适配/2560x1600-Retina-整屏-未选任务.png" target="_blank" rel="noopener">打开 16:10 整屏稿</a>
+    <a id="open-stage" href="设计图/桌面适配/2560x1600-Retina-未选任务.png" target="_blank" rel="noopener">打开网页原始 PNG</a>
+    <a id="live-stage" href="desktop-stage.html#setup" target="_blank" rel="noopener">用当前窗口打开</a>
+  </header>
+  <main class="review-body">
+    <div class="frame-box">
+      <iframe title="提示词专家界面" src="desktop-stage.html#setup"></iframe>
+    </div>
+  </main>
+  <script>
+    const frameBox = document.querySelector('.frame-box');
+    const frame = document.querySelector('iframe');
+    const reviewBody = document.querySelector('.review-body');
+    const openScreen = document.querySelector('#open-screen');
+    const openStage = document.querySelector('#open-stage');
+    const liveStage = document.querySelector('#live-stage');
+    const profiles = {
+      desktop: { width: 1920, height: 1200, file: '1920x1200', screen: '1920x1200', description: '1× 模拟视口' },
+      retina: { width: 1280, height: 595, file: '2560x1600-Retina', screen: '2560x1600-Retina-整屏', description: '按截图估算 · PNG 2×' },
+    };
+    let profile = profiles.retina;
+    let scene = 'setup';
+    let scaleMode = 'fit';
+    const sceneLabels = { setup: '未选任务', 'task-steamer': '已选SKU', single: '已生成结果' };
+    const scaleLabel = document.querySelector('#scale-label');
+
+    function fit() {
+      const { width, height, file, screen, description } = profile;
+      const { paddingLeft, paddingRight } = getComputedStyle(reviewBody);
+      const available = reviewBody.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+      const scale = scaleMode === 'native' ? 1 : Math.min(1, available / width);
+      frame.style.width = width + 'px';
+      frame.style.height = height + 'px';
+      frame.style.transform = 'scale(' + scale + ')';
+      frameBox.style.width = Math.floor(width * scale) + 'px';
+      frameBox.style.height = Math.floor(height * scale) + 'px';
+      scaleLabel.textContent = '网页视口 ' + width + ' × ' + height + ' CSS px · ' +
+        description + ' · 预览 ' + Math.round(scale * 100) + '%';
+      openScreen.href = '设计图/桌面适配/' + screen + '-' + sceneLabels[scene] + '.png';
+      openStage.hidden = file === screen;
+      openStage.href = '设计图/桌面适配/' + file + '-' + sceneLabels[scene] + '.png';
+      liveStage.href = 'desktop-stage.html#' + scene;
+    }
+
+    document.querySelector('.review-bar').addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      for (const option of button.parentElement.querySelectorAll('button')) {
+        option.setAttribute('aria-pressed', String(option === button));
+      }
+      if (button.dataset.profile) {
+        profile = profiles[button.dataset.profile];
+        fit();
+      }
+      if (button.dataset.scale) {
+        scaleMode = button.dataset.scale;
+        fit();
+      }
+      if (button.dataset.scene) {
+        scene = button.dataset.scene;
+        frame.src = 'desktop-stage.html#' + scene;
+        fit();
+      }
+    });
+
+    new ResizeObserver(fit).observe(reviewBody);
+    fit();
+  </script>
+</body>
+</html>
