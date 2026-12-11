@@ -2,16 +2,9 @@ import { useEffect, useState } from 'react';
 
 import { imageModelLabel, loadCapabilities } from './api';
 import type { Capabilities, ImageModelOption, Parameters } from './api';
+import { imageQualityLabels } from './imageOptions';
 
 const providerLabels = { ark: '火山方舟', 'gpt-image': 'GPT Image' };
-const qualityLabels: Record<string, string> = {
-  auto: '自动',
-  low: '低',
-  medium: '中',
-  high: '高',
-  xhigh: '超高',
-  max: '最高',
-};
 
 function sizeKey(size: Pick<Parameters, 'ratio' | 'resolution'>) {
   return `${size.ratio}/${size.resolution}`;
@@ -132,10 +125,12 @@ export function ParametersFields({
             onChange={(event) => onChange({ ...value, quality: event.target.value })}
           >
             {value.quality && !model.qualities.includes(value.quality) && (
-              <option value={value.quality} disabled>{value.quality}（不可用）</option>
+              <option value={value.quality} disabled>
+                {imageQualityLabels[value.quality] ?? value.quality}（旧设置）
+              </option>
             )}
             {model.qualities.map((quality) => (
-              <option key={quality} value={quality}>{qualityLabels[quality] ?? quality}</option>
+              <option key={quality} value={quality}>{imageQualityLabels[quality] ?? quality}</option>
             ))}
           </select>
         </label>

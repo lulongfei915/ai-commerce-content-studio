@@ -44,6 +44,38 @@ def gpt_settings(monkeypatch):
     return settings
 
 
+def test_tested_image_presets_and_legacy_draft_validation(client, db, gpt_settings, monkeypatch):
+    names = ("gpt-image-2", "gpt-image-2.5-sunburst", "gpt-image-2.6-sunburst")
+    monkeypatch.setattr(gpt_settings, "itaiapi_image_models", ",".join(names))
+    expected = {
+        "1:1": ((1024, 1024), (2048, 2048)),
+        "3:4": ((864, 1152), (1536, 2048)),
+        "4:3": ((1152, 864), (2048, 1536)),
+        "9:16": ((720, 1280), (1440, 2560)),
+        "16:9": ((1280, 720), (2560, 1440)),
+    }
+    headers, product, _, task = setup_task(client, db)
+    models = client.get(f"{API}/creation-capabilities").json()["models"]
+    assert [model["model"] for model in models if model["provider"] == "gpt-image"] == list(names)
+    for model in models[1:]:
+        assert model["qualities"] == ["low", "medium", "high"]
+        assert [(s["ratio"], s["resolution"], s["width"], s["height"]) for s in model["sizes"]] == [
+            (ratio, resolution, width, height)
+            for ratio, pairs in expected.items()
+            for resolution, (width, height) in zip(("1K", "2K"), pairs, strict=True)
+        ]
+
+    old = {**PARAMETERS, "model": names[1], "quality": "xhigh"}
+    draft = create_draft(client, headers, task, product, entry="canvas", parameters=old)
+    path = f"{API}/creations/{draft['id']}"
+    assert client.get(f"{path}/readiness").json() == {"issues": []}
+    new = {**old, "ratio": "9:16", "resolution": "1K", "quality": "high"}
+    draft = create_draft(
+        client, headers, task, product, entry="canvas", primary=False, parameters=new,
+    )
+    assert draft["parameters"] == new
+
+
 def test_capabilities_and_draft_validation(client, db, gpt_settings):
     headers, product, _, task = setup_task(client, db)
     path = f"{API}/tasks/{task['id']}/creations"
@@ -53,8 +85,8 @@ def test_capabilities_and_draft_validation(client, db, gpt_settings):
     assert set(by_provider) == {"ark", "gpt-image"}
     model = by_provider["gpt-image"]
     assert model["model"] == "gpt-image-2"
-    assert {"low", "medium", "high", "auto"} <= set(model["qualities"])
-    assert {"ratio": "3:4", "resolution": "1.5K", "width": 1152, "height": 1536} in model["sizes"]
+    assert model["qualities"] == ["low", "medium", "high"]
+    assert {"ratio": "3:4", "resolution": "1K", "width": 864, "height": 1152} in model["sizes"]
     for field, value in (("quality", "max"), ("resolution", "4K"), ("model", "gpt-image-2.6")):
         response = client.post(path, headers=headers, json={
             **body, "parameters": {**PARAMETERS, field: value},
@@ -188,7 +220,7 @@ def test_worker_recovers_inline_object_after_interrupted_commit(client, db, gpt_
     assert output.status == "pending_review"
 
 
-@pytest.mark.parametrize("width,expected", [(1152, "pending_review"), (1254, "result_unavailable")])
+@pytest.mark.parametrize("width,expected", [(720, "pending_review"), (736, "result_unavailable")])
 def test_worker_keeps_gpt_result_on_archive_retry(
     client, db, monkeypatch, gpt_settings, width, expected
 ):
@@ -198,7 +230,8 @@ def test_worker_keeps_gpt_result_on_archive_retry(
     from app.modules.execution.runner import process
 
     headers, product, _, task = setup_task(client, db)
-    draft = create_draft(client, headers, task, product, parameters=PARAMETERS)
+    parameters = {**PARAMETERS, "ratio": "9:16", "resolution": "1K", "quality": "high"}
+    draft = create_draft(client, headers, task, product, parameters=parameters)
     draft = add_product_photo_reference(client, headers, draft, product["photos"][0])
     path = f"{API}/creations/{draft['id']}/executions"
     request = {"expected_version": draft["version"], "idempotency_key": "gpt"}
@@ -210,9 +243,9 @@ def test_worker_keeps_gpt_result_on_archive_retry(
     assert job["outputs"][0]["reserved_cents"] == 13
     snapshot = db.get(Execution, job["id"]).snapshot
     assert (snapshot["provider"], snapshot["model"], snapshot["size"], snapshot["quality"]) == (
-        "gpt-image", "gpt-image-2", "1152x1536", "low",
+        "gpt-image", "gpt-image-2", "720x1280", "high",
     )
-    image = png(width, 1536)
+    image = png(width, 1280)
     calls = []
 
     def handle(request):
@@ -262,5 +295,5 @@ def test_worker_keeps_gpt_result_on_archive_retry(
     else:
         state = client.get(f"{API}/executions/{job['id']}").json()["outputs"][0]
         assert state["error"] == "result_size_mismatch"
-        assert state["result_size"] == "1254x1536"
+        assert state["result_size"] == "736x1280"
         assert client.post(f"{API}/outputs/{identifier}/retry", headers=headers).status_code == 409

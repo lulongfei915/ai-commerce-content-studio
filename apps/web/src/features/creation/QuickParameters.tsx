@@ -5,15 +5,12 @@ import { ImageCountOptions } from './ImageCountOptions';
 import {
   imageModelLabel, loadCapabilities, type Capabilities, type DraftEdits,
 } from './api';
-import { selectableImageSizes } from './imageOptions';
+import { imageQualityLabels, selectableImageSizes } from './imageOptions';
 import { availableVideoModels, changeVideoModel, videoLabels, videoMaxDuration, videoRatios } from './videoOptions';
 import './quick-parameters.css';
 
 type Field = 'model' | 'specs' | 'count' | 'duration';
 type TargetSpec = { ratio: string; resolution: string };
-const qualityLabels: Record<string, string> = {
-  auto: '自动', low: '低', medium: '中', high: '高', xhigh: '超高', max: '最高',
-};
 const ratioLabel = (ratio: string) => ratio === 'adaptive' ? '自适应' : ratio;
 const resolutionLabel = (resolution: string) => resolution === '4k' ? '4K' : resolution;
 const composerModelLabel = (label: string) => label === 'gpt-image-2' ? 'GPT Image 2' : label;
@@ -208,7 +205,7 @@ export function QuickParameters({
               ?? selectableSizes.find((item) => item.ratio === ratio);
             if (next) onChange({ ...value, parameters: { ...parameters, ratio, resolution: next.resolution } });
           }} />
-          {size && !currentIsSelectable && (
+          {!currentIsSelectable && (
             <span className="quick-parameter-label">当前清晰度 · {parameters.resolution}</span>
           )}
           {resolutions.length > 0 && (
@@ -222,9 +219,14 @@ export function QuickParameters({
         </>
       ) : <span className="quick-parameter-label" role="status">当前模型无可用画面规格</span>}
       {size && <output className="quick-parameter-label">{size.width} × {size.height}</output>}
+      {model && parameters.quality && !model.qualities.includes(parameters.quality) && (
+        <span className="quick-parameter-label">
+          当前质量 · {imageQualityLabels[parameters.quality] ?? parameters.quality}
+        </span>
+      )}
       {model && model.qualities.length > 0 && (
         <ChoiceOptions options={model.qualities} value={parameters.quality ?? model.default_quality ?? ''}
-          label="生成质量" caption={(quality) => qualityLabels[quality] ?? quality}
+          label="生成质量" caption={(quality) => imageQualityLabels[quality] ?? quality}
           onChange={(quality) => onChange({ ...value, parameters: { ...parameters, quality } })} />
       )}
     </>;

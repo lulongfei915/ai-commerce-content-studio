@@ -41,19 +41,33 @@ SIZES: list[SizeOption] = [
 
 GPT_SIZES: list[SizeOption] = [
     {"ratio": "1:1", "resolution": "1K", "width": 1024, "height": 1024},
+    {"ratio": "1:1", "resolution": "2K", "width": 2048, "height": 2048},
+    {"ratio": "3:4", "resolution": "1K", "width": 864, "height": 1152},
+    {"ratio": "3:4", "resolution": "2K", "width": 1536, "height": 2048},
+    {"ratio": "4:3", "resolution": "1K", "width": 1152, "height": 864},
+    {"ratio": "4:3", "resolution": "2K", "width": 2048, "height": 1536},
+    {"ratio": "9:16", "resolution": "1K", "width": 720, "height": 1280},
+    {"ratio": "9:16", "resolution": "2K", "width": 1440, "height": 2560},
+    {"ratio": "16:9", "resolution": "1K", "width": 1280, "height": 720},
+    {"ratio": "16:9", "resolution": "2K", "width": 2560, "height": 1440},
+]
+LEGACY_GPT_SIZES: list[SizeOption] = [
+    {"ratio": "1:1", "resolution": "1K", "width": 1024, "height": 1024},
     {"ratio": "1:1", "resolution": "1.5K", "width": 1536, "height": 1536},
     {"ratio": "1:1", "resolution": "2K", "width": 2048, "height": 2048},
     {"ratio": "3:4", "resolution": "1.5K", "width": 1152, "height": 1536},
     {"ratio": "3:4", "resolution": "2K", "width": 1536, "height": 2048},
 ]
-GPT_QUALITIES = ("low", "medium", "high", "auto")
+GPT_TESTED_MODELS = {"gpt-image-2", "gpt-image-2.5-sunburst", "gpt-image-2.6-sunburst"}
+GPT_QUALITIES = ("low", "medium", "high")
+LEGACY_GPT_QUALITIES = (*GPT_QUALITIES, "auto")
 GPT_MODELS = {
-    "gpt-image-2": GPT_QUALITIES,
-    "gpt-image-2.6": GPT_QUALITIES,
-    "gpt-image-2.5-flare": (*GPT_QUALITIES, "xhigh", "max"),
-    "gpt-image-2.5-sunburst": (*GPT_QUALITIES, "xhigh", "max"),
-    "gpt-image-2.6-flare": (*GPT_QUALITIES, "xhigh", "max"),
-    "gpt-image-2.6-sunburst": (*GPT_QUALITIES, "xhigh", "max"),
+    "gpt-image-2": LEGACY_GPT_QUALITIES,
+    "gpt-image-2.6": LEGACY_GPT_QUALITIES,
+    "gpt-image-2.5-flare": (*LEGACY_GPT_QUALITIES, "xhigh", "max"),
+    "gpt-image-2.5-sunburst": (*LEGACY_GPT_QUALITIES, "xhigh", "max"),
+    "gpt-image-2.6-flare": (*LEGACY_GPT_QUALITIES, "xhigh", "max"),
+    "gpt-image-2.6-sunburst": (*LEGACY_GPT_QUALITIES, "xhigh", "max"),
 }
 
 
@@ -79,9 +93,11 @@ def image_models(settings: Settings) -> list[ImageModelOption]:
     for name in dict.fromkeys(part.strip() for part in settings.itaiapi_image_models.split(",")):
         qualities = GPT_MODELS.get(name)
         if qualities:
+            tested = name in GPT_TESTED_MODELS
             models.append({
-                "provider": "gpt-image", "model": name, "label": name, "sizes": GPT_SIZES,
-                "qualities": list(qualities), "default_quality": "low",
+                "provider": "gpt-image", "model": name, "label": name,
+                "sizes": GPT_SIZES if tested else LEGACY_GPT_SIZES,
+                "qualities": list(GPT_QUALITIES if tested else qualities), "default_quality": "low",
             })
     return models
 
@@ -96,9 +112,14 @@ def validate_parameters(
     )
     if option is None:
         reject("parameters.model", "model_unsupported")
-    if parameters.quality is not None and parameters.quality not in option["qualities"]:
+    sizes, qualities = option["sizes"], option["qualities"]
+    if parameters.provider == "gpt-image" and parameters.model in GPT_TESTED_MODELS:
+        # Saved drafts and execution snapshots can still use the previous parameters.
+        sizes = [*sizes, *LEGACY_GPT_SIZES]
+        qualities = list(GPT_MODELS[parameters.model])
+    if parameters.quality is not None and parameters.quality not in qualities:
         reject("parameters.quality", "quality_unsupported")
-    ratios = [size for size in option["sizes"] if size["ratio"] == parameters.ratio]
+    ratios = [size for size in sizes if size["ratio"] == parameters.ratio]
     if not ratios:
         reject("parameters.ratio", "ratio_unsupported")
     size = next((item for item in ratios if item["resolution"] == parameters.resolution), None)

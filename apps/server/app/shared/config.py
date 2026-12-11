@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     ark_timeout_seconds: float = 60.0
     itaiapi_api_key: SecretStr | None = None
     itaiapi_base_url: str = "https://xinapi.itaiapi.com/v1"
-    itaiapi_image_models: str = "gpt-image-2"
+    itaiapi_image_models: str = "gpt-image-2,gpt-image-2.6-sunburst,gpt-image-2.5-sunburst"
     itaiapi_timeout_seconds: float = Field(default=240.0, gt=0)
     itaiapi_image_ceiling_cents: int | None = Field(default=None, ge=0)
     image_budget_cents: int = Field(default=0, ge=0)
