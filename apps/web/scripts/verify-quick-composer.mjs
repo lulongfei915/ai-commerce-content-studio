@@ -139,7 +139,13 @@ try {
       ...(downloadsOnly && index === 0 ? {
         status: 'candidate', downloadable: true, removal: 'allowed',
       } : {}),
-      ...(resultActionsOnly ? { downloadable: index !== 3 } : {}),
+      ...(resultActionsOnly ? {
+        downloadable: index !== 3,
+        ...(index === 0 ? {
+          label: 'd2889e7e-e8bd-487f-bf3b-be527f02b244.png', display_name: '帆布鞋 · 方案 1',
+        } : {}),
+        ...(index === 2 ? { label: '5fec9e01-0d98-4795-941b-4b6933e03c08.png', status: 'candidate' } : {}),
+      } : {}),
     }));
     let draft = {
       id: 'd', task_id: 't', product_id: product.id, entry: 'quick', purpose, slot: 'primary',
@@ -177,7 +183,10 @@ try {
       if (path === '/me') return reply({
         tenant: { id: 'studio', slug: 'studio', name: '造物' }, user_id: 'user',
         email: 'test@example.test', csrf_token: 'test', role: downloadsOnly ? 'designer' : 'admin',
-        permissions: ['view', 'create', downloadsOnly || resultActionsOnly ? 'download' : 'manage'],
+        permissions: [
+          'view', 'create', downloadsOnly || resultActionsOnly ? 'download' : 'manage',
+          ...(resultActionsOnly ? ['review'] : []),
+        ],
       });
       if (path === '/tasks') {
         const ids = new URL(request.url()).searchParams.getAll('ids');
@@ -353,8 +362,11 @@ try {
       await page.screenshot({ path: resolve(artifacts, `result-actions-${width}.png`) });
       await download.click();
       await expect(download).toBeDisabled();
-      await expect(results.getByRole('button', { name: /^选择 帆布鞋/ })).toHaveCount(3);
-      const select = (number) => results.getByRole('button', { name: `选择 帆布鞋 · 方案 ${number}` });
+      await expect(results.getByRole('button', { name: /^选择 / })).toHaveCount(3);
+      const select = (number) => results.getByRole('button', {
+        name: number === 3 ? '选择 浅色帆布鞋 · 主图' : `选择 帆布鞋 · 方案 ${number}`,
+        exact: true,
+      });
       await select(1).click();
       await select(2).click();
       const selectedDownload = header.getByRole('button', { name: '下载已选（2）' });
@@ -377,14 +389,20 @@ try {
       await page.screenshot({ path: resolve(artifacts, `result-compare-selection-${width}.png`) });
       await compare.click();
       const dialog = page.getByRole('dialog', { name: '并排对比' });
-      const emptyForms = dialog.locator('fieldset').filter({ hasText: '版本处理' });
-      await expect(emptyForms).toHaveCount(2);
-      for (const emptyForm of await emptyForms.all()) {
-        await expect(emptyForm).toBeHidden();
-      }
       const panes = dialog.getByRole('figure');
-      await expect(panes.nth(0)).toContainText('帆布鞋 · 方案 3');
+      await expect(panes.nth(0)).toContainText('浅色帆布鞋 · 主图');
+      await expect(panes.nth(0).getByText('待选版', { exact: true })).toBeVisible();
       await expect(panes.nth(1)).toContainText('帆布鞋 · 方案 1');
+      await expect(panes.nth(1).getByText('V1', { exact: true })).toBeVisible();
+      const versionActions = dialog.getByText('版本操作', { exact: true });
+      await expect(versionActions).toHaveCount(1);
+      const reviewInput = dialog.getByRole('textbox', { name: '审核意见', exact: true });
+      await expect(reviewInput).toBeHidden();
+      await versionActions.click();
+      await expect(reviewInput).toBeVisible();
+      await reviewInput.fill('主体与实拍一致');
+      await versionActions.click();
+      await expect(reviewInput).toBeHidden();
       const pictures = dialog.getByRole('img');
       await expect(pictures).toHaveCount(2);
       for (const picture of await pictures.all()) {
@@ -395,6 +413,20 @@ try {
       expect(left.x + left.width).toBeLessThan(right.x);
       expect(right.x + right.width).toBeLessThanOrEqual(width);
       await page.screenshot({ path: resolve(artifacts, `result-comparison-${width}.png`) });
+      const preview = panes.nth(1).getByRole('button', { name: '预览 B：帆布鞋 · 方案 1' });
+      const [previewBounds, pictureBounds] = await Promise.all([preview.boundingBox(), pictures.nth(1).boundingBox()]);
+      expect(previewBounds.y - pictureBounds.y).toBeLessThan(12);
+      expect(pictureBounds.x + pictureBounds.width - previewBounds.x - previewBounds.width).toBeLessThan(12);
+      await preview.click();
+      const lightbox = page.getByRole('dialog', { name: '帆布鞋 · 方案 1预览' });
+      await expect(lightbox.getByRole('img')).toHaveAttribute('src', /sneaker-white\/preview\?.*detailed=true/);
+      await expect.poll(() => lightbox.getByRole('img').evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+      await page.screenshot({ path: resolve(artifacts, `result-comparison-preview-${width}.png`) });
+      await page.keyboard.press('Escape');
+      await expect(preview).toBeFocused();
+      await expect(dialog).toBeVisible();
+      await versionActions.click();
+      await expect(reviewInput).toHaveValue('主体与实拍一致');
       await page.keyboard.press('Escape');
       await expect(compare).toBeFocused();
       await page.keyboard.press('Escape');

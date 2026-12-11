@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import {
-  ClockCircleOutlined, DownloadOutlined, FullscreenOutlined, PictureOutlined,
+  ClockCircleOutlined, DownloadOutlined, PictureOutlined,
 } from '@ant-design/icons';
 
 import { Modal } from '../../shared/ui/Modal';
@@ -9,6 +9,7 @@ import { statusLabel } from '../canvas/status';
 import { photoPreviewUrl } from '../products/preview';
 import { canReviewResult, resultPreview, type TaskResult } from '../creation/results';
 import { purposeLabel, type Task } from './api';
+import { AssetImageLightbox, AssetImagePreviewButton } from './AssetImagePreview';
 import { VersionActions } from './VersionActions';
 import './review-dialog.css';
 import './asset-detail-drawer.css';
@@ -22,13 +23,7 @@ function PreviewableImage({ image, onPreview }: {
   return (
     <>
       <img src={image.src} alt={image.alt} />
-      <button type="button" className="asset-detail-expand" aria-label={`预览${image.label}`}
-        aria-haspopup="dialog" title={`预览${image.label}`} onClick={(event) => {
-          event.currentTarget.focus({ preventScroll: true });
-          onPreview(image);
-        }}>
-        <FullscreenOutlined aria-hidden="true" />
-      </button>
+      <AssetImagePreviewButton label={`预览${image.label}`} onClick={() => onPreview(image)} />
     </>
   );
 }
@@ -131,10 +126,7 @@ export function AssetDetailDrawer({ item, task, session, refresh, onClose, showV
       </div>
       {canReview && <footer className="review-dialog-footer" ref={setFooter} />}
       {enlarged && (
-        <Modal title={`${enlarged.label}预览`} className="asset-image-lightbox"
-          viewport header={null} dismissOnBackdrop onClose={() => setEnlarged(undefined)}>
-          <img src={enlarged.src} alt={enlarged.alt} />
-        </Modal>
+        <AssetImageLightbox image={enlarged} onClose={() => setEnlarged(undefined)} />
       )}
     </Modal>
   );

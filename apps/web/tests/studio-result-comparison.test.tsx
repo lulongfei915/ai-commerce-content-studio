@@ -31,6 +31,13 @@ test('uses selection order for A and B and returns to the same selection after c
   const figures = dialog.getAllByRole('figure');
   expect(figures[0]).toHaveTextContent('细节之美');
   expect(figures[1]).toHaveTextContent('轻行系列 · 氛围主图');
+  const previewButton = within(figures[1]).getByRole('button', { name: '预览 B：轻行系列 · 氛围主图' });
+  fireEvent.click(previewButton);
+  const lightbox = within(screen.getByRole('dialog', { name: '轻行系列 · 氛围主图预览' }));
+  expect(lightbox.getByRole('img')).toHaveAttribute('src', within(figures[1]).getByRole('img').getAttribute('src'));
+  fireEvent.click(lightbox.getByRole('button', { name: '关闭' }));
+  expect(previewButton).toHaveFocus();
+  expect(dialog.getAllByRole('figure')).toEqual(figures);
   fireEvent.click(dialog.getByRole('button', { name: '关闭' }));
   expect(compare).toHaveFocus();
   expect(compare).toBeEnabled();

@@ -299,12 +299,12 @@ export function StudioResults({
         id: result.version_id,
         assetId: result.asset_id,
         name: result.label,
-        shortName: /\.(?:png|jpe?g|webp|avif|gif|mp4|mov|webm)$/i.test(result.label)
+        shortName: result.display_name?.trim() || (/\.(?:png|jpe?g|webp|avif|gif|mp4|mov|webm)$/i.test(result.label)
           ? [
-              task?.products.find(({ id }) => id === result.product_id)?.name || result.sku,
+              task?.products.find(({ id }) => id === result.product_id)?.name || result.product_name || result.sku,
               content,
             ].filter(Boolean).join(' · ')
-          : undefined,
+          : undefined),
         media: result.media,
         status: result.status,
         submitter: result.submitter_name,
@@ -551,7 +551,7 @@ export function StudioResults({
                 {selecting ? (
                   selectable ? (
                     <button type="button" className="studio-preview studio-select-result"
-                      aria-label={`选择 ${item.name}`} aria-pressed={isSelected} disabled={selectionDisabled}
+                      aria-label={`选择 ${item.shortName ?? item.name}`} aria-pressed={isSelected} disabled={selectionDisabled}
                       onClick={() => comparing
                         ? setSelected(isSelected ? picked.filter((choice) => choice.id !== id).map((choice) => choice.id)
                           : [...picked.map((choice) => choice.id), id])
@@ -704,7 +704,8 @@ export function StudioResults({
           renderActions={(id) => {
             const item = comparable.get(id);
             return task && session && refresh && item?.assetId && item.media === 'image'
-              ? <VersionActions id={id} task={task} session={session} refresh={refresh} showMediaContext={false} /> : null;
+              ? <VersionActions id={id} task={task} session={session} refresh={refresh}
+                  showMediaContext={false} comparisonLayout /> : null;
           }}
         />
       )}

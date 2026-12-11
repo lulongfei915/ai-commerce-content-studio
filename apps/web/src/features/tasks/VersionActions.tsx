@@ -25,6 +25,7 @@ export function VersionActions({
   focusRejectionReason = false,
   showVersionTools = false,
   showMediaContext = true,
+  comparisonLayout = false,
   readOnly = false,
   disableAdoption = false,
   deliveryActions,
@@ -41,6 +42,7 @@ export function VersionActions({
   focusRejectionReason?: boolean;
   showVersionTools?: boolean;
   showMediaContext?: boolean;
+  comparisonLayout?: boolean;
   readOnly?: boolean;
   disableAdoption?: boolean;
   deliveryActions?: { receipt: string; setBusy: (busy: boolean) => void };
@@ -348,8 +350,10 @@ export function VersionActions({
   const hasReviewNotes = Boolean(lineage?.decision?.reason || lineage?.decision?.revocation?.reason ||
     lineage?.decision?.time_notes?.length || lineage?.storyboard || lineage?.parent_version_id);
   const form = (
-    <fieldset className={`work-form${reviewLayout ? ' review-dialog-form' : ''}${deliveryLayout ? ' delivery-version-tools' : ''}`} disabled={busy}>
-      <legend className={reviewLayout || deliveryLayout ? 'review-dialog-legend' : undefined}>版本处理</legend>
+    <fieldset className={`work-form${reviewLayout || comparisonLayout ? ' review-dialog-form' : ''}${deliveryLayout ? ' delivery-version-tools' : ''}`} disabled={busy}>
+      <legend className={reviewLayout || deliveryLayout || comparisonLayout ? 'review-dialog-legend' : undefined}>
+        版本处理
+      </legend>
       {deliveryLayout ? (hasReviewNotes ? (
           <details className="delivery-detail-section" open={asset.status === 'revoked' || asset.status === 'rejected'}>
             <summary>审核与版本记录</summary>
@@ -455,6 +459,14 @@ export function VersionActions({
       {!previewActions && error && <p role="alert">{error}</p>}
     </fieldset>
   );
+  if (comparisonLayout) {
+    return hasReviewNotes || canReview || canRevoke || canRework || mayAdopt || downloadLink || error ? (
+      <details className="studio-comparison-actions">
+        <summary>版本操作</summary>
+        {form}
+      </details>
+    ) : null;
+  }
   if (!previewActions) return form;
   return <>
     {previewRow}

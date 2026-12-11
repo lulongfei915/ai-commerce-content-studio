@@ -133,7 +133,7 @@
 .studio-dialog.studio-comparison-dialog {
   width: min(1200px, calc(100% - 32px));
   padding: 16px;
-  border-radius: 8px;
+  border-radius: 12px;
 }
 
 .studio-comparison-dialog > header {
@@ -150,44 +150,65 @@
   gap: 12px;
 }
 
-.studio-comparison figure {
+.studio-comparison-pane {
   min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.studio-comparison figure {
   margin: 0;
 }
 
 .studio-comparison figcaption {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  padding: 0 0 8px;
-  min-height: 32px;
-  font-size: 13px;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: 14px;
 }
 
 .studio-comparison figcaption strong {
-  flex: 1;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .studio-comparison-meta {
-  color: var(--color-text-secondary);
-  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio-comparison-meta .review-dialog-status {
+  padding: 3px 6px;
   white-space: nowrap;
 }
 
+.studio-comparison-meta .review-dialog-status:is([data-status='candidate'], [data-status='needs_review']) {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.studio-comparison-version {
+  padding: 2px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .studio-comparison-media {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 100%;
-  height: min(66dvh, 560px);
+  height: min(62dvh, 560px);
   overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-surface);
+  background: var(--color-bg-canvas);
 }
 
 .studio-comparison-media > :is(img, video) {
@@ -198,8 +219,57 @@
   object-fit: contain;
 }
 
-.studio-comparison .work-form:not(:has(> :not(legend))) {
+.studio-comparison-actions {
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.studio-comparison-actions > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 12px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  list-style: none;
+}
+
+.studio-comparison-actions > summary::-webkit-details-marker {
   display: none;
+}
+
+.studio-comparison-actions > summary:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+.studio-comparison-actions > summary:focus-visible {
+  outline-offset: -3px;
+}
+
+.studio-comparison-actions > summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.studio-comparison-actions[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.studio-comparison-actions > .work-form {
+  padding: 4px 12px 12px;
+}
+
+.studio-comparison-pane > :is([role='status'], [role='alert']) {
+  padding: 4px 12px 10px;
+  font-size: 12px;
 }
 
 @container studio-results (max-width: 760px) {
@@ -234,24 +304,30 @@
     gap: 6px;
   }
 
-  .studio-comparison figure {
-    display: grid;
-    grid-template-rows: 54px auto 1fr;
-    align-items: start;
-  }
-
   .studio-comparison figcaption {
-    gap: 3px 5px;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 5px 6px;
+    padding: 8px;
     font-size: 12px;
   }
 
+  .studio-comparison figcaption strong {
+    display: -webkit-box;
+    min-height: 2lh;
+    align-content: center;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
   .studio-comparison-meta {
-    flex-basis: 100%;
+    grid-column: 1 / -1;
   }
 
   .studio-comparison-media {
     height: auto;
-    aspect-ratio: 3 / 4;
+    aspect-ratio: 1;
     max-height: 50dvh;
   }
 }

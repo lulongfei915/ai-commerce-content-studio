@@ -68,78 +68,11 @@
   min-height: 0;
   object-fit: contain;
 }
-.studio-dialog .asset-detail-expand {
-  position: absolute;
-  inset-block-start: 8px;
-  inset-inline-end: 8px;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 1px solid var(--color-media-border);
-  background: var(--color-media-overlay);
-  color: var(--color-media-text);
-  font-size: 18px;
-}
-.studio-dialog .asset-detail-expand:hover {
-  background: var(--color-media-hover);
-}
 @media (hover: hover) and (pointer: fine) {
-  .asset-detail-preview:not(:hover) .asset-detail-expand:not(:focus-visible) {
+  .asset-detail-preview:not(:hover) .asset-image-expand:not(:focus-visible) {
     opacity: 0;
     pointer-events: none;
   }
-}
-.studio-dialog.asset-image-lightbox {
-  position: fixed;
-  inset: 0;
-  width: max-content;
-  max-width: none;
-  height: fit-content;
-  max-height: none;
-  margin: auto;
-  padding: 0;
-  overflow: visible;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.studio-dialog.asset-image-lightbox::backdrop {
-  background: var(--color-overlay);
-}
-.asset-image-lightbox > img {
-  display: block;
-  max-width: min(92vw, calc(100vw - 32px));
-  max-height: calc(100dvh - 2 * max(64px, env(safe-area-inset-top), env(safe-area-inset-bottom)));
-}
-.studio-dialog.asset-image-lightbox > header {
-  position: fixed;
-  inset-block-start: max(12px, env(safe-area-inset-top));
-  inset-inline-end: max(12px, env(safe-area-inset-right));
-  margin: 0;
-}
-.studio-dialog.asset-image-lightbox > header button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-color: var(--color-media-border);
-  border-radius: 50%;
-  background: var(--color-media-overlay);
-  color: var(--color-media-text);
-  font-size: 30px;
-  line-height: 1;
-}
-.studio-dialog.asset-image-lightbox > header button:hover {
-  background: var(--color-media-hover);
-}
-.studio-dialog .asset-detail-expand:focus-visible,
-.studio-dialog.asset-image-lightbox > header button:focus-visible {
-  outline: 2px solid var(--color-media-text);
-  outline-offset: -4px;
 }
 .asset-detail-heading {
   flex: 1;
