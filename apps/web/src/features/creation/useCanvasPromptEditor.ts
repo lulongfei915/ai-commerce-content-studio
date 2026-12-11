@@ -46,7 +46,6 @@ type Options = {
   references: Reference[];
   preview?: (ref: Reference) => string | undefined;
   referenceLabel?: (ref: Reference) => string;
-  inlineMaterials?: HTMLElement;
   inlinePlaceholder?: string;
   attributes: Record<string, string>;
   onChange: (prompt: string) => void;
@@ -159,21 +158,16 @@ export function useCanvasPromptEditor(
       }),
       attributes: latest.current.attributes,
       decorations(state) {
-        const { inlineMaterials, inlinePlaceholder } = latest.current;
-        const widgets: Decoration[] = [];
-        // Keep previews in the text flow but outside the saved prompt.
-        if (inlineMaterials) widgets.push(Decoration.widget(1, inlineMaterials, {
-          side: -1, stopEvent: () => true, ignoreSelection: true,
-        }));
+        const { inlinePlaceholder } = latest.current;
         if (inlinePlaceholder && !state.doc.firstChild?.childCount) {
-          widgets.push(Decoration.widget(1, () => {
+          return DecorationSet.create(state.doc, [Decoration.widget(1, () => {
             const hint = document.createElement('span');
             hint.dataset.inlinePlaceholder = inlinePlaceholder;
             hint.setAttribute('aria-hidden', 'true');
             return hint;
-          }, { side: 1, key: inlinePlaceholder }));
+          }, { side: 1, key: inlinePlaceholder })]);
         }
-        return DecorationSet.create(state.doc, widgets);
+        return DecorationSet.empty;
       },
       editable: () => !latest.current.readOnly,
       handleKeyDown: (instance, event) => latest.current.onKeyDown(instance, event),

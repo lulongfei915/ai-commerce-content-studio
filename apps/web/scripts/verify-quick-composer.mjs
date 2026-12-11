@@ -11,6 +11,7 @@ const appearanceOnly = process.argv.includes('--appearance-only');
 const countsOnly = process.argv.includes('--counts-only');
 const materialsOnly = process.argv.includes('--materials-only');
 const promptOnly = process.argv.includes('--prompt-only');
+const mentionsOnly = process.argv.includes('--mentions-only');
 const downloadsOnly = process.argv.includes('--result-download-only');
 const resultActionsOnly = process.argv.includes('--result-actions-only');
 const emptyOnly = process.argv.includes('--result-empty-only');
@@ -118,6 +119,7 @@ try {
     pageOrigin = `http://127.0.0.1:${downloadServer.address().port}`;
   }
   for (const [width, media] of [[1600, 'image'], [1280, 'image'], [390, 'image'], [320, 'image'], [390, 'video']]) {
+    if (mentionsOnly && ![1600, 390].includes(width)) continue;
     if (materialsOnly && media === 'video') continue;
     if ((downloadsOnly || resultActionsOnly) && ![1600, 320].includes(width)) continue;
     if (emptyOnly && ![1600, 320].includes(width)) continue;
@@ -277,6 +279,7 @@ try {
         if (data.kind === 'case') {
           expect(data).toEqual({
             kind: 'case', source_id: licensedCase.id, expected_version: draft.version,
+            source_version: licensedCase.version, file_version: licensedCase.file_version,
           });
           const added = {
             ...reference, kind: 'case', id: 'case-reference', source_id: licensedCase.id,
@@ -513,7 +516,7 @@ try {
     const composer = editor.locator('.studio-composer');
     const prompt = editor.getByRole('textbox', { name: '提示词' });
     await expect(prompt).toBeEnabled();
-    if (appearanceOnly || !(countsOnly || modelsOnly)) {
+    if (appearanceOnly || !(countsOnly || modelsOnly || mentionsOnly)) {
       const shortcutBar = editor.locator('.studio-shortcuts');
       const [frame, resultsBox, shortcuts] = await Promise.all([
         composer.boundingBox(), results.boundingBox(), shortcutBar.boundingBox(),
@@ -679,6 +682,58 @@ try {
       await attachment.click();
       await uploadFrom(materialMenu.getByRole('menuitem', { name: '本地上传' }), photo);
     }
+    if (mentionsOnly) {
+      await uploadLocal(fixturePhoto);
+      await expect(thumbnails.locator('img')).toHaveCount(1);
+      await uploadLocal(resolve(fixtureAssets, secondReference.label));
+      await expect(thumbnails.locator('img')).toHaveCount(2);
+      await prompt.fill('保持参考图中商品的原有材质。');
+      await prompt.press('End');
+      await prompt.press('Shift+Enter');
+      await page.keyboard.insertText('商品构图与光影参考');
+      await page.keyboard.insertText('@');
+      await expect(mentions.getByRole('option')).toHaveCount(2);
+      const marker = await prompt.evaluate((field) => {
+        const { focusNode, focusOffset } = document.getSelection();
+        const range = field.ownerDocument.createRange();
+        range.setStart(focusNode, focusOffset - 1);
+        range.setEnd(focusNode, focusOffset);
+        const { left, top, bottom } = range.getBoundingClientRect();
+        return { left, top, bottom };
+      });
+      const menu = editor.locator('.canvas-mention-popup');
+      await expect(menu).toBeInViewport({ ratio: 1 });
+      const box = await menu.boundingBox();
+      expect(Math.abs(box.x - marker.left)).toBeLessThan(3);
+      const field = await prompt.boundingBox();
+      const fitsBelow = marker.bottom + 6 + box.height <= field.y + field.height;
+      const gap = fitsBelow ? box.y - marker.bottom : marker.top - box.y - box.height;
+      expect(gap).toBeGreaterThanOrEqual(3);
+      expect(gap).toBeLessThan(12);
+      expect(box.width).toBeLessThanOrEqual(184);
+      await composer.screenshot({ path: resolve(artifacts, `quick-mention-menu-${media}-${width}.png`),
+        animations: 'disabled' });
+      const viewport = page.viewportSize();
+      await page.setViewportSize({ width, height: Math.ceil(marker.bottom + 18) });
+      await expect(menu).toBeInViewport({ ratio: 1 });
+      await expect.poll(async () => {
+        const resized = await menu.boundingBox();
+        return marker.top - resized.y - resized.height;
+      }).toBeGreaterThanOrEqual(3);
+      await page.setViewportSize(viewport);
+      await prompt.press('ArrowDown');
+      await expect(mentions.getByRole('option', { name: '图片 2' })).toHaveAttribute('aria-selected', 'true');
+      await prompt.press('Enter');
+      await expect(inline).toHaveAttribute('data-prompt-reference', secondReference.id);
+      await expect(mentions).toHaveCount(0);
+      await expect.poll(() => inline.locator('img').evaluate((item) => item.naturalWidth)).toBeGreaterThan(0);
+      await composer.screenshot({ path: resolve(artifacts, `quick-mention-selected-${media}-${width}.png`),
+        animations: 'disabled' });
+      expect(errors).toEqual([]);
+      await page.close();
+      console.log(`${width}px ${media}: quick mention menu passed`);
+      continue;
+    }
     const frame = await composer.boundingBox();
     const input = await prompt.boundingBox();
     const fourLineHeight = await prompt.evaluate((field) => {
@@ -699,8 +754,8 @@ try {
     await prompt.fill('');
     if (promptOnly && media === 'video') {
       await uploadLocal(fixturePhoto);
-      await expect(prompt.getByRole('img', { name: '图片 1' })).toBeVisible();
-      expect((await composer.boundingBox()).height).toBe(frame.height);
+      await expect(thumbnails.getByRole('img', { name: '图片 1' })).toBeVisible();
+      await expect(inline).toHaveCount(0);
       await prompt.fill('镜头环绕@');
       await mentions.getByRole('option', { name: '图片 1' }).click();
       await expect(inline.locator('img')).toBeVisible();
@@ -910,8 +965,8 @@ try {
       await expect(thumbnails.locator('img')).toHaveCount(2);
       await expect(prompt).toHaveText(optimizedPrompt);
       const thumbnail = thumbnails.locator('li').first();
-      await expect(prompt.getByRole('list', { name: '本次生成素材' })).toHaveCount(1);
-      expect((await composer.boundingBox()).height).toBe(frame.height);
+      await expect(prompt.getByRole('list', { name: '本次生成素材' })).toHaveCount(0);
+      await expect(inline).toHaveCount(0);
       const thumbBox = await thumbnail.boundingBox();
       const firstText = await prompt.evaluate((field, text) => {
         const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT);
@@ -925,9 +980,10 @@ try {
           }
         }
       }, optimizedPrompt);
-      expect(firstText.x).toBeGreaterThan(thumbBox.x + thumbBox.width);
-      expect(firstText.y).toBeLessThan(thumbBox.y + thumbBox.height);
-      expect(firstText.y + firstText.height).toBeGreaterThan(thumbBox.y);
+      expect(firstText.y).toBeGreaterThan(thumbBox.y + thumbBox.height);
+      await expect(page.locator('.studio-material-menu').filter({ visible: true })).toHaveCount(0);
+      await composer.screenshot({ path: resolve(artifacts, `quick-materials-above-prompt-${width}.png`),
+        animations: 'disabled' });
       await thumbnail.hover();
       const hoverPreview = page.locator(`.studio-material-preview img[src$="/${reference.id}/preview"]`);
       await expect(hoverPreview).toBeVisible();
@@ -994,6 +1050,10 @@ try {
       await prompt.fill(`${imagePrompt}@`);
       await mentions.getByRole('option', { name: '图片 1' }).click();
       await expect(inline).toHaveAttribute('data-prompt-reference', secondReference.id);
+      await expect(mentions).toHaveCount(0);
+      await expect.poll(() => inline.locator('img').evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+      await composer.screenshot({ path: resolve(artifacts, `quick-materials-with-reference-${width}.png`),
+        animations: 'disabled' });
       await page.screenshot({ path: resolve(artifacts, `inline-reference-${width}.png`) });
     } else {
       await uploadLocal(fixturePhoto);

@@ -1,6 +1,5 @@
 import { FileImageOutlined, VideoCameraOutlined } from '@ant-design/icons';
-import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { createPortal } from 'react-dom';
+import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { EditorView } from 'prosemirror-view';
 import { actionError, type Draft, type Reference } from './api';
 import { promptLimit } from './canvasPromptReferences';
@@ -62,7 +61,7 @@ export function DraftPromptField({ text, prompt, busy, onChange }: PromptFieldPr
 
 export function CanvasPromptField({
   control, prompt, video, busy, references, materials = [], preview, onChange, onAttach,
-  variant = 'canvas', referenceLabel, audio = false, errorId, generateButton, inlineMaterials,
+  variant = 'canvas', referenceLabel, audio = false, errorId, generateButton,
 }: PromptFieldProps & {
   control?: RefObject<CanvasPromptHandle>;
   video: boolean;
@@ -75,11 +74,9 @@ export function CanvasPromptField({
   audio?: boolean;
   errorId?: string;
   generateButton?: RefObject<HTMLButtonElement>;
-  inlineMaterials?: ReactNode;
 }) {
   const id = useId();
   const quick = variant === 'quick';
-  const [materialsMount] = useState(() => quick ? document.createElement('div') : undefined);
   const popup = useRef<HTMLDivElement>(null);
   const mount = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
@@ -102,6 +99,7 @@ export function CanvasPromptField({
   const choices = [...linked, ...available];
   const active = Math.min(index, choices.length - 1);
   const open = Boolean(mention);
+  const quickAnchor = quick ? mention?.start : undefined;
   const guidance = video ? '描述场景、动作和镜头' : canvas ? '描述想生成的图片' : '描述画面、光线和构图';
   const placeholder = audio ? '输入完整台词，并描述语言、音色、语速、配乐或环境声'
     : `${guidance}，${canvas ? '可输入 @ 引用素材' : labels.hint}`;
@@ -112,7 +110,6 @@ export function CanvasPromptField({
     references,
     preview,
     referenceLabel,
-    inlineMaterials: references.length ? materialsMount : undefined,
     inlinePlaceholder: quick && !prompt ? placeholder : undefined,
     attributes: {
       class: 'canvas-prompt-editor',
@@ -170,15 +167,40 @@ export function CanvasPromptField({
   }));
 
   useLayoutEffect(() => {
-    const field = editor.view.current?.dom;
+    const view = editor.view.current;
     const menu = popup.current;
-    if (!open || !field || !menu) return;
+    if (!open || !view || !menu) return;
     function place() {
-      if (!field || !menu) return;
-      const bounds = field.getBoundingClientRect();
+      if (!view || !menu) return;
+      const bounds = view.dom.getBoundingClientRect();
       const viewport = window.visualViewport;
       const top = viewport?.offsetTop ?? 0;
       const bottom = top + (viewport?.height ?? window.innerHeight);
+      if (quickAnchor !== undefined) {
+        if (quickAnchor >= view.state.doc.content.size - 1) {
+          menu.style.visibility = 'hidden';
+          return;
+        }
+        const anchor = view.coordsAtPos(quickAnchor, 1);
+        const visible = anchor.bottom > Math.max(bounds.top, top) && anchor.top < Math.min(bounds.bottom, bottom);
+        menu.style.visibility = visible ? 'visible' : 'hidden';
+        if (!visible) return;
+
+        const gap = 6;
+        const inset = 8;
+        const left = viewport?.offsetLeft ?? 0;
+        const width = viewport?.width ?? document.documentElement.clientWidth;
+        const above = anchor.top - top - gap - inset;
+        const below = bottom - anchor.bottom - gap - inset;
+        menu.style.maxWidth = `${Math.max(0, width - 2 * inset)}px`;
+        const height = Math.min(menu.scrollHeight + 2 * menu.clientTop, 220);
+        const fitsBelowInField = anchor.bottom + gap + height <= bounds.bottom;
+        const flip = (above >= height && !fitsBelowInField) || (below < height && above > below);
+        menu.style.maxHeight = `${Math.max(0, Math.min(220, flip ? above : below))}px`;
+        menu.style.top = `${flip ? anchor.top - gap - menu.offsetHeight : anchor.bottom + gap}px`;
+        menu.style.left = `${Math.max(left + inset, Math.min(anchor.left, left + width - menu.offsetWidth - inset))}px`;
+        return;
+      }
       const above = bounds.top - top - 14;
       const below = bottom - bounds.bottom - 14;
       const preferredHeight = Math.min(menu.scrollHeight, 220);
@@ -198,7 +220,7 @@ export function CanvasPromptField({
       window.visualViewport?.removeEventListener('resize', place);
       window.visualViewport?.removeEventListener('scroll', place);
     };
-  }, [canvas, choices.length, editor.view, error, open]);
+  }, [canvas, choices.length, editor.view, error, open, quickAnchor]);
 
   useLayoutEffect(() => {
     const menu = popup.current;
@@ -271,7 +293,6 @@ export function CanvasPromptField({
     <div className="work-form creative-prompt" data-prompt-variant={variant}
       data-reference-mention-open={open || undefined}>
       <div ref={mount} />
-      {materialsMount && createPortal(inlineMaterials, materialsMount)}
       {open && (
         <div className="canvas-mention-popup" data-variant={variant} ref={popup}>
           <div id={id} role="listbox" aria-label={labels.list} aria-busy={pending}>

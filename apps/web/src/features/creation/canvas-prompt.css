@@ -126,3 +126,21 @@
 .canvas-mention-popup:not([data-variant='canvas']) .canvas-mention-preview { color: var(--color-text-secondary); }
 .canvas-mention-popup:not([data-variant='canvas']) p { color: var(--work-muted); }
 .canvas-mention-popup:not([data-variant='canvas']) p[role='alert'] { color: var(--color-danger); }
+
+.canvas-mention-popup[data-variant='quick'] {
+  width: min(172px, calc(100vw - 16px));
+  padding: 4px;
+}
+:is(.workspace, .studio-dialog) .canvas-mention-popup[data-variant='quick'] button[role='option'] {
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+:is(.workspace, .studio-dialog) .canvas-mention-popup[data-variant='quick'] button[aria-selected='true'] {
+  color: var(--color-text-primary);
+}
+.canvas-mention-popup[data-variant='quick'] .canvas-mention-preview {
+  flex-basis: 22px;
+  height: 22px;
+}

@@ -548,6 +548,9 @@ test('quick material sources add SKU photos in one selection and upload only to 
   ]);
   page.rerender(<QuickEditorFixture {...props} selected={both} />);
   const materials = screen.getByRole('list', { name: '本次生成素材' });
+  const prompt = screen.getByRole('textbox', { name: '提示词' });
+  expect(prompt).not.toContainElement(materials);
+  expect(materials.compareDocumentPosition(prompt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(materials).toHaveTextContent(/^$/);
   expect(within(materials).getAllByRole('img')).toHaveLength(2);
   fireEvent.click(within(materials).getByRole('button', { name: '移除图片 1' }));

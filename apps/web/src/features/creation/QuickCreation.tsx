@@ -272,6 +272,13 @@ export function QuickCreation({
               if (file) uploadMaterial(file);
             }}
           />
+          {selected && (
+            <SelectedQuickMaterials draft={selected} references={orderedReferences}
+              label={referenceLabel} disabled={disabled} remove={removeMaterial} compact
+              onTool={(ref, kind, trigger) => setTool({
+                scope, kind, initial: toolReference(selected, ref), trigger,
+              })} />
+          )}
           <CanvasPromptField
             key={editorId}
             variant="quick"
@@ -283,13 +290,6 @@ export function QuickCreation({
             references={orderedReferences}
             referenceLabel={referenceLabel}
             preview={selected ? (ref) => referencePreview(selected, ref) : undefined}
-            inlineMaterials={selected && (
-              <SelectedQuickMaterials draft={selected} references={orderedReferences}
-                label={referenceLabel} disabled={disabled} remove={removeMaterial} compact
-                onTool={(ref, kind, trigger) => setTool({
-                  scope, kind, initial: toolReference(selected, ref), trigger,
-                })} />
-            )}
             onChange={(prompt) => change({ ...value, prompt })}
           />
         </div>
