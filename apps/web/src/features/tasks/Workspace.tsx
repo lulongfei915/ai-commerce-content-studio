@@ -554,6 +554,7 @@ export function Workspace({
             categories={categories}
             canCreate={canCreate}
             revision={revision}
+            token={session.csrf_token}
             onCreate={() => setEditor({})}
             onEdit={(product) => setEditor({ product })}
             onStart={(initial) => setSetup({ initial })}

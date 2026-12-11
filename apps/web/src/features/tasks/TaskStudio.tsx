@@ -394,7 +394,7 @@ export function TaskStudio({
           product={panelProduct}
           category={categories.find(({ id }) => id === panelProduct.category)}
           onClose={() => setProductPanel(undefined)}
-          onEdit={canCreate && !busy ? () => setProductPanel('edit') : undefined}
+          onEdit={canCreate && !busy && !panelProduct.deleted ? () => setProductPanel('edit') : undefined}
         />
       )}
       {panelProduct && productPanel === 'edit' && canCreate && (

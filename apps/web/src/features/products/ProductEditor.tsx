@@ -279,6 +279,7 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
                     <li key={photo.file_id}>
                       <PhotoThumbnail
                         url={photoPreviewUrl(product.id, photo.file_id)}
+                        previewUrl={photoPreviewUrl(product.id, photo.file_id, true)}
                         name={`实拍 ${index + 1}`}
                         removeLabel={`移除实拍 ${index + 1}`}
                         onPreview={setPreview}
@@ -421,6 +422,7 @@ export function ProductEditor({ categories, product, token, inSetup, onClose, on
 
 type ThumbnailProps = {
   url: string;
+  previewUrl?: string;
   name: string;
   removeLabel: string;
   onPreview: (preview: { url: string; name: string }) => void;
@@ -431,6 +433,7 @@ type ThumbnailProps = {
 
 function PhotoThumbnail({
   url,
+  previewUrl = url,
   name,
   removeLabel,
   onPreview,
@@ -445,7 +448,7 @@ function PhotoThumbnail({
         className="product-photo-image"
         aria-label={`预览 ${name}`}
         title={`预览 ${name}`}
-        onClick={() => onPreview({ url, name })}
+        onClick={() => onPreview({ url: previewUrl, name })}
         disabled={!url}
       >
         {url && <img src={url} alt={name} />}

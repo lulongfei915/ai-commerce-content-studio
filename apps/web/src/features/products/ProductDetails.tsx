@@ -1,5 +1,6 @@
 import {
   ArrowRightOutlined,
+  DeleteOutlined,
   EditOutlined,
   PictureOutlined,
   SafetyCertificateOutlined,
@@ -14,11 +15,12 @@ type Props = {
   product: Product;
   category?: Category;
   onClose: () => void;
+  onDelete?: () => void;
   onEdit?: () => void;
   onStart?: () => void;
 };
 
-export function ProductDetails({ product, category, onClose, onEdit, onStart }: Props) {
+export function ProductDetails({ product, category, onClose, onDelete, onEdit, onStart }: Props) {
   const [photoIndex, setPhotoIndex] = useState(0);
   const facts = Object.entries(product.facts);
   const photo = product.photos[photoIndex];
@@ -123,6 +125,15 @@ export function ProductDetails({ product, category, onClose, onEdit, onStart }: 
           </section>
         </div>
         <footer className="product-dialog-footer">
+          {onDelete && (
+            <button type="button" className="product-delete-link" aria-haspopup="dialog"
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true });
+                onDelete();
+              }}>
+              <DeleteOutlined aria-hidden="true" /> 删除商品
+            </button>
+          )}
           <button type="button" onClick={onClose}>
             关闭
           </button>

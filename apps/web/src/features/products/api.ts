@@ -1,4 +1,4 @@
-import { apiFetch } from '../../shared/api/client';
+import { apiDelete, apiFetch } from '../../shared/api/client';
 import type { components } from '../../shared/api/generated';
 
 type Schema = components['schemas'];
@@ -31,6 +31,10 @@ export function createProduct(input: ProductInput, token: string) {
     headers: { 'X-CSRF-Token': token },
     body: JSON.stringify(input),
   });
+}
+
+export function deleteProduct(id: string, token: string) {
+  return apiDelete(`/products/${encodeURIComponent(id)}`, token);
 }
 
 export function updateFacts(id: string, input: Schema['FactsUpdate'], token: string) {

@@ -191,7 +191,8 @@ test('previews and restores an existing photo in the edit gallery', () => {
   render(<ProductEditor categories={categories} product={product} token="test" onClose={vi.fn()} onSave={vi.fn()} />);
   expect(screen.getByText('已选 2 / 8')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '预览 实拍 1' }));
-  expect(screen.getByRole('dialog', { name: '实拍 1' })).toBeVisible();
+  const preview = screen.getByRole('dialog', { name: '实拍 1' });
+  expect(preview.querySelector('img')).toHaveAttribute('src', '/api/v1/products/shoe/photos/front/preview?detailed=true');
   fireEvent.click(screen.getByRole('dialog', { name: '实拍 1' }).querySelector('button')!);
   fireEvent.click(screen.getByRole('button', { name: '移除实拍 1' }));
   expect(screen.getByText('已选 1 / 8')).toBeVisible();

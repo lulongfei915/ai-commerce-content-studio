@@ -729,6 +729,39 @@
       }
     },
     "/api/v1/products/{product_id}": {
+      "delete": {
+        "tags": [
+          "商品"
+        ],
+        "summary": "Delete",
+        "operationId": "deleteProduct",
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Product Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
         "tags": [
           "商品"
@@ -10709,6 +10742,17 @@
             },
             "type": "object",
             "title": "Readiness"
+          },
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted"
           }
         },
         "type": "object",

@@ -71,18 +71,15 @@ def task_view(db: Session, task: Task) -> TaskResponse:
     )
 
 
-def _products(db: Session, tenant: str, ids: list[str]) -> list[Product]:
+def _products(db: Session, tenant: str, ids: list[str], *, lock: bool = False) -> list[Product]:
     if len(ids) != len(set(ids)):
         raise HTTPException(422, "task_product_duplicate")
-    by_id = {
-        item.id: item
-        for item in db.scalars(
-            select(Product).where(
-                Product.tenant_id == tenant,
-                Product.id.in_(ids),
-            )
-        )
-    }
+    query = select(Product).where(
+        Product.tenant_id == tenant, Product.id.in_(ids), Product.deleted_at.is_(None),
+    ).order_by(Product.id)
+    if lock:
+        query = query.with_for_update(read=True)
+    by_id = {item.id: item for item in db.scalars(query)}
     if any(identifier not in by_id for identifier in ids):
         raise HTTPException(404, "product_not_found")
     return [by_id[identifier] for identifier in ids]
@@ -125,7 +122,7 @@ def suggest_task_name(db: Session, tenant: str, data: TaskScope) -> str:
 
 
 def create_task(db: Session, tenant: str, user: str, data: TaskCreate) -> TaskResponse:
-    products = _products(db, tenant, data.product_ids)
+    products = _products(db, tenant, data.product_ids, lock=True)
     purposes = list(dict.fromkeys(data.contents))
     task = Task(
         tenant_id=tenant,
@@ -192,5 +189,6 @@ def stage_products(db: Session, task: Task, expected_version: int, ids: list[str
             )
         )
     )
-    _add_members(db, task, _products(db, task.tenant_id, ids), purposes, len(existing))
+    products = _products(db, task.tenant_id, ids, lock=True)
+    _add_members(db, task, products, purposes, len(existing))
     task.version += 1

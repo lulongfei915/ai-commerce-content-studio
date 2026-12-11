@@ -38,6 +38,7 @@ class Product(Base):
     version: Mapped[int] = mapped_column(default=1)
     fact_version: Mapped[int] = mapped_column(default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=datetime.utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime())
 
 
 class ProductFact(Base):

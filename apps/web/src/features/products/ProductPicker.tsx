@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { LeftOutlined, PlusOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons';
 import { CardPreviewImage } from '../../shared/ui/CardPreviewImage';
 import { useSearchPage } from '../../shared/ui/useSearchPage';
@@ -10,14 +10,14 @@ type PickerView = { selectedOnly: boolean; part: number };
 
 type Props = {
   categories: Category[];
-  initialId?: string;
+  pinned: Product[];
+  focusProductId?: string;
   optionsId: string;
   selected: Product[];
   onChange: (products: Product[]) => void;
   view: PickerView;
   onViewChange: (view: PickerView) => void;
   excluded?: string[];
-  revision?: number;
   onCreate?: () => void;
   limit: number;
 };
@@ -42,24 +42,33 @@ function listPickerProducts(query: string, cursor: string | null, signal: AbortS
 
 export function ProductPicker({
   categories,
-  initialId,
+  pinned,
+  focusProductId,
   optionsId,
   selected,
   onChange,
   view: { selectedOnly, part },
   onViewChange,
   excluded = [],
-  revision,
   onCreate,
   limit,
 }: Props) {
-  const page = useSearchPage(listPickerProducts, revision);
+  const page = useSearchPage(listPickerProducts);
   const pageSize = useSyncExternalStore(subscribeToPickerWidth, visiblePageSize);
   const [query, setQuery] = useState('');
+  const focusTarget = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!focusProductId) return;
+    // The browser restores dialog focus after the product editor closes.
+    const frame = requestAnimationFrame(() => focusTarget.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [focusProductId]);
   const setPart = (part: number) => onViewChange({ selectedOnly, part });
-  const matches = page.items.filter((product) => !excluded.includes(product.id));
-  const initial = !page.query && !page.hasPrevious && selected.find((product) => product.id === initialId);
-  const catalog = initial ? [initial, ...matches.filter((product) => product.id !== initial.id)] : matches;
+  const pinnedIds = new Set(pinned.map((product) => product.id));
+  const matches = page.items.filter((product) =>
+    !excluded.includes(product.id) && (page.query || !pinnedIds.has(product.id)),
+  );
+  const catalog = !page.query && !page.hasPrevious ? [...pinned, ...matches] : matches;
   const options = selectedOnly ? selected : catalog;
   const parts = Math.max(1, Math.ceil(options.length / pageSize));
   const index = part === -1 ? parts - 1 : Math.min(part, parts - 1);
@@ -88,6 +97,15 @@ export function ProductPicker({
             }}
           />
         </div>
+        {(selected.length > 0 || selectedOnly) && (
+          <button type="button" className="task-product-selected" aria-pressed={selectedOnly}
+            aria-controls={optionsId} onClick={() => {
+              if (selectedOnly && page.hasPrevious) page.first();
+              onViewChange({ selectedOnly: !selectedOnly, part: 0 });
+            }}>
+            只看已选
+          </button>
+        )}
         {onCreate && (
           <button className="task-product-add" type="button"
             disabled={selected.length >= limit} onClick={onCreate}>
@@ -110,7 +128,9 @@ export function ProductPicker({
               : emptyCatalog ? '还没有可用商品' : '本页没有可选商品'}
           </p>
         )}
-        {!error && visible.map((product) => {
+        {visible.map((product) => {
+          const local = !page.query && !page.hasPrevious && pinnedIds.has(product.id);
+          if (error && !local) return null;
           const checked = selected.some((item) => item.id === product.id);
           const category = categories.find(({ id }) => id === product.category);
           const photo = product.photos[0];
@@ -118,10 +138,11 @@ export function ProductPicker({
           return (
             <label className="task-product-option" key={product.id}>
               <input
+                ref={product.id === focusProductId ? focusTarget : undefined}
                 type="checkbox"
                 aria-label={`${product.name} ${metadata}`}
                 checked={checked}
-                disabled={loading || (!checked && selected.length >= limit)}
+                disabled={(loading && !local) || (!checked && selected.length >= limit)}
                 onChange={() => {
                   setPart(index);
                   onChange(checked

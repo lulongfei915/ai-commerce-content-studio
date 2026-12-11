@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { App } from '../src/app/App';
@@ -112,7 +112,7 @@ test('starting from a catalog product preselects it and keeps the chosen scope w
   const setup = screen.getByRole('dialog', { name: '新建制作' });
   expect(await within(setup).findByRole('checkbox', { name: /红色帆布鞋/ })).toBeChecked();
   expect(within(setup).getByRole('checkbox', { name: '商品主图' })).toBeChecked();
-  expect(within(setup).getByRole('button', { name: '已选 1 件' })).toBeVisible();
+  expect(within(setup).getByText('已选 1 件商品')).toBeVisible();
   fireEvent.click(within(setup).getByRole('checkbox', { name: '商品主图' }));
   expect(within(setup).getByRole('radio', { name: '快捷生成' })).toBeChecked();
   expect(within(setup).getByRole('button', { name: '进入快捷生成' })).toBeDisabled();
@@ -177,8 +177,8 @@ test('the action footer shows what is missing and summarizes the current selecti
   expect(footer.getByText('请先选择商品')).toBeVisible();
   fireEvent.click(await screen.findByRole('checkbox', { name: /红色帆布鞋/ }));
   expect(create).toBeEnabled();
-  expect(footer.getByRole('button', { name: '已选 1 件' })).toBeVisible();
-  expect(footer.getByText('1 类内容')).toBeVisible();
+  expect(footer.getByText('已选 1 件商品')).toBeVisible();
+  expect(footer.queryByText('1 类内容')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('checkbox', { name: '商品主图' }));
   expect(create).toBeDisabled();
   expect(footer.getByText('请选择制作内容')).toBeVisible();
@@ -214,11 +214,42 @@ test('selected products can be reviewed and removed across product pages and sea
     target: { value: '不存在' },
   });
   expect(await screen.findByText('没有匹配的可选商品')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '已选 2 件' }));
+  fireEvent.click(screen.getByRole('button', { name: '只看已选' }));
   fireEvent.click(screen.getByRole('checkbox', { name: /商品 0/ }));
   expect(screen.queryByRole('checkbox', { name: /商品 0/ })).not.toBeInTheDocument();
   expect(screen.getByRole('checkbox', { name: /商品 6/ })).toBeChecked();
-  expect(screen.getByRole('button', { name: '已选 1 件' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: '只看已选' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a newly saved product stays available when its card is deselected', async () => {
+  const added = { ...selectedProduct, id: 'new', sku: 'NEW-002', name: '珊瑚粉唇膏' };
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (_url, init) => init?.method === 'POST'
+    ? Response.json(added)
+    : Response.json({ items: [selectedProduct], next_cursor: null })));
+  render(<TaskSetup categories={[{ id: 'apparel', label: '鞋服', fields: [] }]}
+    token="csrf-test" onClose={vi.fn()} onSave={vi.fn()} />);
+
+  fireEvent.click(await screen.findByRole('checkbox', { name: /红色帆布鞋/ }));
+  fireEvent.change(screen.getByRole('searchbox', { name: '搜索可选商品' }), { target: { value: '鞋' } });
+  fireEvent.click(screen.getByRole('button', { name: '添加新商品' }));
+  const editor = within(screen.getByRole('dialog', { name: '添加新商品' }));
+  fireEvent.change(editor.getByRole('textbox', { name: '商品名称' }), { target: { value: added.name } });
+  fireEvent.change(editor.getByRole('textbox', { name: 'SKU 编码' }), { target: { value: added.sku } });
+  fireEvent.click(editor.getByRole('button', { name: '保存并选中' }));
+
+  const card = await screen.findByRole('checkbox', { name: /珊瑚粉唇膏/ });
+  expect(card).toBeChecked();
+  await waitFor(() => expect(card).toHaveFocus());
+  expect(screen.getByRole('searchbox', { name: '搜索可选商品' })).toHaveValue('');
+  const catalog = within(screen.getByRole('group', { name: '可选商品' }));
+  const existing = await catalog.findByRole('checkbox', { name: /红色帆布鞋/ });
+  expect(existing).toBeChecked();
+  fireEvent.click(existing);
+  fireEvent.click(card);
+  expect(screen.getByRole('checkbox', { name: /珊瑚粉唇膏/ })).not.toBeChecked();
+  expect(screen.getByRole('button', { name: '进入快捷生成' })).toBeDisabled();
+  fireEvent.click(card);
+  expect(screen.getByRole('button', { name: '进入快捷生成' })).toBeEnabled();
 });
 
 test('adding products to a task removes duplicate helper copy from the picker and footer', async () => {

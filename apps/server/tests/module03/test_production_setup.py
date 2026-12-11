@@ -49,6 +49,39 @@ def create_product(client: TestClient, csrf: str, sku: str, **extra: object) -> 
     return response.json()
 
 
+def test_delete_product_hides_it_from_new_work_and_preserves_existing_task(
+    client: TestClient,
+) -> None:
+    csrf = login(client)
+    headers = {"X-CSRF-Token": csrf}
+    product = create_product(client, csrf, "REMOVE-ME")
+    path = f"{API}/products/{product['id']}"
+    scope = {"product_ids": [product["id"]], "contents": ["main"]}
+    task = client.post(f"{API}/tasks", headers=headers, json=scope).json()
+
+    assert client.delete(path).status_code == 403
+    assert client.delete(path, headers=headers).status_code == 204
+    assert client.delete(path, headers=headers).status_code == 204
+    assert client.get(f"{API}/products?q=REMOVE-ME").json()["items"] == []
+    assert client.get(path).status_code == 404
+    assert client.post(f"{API}/tasks", headers=headers, json=scope).status_code == 404
+    historical = client.get(f"{API}/tasks/{task['id']}").json()
+    assert historical["products"][0]["sku"] == "REMOVE-ME"
+    assert historical["products"][0]["deleted"] is True
+    assert historical["positions"] == task["positions"]
+
+
+def test_delete_product_checks_role_and_tenant(client: TestClient) -> None:
+    product = create_product(client, login(client), "KEEP-ME")
+    path = f"{API}/products/{product['id']}"
+    csrf = login(client, "vern")
+    assert client.delete(path, headers={"X-CSRF-Token": csrf}).status_code == 403
+    csrf = login(client, "bob", "beta")
+    assert client.delete(path, headers={"X-CSRF-Token": csrf}).status_code == 404
+    login(client)
+    assert client.get(path).status_code == 200
+
+
 @pytest.mark.parametrize("multi", [False, True])
 def test_automatic_task_name_uses_full_product_name(client: TestClient, multi: bool) -> None:
     csrf = login(client)

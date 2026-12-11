@@ -1,11 +1,13 @@
-import { useState, type MouseEvent } from 'react';
-import { ArrowRightOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons';
+import { useRef, useState, type MouseEvent } from 'react';
+import { ArrowRightOutlined, DeleteOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons';
 import { Tooltip } from 'antd';
 import { CardPreviewImage } from '../../shared/ui/CardPreviewImage';
 import '../../shared/ui/media-tile.css';
 import { SearchBar } from '../../shared/ui/SearchBar';
 import { useSearchPage } from '../../shared/ui/useSearchPage';
-import { listProducts } from './api';
+import { Modal } from '../../shared/ui/Modal';
+import { ApiError } from '../../shared/api/client';
+import { deleteProduct, listProducts } from './api';
 import type { Category, Product } from './api';
 import { photoPreviewUrl } from './preview';
 import { ProductDetails } from './ProductDetails';
@@ -15,6 +17,7 @@ type Props = {
   categories: Category[];
   canCreate: boolean;
   revision: number;
+  token: string;
   onCreate: () => void;
   onEdit: (product: Product) => void;
   onStart: (product: Product) => void;
@@ -24,12 +27,42 @@ export function ProductCatalog({
   categories,
   canCreate,
   revision,
+  token,
   onCreate,
   onEdit,
   onStart,
 }: Props) {
   const page = useSearchPage(listProducts, revision);
   const [details, setDetails] = useState<Product>();
+  const [removing, setRemoving] = useState<Product>();
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [notice, setNotice] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  function askToDelete(product: Product) {
+    setDeleteError('');
+    setRemoving(product);
+  }
+
+  async function confirmDelete() {
+    if (!removing || deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await deleteProduct(removing.id, token);
+      setNotice(`已删除「${removing.name}」`);
+      setRemoving(undefined);
+      setDetails(undefined);
+      page.reload();
+      requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
+    } catch (error) {
+      setDeleteError(deleteFailureMessage(error));
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   function openDetails(event: MouseEvent<HTMLButtonElement>, product: Product) {
     event.currentTarget.focus({ preventScroll: true });
     setDetails(product);
@@ -38,7 +71,7 @@ export function ProductCatalog({
     <section className="products-page work-scroll-page" aria-label="商品资料">
       <header className="products-heading">
         <div>
-          <h2>商品资料</h2>
+          <h2 ref={heading} tabIndex={-1}>商品资料</h2>
           <p>管理商品实拍、规格与已确认信息。</p>
         </div>
         {canCreate && categories.length > 0 && (
@@ -50,6 +83,7 @@ export function ProductCatalog({
       <div className="products-toolbar">
         <SearchBar label="搜索商品或 SKU" onSearch={page.search} />
       </div>
+      {notice && <p className="product-delete-notice" role="status">{notice}</p>}
       {page.loading && <p role="status">正在加载商品…</p>}
       {page.error && (
         <p role="alert" className="work-error">
@@ -103,6 +137,17 @@ export function ProductCatalog({
                   </button>
                 </Tooltip>
               )}
+              {canCreate && (
+                <Tooltip title="删除商品" trigger={['hover', 'focus']}>
+                  <button type="button" aria-label="删除商品" aria-haspopup="dialog"
+                    onClick={(event) => {
+                      event.currentTarget.focus({ preventScroll: true });
+                      askToDelete(product);
+                    }}>
+                    <DeleteOutlined aria-hidden="true" />
+                  </button>
+                </Tooltip>
+              )}
             </div>
           </article>
         ))}
@@ -124,6 +169,7 @@ export function ProductCatalog({
           product={details}
           category={categories.find((item) => item.id === details.category)}
           onClose={() => setDetails(undefined)}
+          onDelete={canCreate ? () => askToDelete(details) : undefined}
           onEdit={
             canCreate && categories.length
               ? () => {
@@ -142,6 +188,34 @@ export function ProductCatalog({
           }
         />
       )}
+      {removing && (
+        <Modal title="删除商品" onClose={() => setRemoving(undefined)} busy={deleting}
+          className="product-delete-dialog studio-dialog-plain-close">
+          <div className="product-delete-content">
+            <div className="product-delete-identity">
+              <strong>{removing.name}</strong>
+              <small>SKU {removing.sku}</small>
+            </div>
+            <p className="product-delete-description">删除后，该商品将从商品库和新建任务中移除。已有任务及实拍记录仍可查看。</p>
+            {deleteError && <p role="alert" className="product-delete-error">{deleteError}</p>}
+          </div>
+          <footer className="product-dialog-footer">
+            <button type="button" data-initial-focus disabled={deleting} onClick={() => setRemoving(undefined)}>取消</button>
+            <button type="button" className="product-delete-confirm" disabled={deleting}
+              onClick={() => void confirmDelete()}>{deleting ? '删除中…' : deleteError ? '重试删除' : '确认删除'}</button>
+          </footer>
+        </Modal>
+      )}
     </section>
   );
+}
+
+function deleteFailureMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return '网络连接失败，请检查网络后重试。';
+  if (error.status === 401) return '登录状态已失效，请刷新页面后重新登录。';
+  if (error.status === 403) return '当前账号没有删除该商品的权限。';
+  if (error.status === 404) return '该商品已不存在，请刷新商品列表。';
+  if (error.status === 409) return '商品状态已变化，请刷新后重试。';
+  if (error.status >= 500) return '服务器暂时无法删除该商品，请稍后重试。';
+  return '删除请求未完成，请检查后重试。';
 }

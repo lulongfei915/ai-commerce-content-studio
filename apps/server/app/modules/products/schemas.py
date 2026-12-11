@@ -67,6 +67,7 @@ class ProductResponse(BaseModel):
     facts: dict[str, ConfirmedFact]
     photos: list[ProductPhoto]
     readiness: dict[str, list[str]]
+    deleted: bool | None = None
 
 
 class ProductList(BaseModel):

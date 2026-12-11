@@ -25,6 +25,7 @@ from .schemas import (
 from .service import (
     add_facts,
     create_product,
+    delete_product,
     get_fact,
     get_product,
     product_view,
@@ -52,7 +53,7 @@ def list_products(
 ) -> ProductList:
     require_permission(identity, Permission.VIEW)
     tenant = identity.tenant.id
-    query = select(Product).where(Product.tenant_id == tenant)
+    query = select(Product).where(Product.tenant_id == tenant, Product.deleted_at.is_(None))
     if q.strip():
         query = query.where(
             or_(
@@ -77,10 +78,16 @@ def create(data: ProductCreate, identity: WriteIdentity, db: Database) -> Produc
     return create_product(db, identity.tenant.id, identity.user.id, data)
 
 
+@router.delete("/{product_id}", status_code=204, operation_id="deleteProduct")
+def delete(product_id: str, identity: WriteIdentity, db: Database) -> None:
+    require_permission(identity, Permission.CREATE)
+    delete_product(db, identity.tenant.id, product_id)
+
+
 @router.get("/{product_id}", operation_id="getProduct")
 def get(product_id: str, identity: ActiveIdentity, db: Database) -> ProductResponse:
     require_permission(identity, Permission.VIEW)
-    product = get_product(db, identity.tenant.id, product_id)
+    product = get_product(db, identity.tenant.id, product_id, active_only=True)
     return product_view(product, get_fact(db, product, product.fact_version))
 
 
@@ -89,7 +96,8 @@ def update(
     product_id: str, data: ProductUpdate, identity: WriteIdentity, db: Database
 ) -> ProductResponse:
     require_permission(identity, Permission.CREATE)
-    return update_product(db, get_product(db, identity.tenant.id, product_id, lock=True), data)
+    product = get_product(db, identity.tenant.id, product_id, lock=True, active_only=True)
+    return update_product(db, product, data)
 
 
 @router.post("/{product_id}/facts", status_code=201, operation_id="createProductFacts")
@@ -97,7 +105,7 @@ def facts(
     product_id: str, data: FactsUpdate, identity: WriteIdentity, db: Database
 ) -> ProductResponse:
     require_permission(identity, Permission.CREATE)
-    product = get_product(db, identity.tenant.id, product_id, lock=True)
+    product = get_product(db, identity.tenant.id, product_id, lock=True, active_only=True)
     return add_facts(db, product, identity.user.id, data)
 
 

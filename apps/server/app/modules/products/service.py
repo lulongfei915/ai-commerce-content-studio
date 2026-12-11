@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import HTTPException
 from sqlalchemy import select, tuple_
 from sqlalchemy.exc import IntegrityError
@@ -10,12 +12,23 @@ from .models import Product, ProductFact, ProductPhotoBinding
 from .schemas import FactsUpdate, ProductCreate, ProductPhoto, ProductResponse, ProductUpdate
 
 
-def get_product(db: Session, tenant: str, product_id: str, *, lock: bool = False) -> Product:
+def get_product(
+    db: Session, tenant: str, product_id: str, *, lock: bool = False, active_only: bool = False,
+) -> Product:
     query = select(Product).where(Product.tenant_id == tenant, Product.id == product_id)
+    if active_only:
+        query = query.where(Product.deleted_at.is_(None))
     product = db.scalar(query.with_for_update() if lock else query)
     if product is None:
         raise HTTPException(404, "product_not_found")
     return product
+
+
+def delete_product(db: Session, tenant: str, product_id: str) -> None:
+    product = get_product(db, tenant, product_id, lock=True)
+    if product.deleted_at is None:
+        product.deleted_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    db.commit()
 
 
 def get_fact(db: Session, product: Product, version: int, *, lock: bool = False) -> ProductFact:
@@ -92,6 +105,7 @@ def product_view(product: Product, fact: ProductFact) -> ProductResponse:
             "sku": product.sku,
             "category": product.category,
             "version": product.version,
+            "deleted": product.deleted_at is not None,
             "fact_version": fact.version,
             "facts": fact.facts,
             "photos": fact.photos,

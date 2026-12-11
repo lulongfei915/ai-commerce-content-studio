@@ -494,14 +494,14 @@
   background: var(--color-media-overlay);
 }
 .studio-dialog[open].product-photo-preview {
-  width: min(720px, calc(100% - 24px));
+  width: min(1040px, calc(100% - 24px));
   max-height: 90dvh;
   padding: 16px;
 }
 .product-photo-preview > img {
   display: block;
   width: 100%;
-  max-height: 72dvh;
+  max-height: 76dvh;
   object-fit: contain;
   background: var(--color-surface);
   border-radius: 8px;
@@ -687,5 +687,81 @@
   .product-editor .product-dialog-footer button {
     min-height: 32px;
     padding-block: 4px;
+  }
+}
+
+.product-delete-notice {
+  margin: 0 0 12px;
+  color: var(--work-muted);
+}
+.studio-dialog .product-delete-link {
+  margin-inline-end: auto;
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-danger);
+}
+.studio-dialog[open].product-delete-dialog {
+  width: min(440px, calc(100% - 24px));
+  padding: 20px 22px 0;
+  border-radius: 12px;
+}
+.product-delete-dialog > header {
+  align-items: center;
+  margin-bottom: 14px;
+}
+.product-delete-dialog > header h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.4;
+}
+.product-delete-content {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.product-delete-identity {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.product-delete-identity strong {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.product-delete-identity small { color: var(--work-muted); }
+.product-delete-content p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--work-muted);
+  line-height: 1.6;
+}
+.product-delete-content .product-delete-error {
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--color-danger) 42%, transparent);
+  border-radius: 6px;
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  font-size: 13px;
+}
+.product-delete-dialog .product-dialog-footer {
+  margin-inline: -22px;
+  padding: 12px 22px;
+}
+.studio-dialog .product-delete-confirm,
+.studio-dialog .product-delete-confirm:hover {
+  border-color: var(--color-danger);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+@media (max-width: 480px) {
+  .studio-dialog[open].product-delete-dialog {
+    padding: 16px 16px 0;
+  }
+  .product-delete-dialog .product-dialog-footer {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+  .product-delete-dialog .product-dialog-footer button {
+    flex: 1 1 0;
   }
 }

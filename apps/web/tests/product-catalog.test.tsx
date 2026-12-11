@@ -39,6 +39,7 @@ test('keeps the card brief and opens the full editable record from the photo', a
       categories={[{ id: 'apparel', label: '鞋服', fields: [] }]}
       canCreate
       revision={0}
+      token="csrf"
       onCreate={vi.fn()}
       onEdit={onEdit}
       onStart={onStart}
@@ -53,7 +54,7 @@ test('keeps the card brief and opens the full editable record from the photo', a
   expect(within(card).getByText(product.sku)).toBeVisible();
   expect(card).not.toHaveTextContent(/鞋服|米白|已确认/);
   expect(draftCard).not.toHaveTextContent(/待完善|尚未填写规格/);
-  expect(within(card).getAllByRole('button')).toHaveLength(3);
+  expect(within(card).getAllByRole('button')).toHaveLength(4);
   fireEvent.click(within(card).getByRole('button', { name: '用此商品制作' }));
   expect(onStart).toHaveBeenCalledWith(product);
   fireEvent.click(within(card).getByRole('button', { name: `查看资料：${product.name}` }));
@@ -111,4 +112,61 @@ test('shows legacy color, specs and shared evidence in the details and keeps all
   );
   fireEvent.click(screen.getByRole('button', { name: '用此商品创作' }));
   expect(onStart).toHaveBeenCalledOnce();
+});
+
+test('cancels deletion from the card and confirms it from product details', async () => {
+  let remaining = [product];
+  const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+    if (init?.method === 'DELETE') {
+      remaining = [];
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({ items: remaining, next_cursor: null });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  render(<ProductCatalog categories={[]} canCreate revision={0} token="csrf"
+    onCreate={vi.fn()} onEdit={vi.fn()} onStart={vi.fn()} />);
+
+  const card = await screen.findByRole('article');
+  fireEvent.click(within(card).getByRole('button', { name: '删除商品' }));
+  const dialog = () => within(screen.getByRole('dialog', { name: '删除商品' }));
+  expect(dialog().getByText('SKU SHOE-01')).toBeVisible();
+  fireEvent.click(dialog().getByRole('button', { name: '取消' }));
+  expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+
+  fireEvent.click(within(card).getByRole('button', { name: '查看商品资料' }));
+  const details = within(screen.getByRole('dialog', { name: '商品资料' }));
+  fireEvent.click(details.getByRole('button', { name: '删除商品' }));
+  fireEvent.click(dialog().getByRole('button', { name: '确认删除' }));
+  expect(await screen.findByText('已删除「低帮运动鞋」')).toBeVisible();
+  expect(screen.queryByRole('article')).not.toBeInTheDocument();
+  expect(fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE')?.[0])
+    .toBe('/api/v1/products/shoe');
+});
+
+test('keeps the delete dialog open with a retryable error after a server failure', async () => {
+  let attempts = 0;
+  const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+    if (init?.method === 'DELETE') {
+      attempts += 1;
+      return attempts === 1
+        ? Response.json({ detail: 'server_error' }, { status: 500 })
+        : new Response(null, { status: 204 });
+    }
+    return Response.json({ items: [product], next_cursor: null });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  render(<ProductCatalog categories={[]} canCreate revision={0} token="csrf"
+    onCreate={vi.fn()} onEdit={vi.fn()} onStart={vi.fn()} />);
+
+  const card = await screen.findByRole('article');
+  fireEvent.click(within(card).getByRole('button', { name: '删除商品' }));
+  const dialog = () => within(screen.getByRole('dialog', { name: '删除商品' }));
+  fireEvent.click(dialog().getByRole('button', { name: '确认删除' }));
+
+  expect(await dialog().findByRole('alert')).toHaveTextContent('服务器暂时无法删除该商品');
+  expect(dialog().getByRole('button', { name: '重试删除' })).toBeEnabled();
+  fireEvent.click(dialog().getByRole('button', { name: '重试删除' }));
+  expect(await screen.findByText('已删除「低帮运动鞋」')).toBeVisible();
+  expect(attempts).toBe(2);
 });

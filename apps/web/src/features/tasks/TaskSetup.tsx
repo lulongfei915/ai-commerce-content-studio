@@ -30,7 +30,7 @@ export function TaskSetup({
   const [contents, setContents] = useState<Purpose[]>(task ? [] : ['main']);
   const [entry, setEntry] = useState<CreationEntry>(initialEntry);
   const [adding, setAdding] = useState(false);
-  const [revision, setRevision] = useState(0);
+  const [addedProducts, setAddedProducts] = useState<Product[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const productHeading = useId();
@@ -79,15 +79,16 @@ export function TaskSetup({
             >
               {!task && <h3 id={productHeading}>选择商品</h3>}
               <ProductPicker
+                key={addedProducts[0]?.id}
                 categories={categories}
-                initialId={initial?.id}
+                pinned={initial ? [...addedProducts, initial] : addedProducts}
+                focusProductId={addedProducts[0]?.id}
                 optionsId={productOptions}
                 selected={selected}
                 onChange={setSelected}
                 view={productView}
                 onViewChange={setProductView}
                 excluded={task?.products.map((product) => product.id)}
-                revision={revision}
                 limit={50 - (task?.products.length ?? 0)}
                 onCreate={categories.length > 0 ? () => setAdding(true) : undefined}
               />
@@ -141,23 +142,9 @@ export function TaskSetup({
           </div>
           <footer className="task-setup-footer" role="group" aria-label="制作操作">
             {error && <p role="alert" className="task-setup-error work-error">{error}</p>}
-            <div className="task-setup-summary">
-              {(selected.length > 0 || productView.selectedOnly) && (
-                <button type="button" className="task-product-selected"
-                  disabled={busy}
-                  aria-pressed={productView.selectedOnly} aria-controls={productOptions}
-                  title={productView.selectedOnly ? '返回商品列表' : '查看已选商品'}
-                  onClick={() => {
-                    setProductView({ selectedOnly: !productView.selectedOnly, part: 0 });
-                    if (bodyRef.current) bodyRef.current.scrollTop = 0;
-                  }}>
-                  已选 {selected.length} 件
-                </button>
-              )}
-              <span id={summaryId} role="status">
-                {visibleMissing || (!task && `${contents.length} 类内容`)}
-              </span>
-            </div>
+            <span className="task-setup-summary" id={summaryId} role="status">
+              {visibleMissing || (selected.length > 0 && `已选 ${selected.length} 件商品`)}
+            </span>
             <div className="task-setup-actions">
               <button type="button" disabled={busy} onClick={onClose}>取消</button>
               <button
@@ -182,8 +169,8 @@ export function TaskSetup({
           onClose={() => setAdding(false)}
           onSave={(product) => {
             setSelected((current) => [...current, product]);
-            setProductView({ selectedOnly: true, part: -1 });
-            setRevision((current) => current + 1);
+            setAddedProducts((current) => [product, ...current]);
+            setProductView({ selectedOnly: false, part: 0 });
             setAdding(false);
           }}
         />
