@@ -135,6 +135,19 @@
   color: var(--color-text-secondary);
   font-size: 11px;
 }
+.batch-result-selection {
+  padding-inline: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+.workspace .batch-result-selection button { min-height: 28px; font-size: 12px; }
+.batch-result-notice {
+  margin: 0;
+  padding: 0 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
 .batch-select-all {
   display: inline-flex;
   align-items: center;
@@ -170,7 +183,7 @@
 }
 .batch-items > li {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) 8rem 66px 78px;
+  grid-template-columns: 40px minmax(0, 1fr) 8rem 66px 78px;
   grid-template-areas: 'number content specs status actions';
   align-items: center;
   gap: 8px;
@@ -693,29 +706,25 @@
   line-height: 1.4;
 }
 .batch-public-specs {
-  --batch-public-control-height: 34px;
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  font-size: 12px;
 }
-.batch-public-specs label {
-  color: var(--work-muted);
-}
-.batch-public-specs select {
-  --select-height: var(--batch-public-control-height);
+:is(.workspace .batch-creation, .studio-dialog.batch-drawer) .batch-public-specs .quick-parameter-trigger {
+  justify-content: space-between;
   width: 100%;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--work-line);
+  border-radius: 6px;
+  background: var(--work-surface);
+  color: var(--color-text);
   font-size: 12px;
 }
-.batch-public-specs .image-count-options {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-:is(.workspace, .studio-dialog) .batch-public-specs .image-count-options button {
-  min-height: var(--batch-public-control-height);
-  padding-inline: 0;
-  font-size: 12px;
-  white-space: nowrap;
+@media (pointer: coarse) {
+  :is(.workspace .batch-creation, .studio-dialog.batch-drawer) .batch-public-specs .quick-parameter-trigger {
+    min-height: 44px;
+  }
 }
 .work-actions.batch-public-actions {
   display: grid;

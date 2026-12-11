@@ -89,6 +89,14 @@ test.each(['main', 'video'] as const)('batch %s keeps public settings without an
   expect(screen.queryByRole('button', { name: '创作设置' })).not.toBeInTheDocument();
 });
 
+test('a batch image with a legacy output count still offers one image and no count selector', async () => {
+  setup();
+  fireEvent.click(await screen.findByRole('button', { name: '画面规格，1:1 · 1K' }));
+  expect(screen.getByRole('group', { name: '画面规格' })).toBeVisible();
+  expect(screen.queryByRole('group', { name: '生成张数' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /生成 1 张图片/ })).toBeVisible();
+});
+
 test.each(['main', 'video'] as const)('Enter submits the current %s batch from its prompt', async (purpose) => {
   vi.stubGlobal('crypto', webcrypto);
   const { submit } = setup([], { ...draft, purpose });
@@ -280,7 +288,10 @@ test('allows a view-only member to retry loading submitted information', async (
 });
 
 test('keeps a new blank prompt quiet and offers public settings for parameter overrides', async () => {
-  const { readiness, restore } = setup([{ field: 'prompt', code: 'prompt_required' }], { ...draft, prompt: '' });
+  const { readiness, restore } = setup([{ field: 'prompt', code: 'prompt_required' }], {
+    ...draft, prompt: '', parameters: { ...defaults, ratio: '3:4', resolution: '2K' },
+    batch_overrides: ['prompt', 'ratio', 'resolution'],
+  });
   const prompt = await screen.findByRole('textbox', { name: '提示词' }, { timeout: 10000 });
   await waitFor(() => expect(readiness).toHaveBeenCalled());
   fireEvent.click(screen.getByRole('button', { name: '使用公共设置' }));

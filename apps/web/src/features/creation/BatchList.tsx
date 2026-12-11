@@ -35,9 +35,7 @@ export function BatchListHeader({
   promptImport,
   selectedCount = 0,
   selectableCount = 0,
-  allSelected = false,
   onToggleAll,
-  onClearSelection,
   onRemoveSelected,
   statusSummary = [],
 }: {
@@ -53,9 +51,7 @@ export function BatchListHeader({
   promptImport: ReactNode;
   selectedCount?: number;
   selectableCount?: number;
-  allSelected?: boolean;
   onToggleAll?: (checked: boolean) => void;
-  onClearSelection?: () => void;
   onRemoveSelected?: () => void;
   statusSummary?: { label: string; count: number; tone?: 'ok' | 'running' | 'error' }[];
 }) {
@@ -64,9 +60,8 @@ export function BatchListHeader({
   const summary = (
     <small id={summaryId}>
       {image
-        ? `${config?.ratio ?? defaults.ratio} · ${config?.resolution ?? defaults.resolution} · `
-        : ''}
-      {config?.count ?? 1} {image ? '张' : '条'}/项
+        ? `${config?.ratio ?? defaults.ratio} · ${config?.resolution ?? defaults.resolution}`
+        : `${config?.count ?? 1} 条/项`}
     </small>
   );
   return (
@@ -103,15 +98,19 @@ export function BatchListHeader({
         )}
         {canCreate && (
           <div className="batch-list-actions">
-            {promptImport}
-            <button
-              className="batch-add"
-              type="button"
-              disabled={busy || !canAdd}
-              onClick={(event) => onAdd(event.currentTarget)}
-            >
-              <PlusOutlined aria-hidden="true" /> 新增{image ? '图片' : '视频'}项
-            </button>
+            {canCreate && (
+              <>
+                {promptImport}
+                <button
+                  className="batch-add"
+                  type="button"
+                  disabled={busy || !canAdd}
+                  onClick={(event) => onAdd(event.currentTarget)}
+                >
+                  <PlusOutlined aria-hidden="true" /> 新增{image ? '图片' : '视频'}项
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -120,7 +119,10 @@ export function BatchListHeader({
           <label className="batch-select-all">
             <input
               type="checkbox"
-              checked={allSelected}
+              checked={selectedCount === selectableCount}
+              ref={(node) => {
+                if (node) node.indeterminate = selectedCount > 0 && selectedCount < selectableCount;
+              }}
               disabled={busy}
               onChange={(event) => onToggleAll?.(event.target.checked)}
             />
@@ -133,7 +135,7 @@ export function BatchListHeader({
                 type="button"
                 className="batch-plain"
                 disabled={busy}
-                onClick={onClearSelection}
+                onClick={() => onToggleAll?.(false)}
               >
                 清除选择
               </button>
@@ -298,7 +300,7 @@ function BatchRowMenu({
           if (key === 'record') onRecord(button);
           else if (key === 'edit-prompt') onEditPrompt?.(button);
           else if (key === 'delete-results') {
-            if (window.confirm(`删除第 ${number} 项的已完成结果？批量项会保留。`)) onDeleteResults?.();
+            if (window.confirm(`删除第 ${number} 项的已完成结果？全部结果删除后，此项将从清单移除。`)) onDeleteResults?.();
           }
           else if (key === 'copy') onCopy(button);
           else if (key === 'import') onImport(button);
@@ -397,6 +399,9 @@ export function BatchList({
   onDeleteResults,
   onRemove,
   selectedItems = [],
+  resultItemIds,
+  selectedResults,
+  onToggleResult,
   onToggleItem,
 }: {
   task: Task;
@@ -419,6 +424,9 @@ export function BatchList({
   onDeleteResults?: (item: Draft, row: BatchExecution) => void;
   onRemove: (item: Draft) => void;
   selectedItems?: string[];
+  resultItemIds?: ReadonlySet<string>;
+  selectedResults?: ReadonlySet<string>;
+  onToggleResult?: (item: Draft, checked: boolean) => void;
   onToggleItem?: (item: Draft, checked: boolean) => void;
 }) {
   const executions = new Map(rows?.map((row) => [row.item_id, row]));
@@ -448,7 +456,7 @@ export function BatchList({
         const specs = `${parameters.ratio} · ${parameters.resolution} · ${
           item.video_parameters
             ? `${item.video_parameters.duration}s · ${parameters.count} 条`
-            : `${parameters.count} 张`
+            : `${row?.execution.outputs.length ?? 1} 张`
         }`;
         const productName = taskProductName(task, product);
         const context = `${productName} · ${product?.sku ?? ''} · ${slot?.module || purposeLabel[item.purpose]}`;
@@ -456,8 +464,8 @@ export function BatchList({
         const hasRemovableResults = Boolean(row && results?.some((asset) =>
           asset.creation_id === item.id && asset.execution_id === row.execution.id && asset.removal === 'allowed',
         ));
-        const checked = selectedItems.includes(item.id);
-        const selectable = canCreate && !row;
+        const checked = row ? selectedResults?.has(item.id) ?? false : selectedItems.includes(item.id);
+        const selectable = rows && (row ? resultItemIds?.has(item.id) : canCreate);
         const canOpen = Boolean((row || canCreate) && rows && !busy);
         return (
           <li
@@ -481,15 +489,13 @@ export function BatchList({
             }}
           >
             <span className="batch-selection-cell" style={{ gridArea: 'number' }}>
-              {selectable && (
-                <input
-                  type="checkbox"
-                  aria-label={`选择第 ${number} 项`}
-                  checked={checked}
-                  disabled={busy}
-                  onChange={(event) => onToggleItem?.(item, event.target.checked)}
-                />
-              )}
+              <input
+                type="checkbox"
+                aria-label={`选择第 ${number} 项${row ? '结果' : ''}`}
+                checked={checked && Boolean(selectable)}
+                disabled={busy || !selectable}
+                onChange={(event) => (row ? onToggleResult : onToggleItem)?.(item, event.target.checked)}
+              />
               <span className="batch-number">{number}</span>
             </span>
             <div className="batch-item-content">

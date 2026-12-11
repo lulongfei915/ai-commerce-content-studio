@@ -16,7 +16,7 @@ import {
 import './batch-results.css';
 
 export function BatchOutputs({
-  row, draft, task, session, busy, results, resultsError, refreshResults, onAction, onDelete, onRestore,
+  row, draft, task, session, busy, results, resultsError, refreshResults, onAction, onDelete,
 }: {
   row: BatchExecution;
   draft: Draft;
@@ -28,20 +28,14 @@ export function BatchOutputs({
   refreshResults: () => void;
   onAction: (path: string) => void;
   onDelete: (asset: TaskResult) => Promise<void>;
-  onRestore: (asset: TaskResult) => Promise<void>;
 }) {
   const [selected, setSelected] = useState<TaskResult>();
-  const [removed, setRemoved] = useState<{ asset: TaskResult; restoreUntil: number }[]>([]);
   const [removalError, setRemovalError] = useState('');
   const [changingResult, setChangingResult] = useState(false);
   const job = row.execution;
   const product = task.products.find((item) => item.id === draft.product_id);
-  const hidden = new Set([
-    ...job.outputs.filter((output) => output.deleted).map((output) => output.id),
-    ...removed.map(({ asset }) => asset.version_id),
-  ]);
-  const outputs = job.outputs.filter((output) => !hidden.has(output.id));
-  const byOutput = new Map(results?.filter((asset) => asset.execution_id === job.id && !hidden.has(asset.version_id))
+  const outputs = job.outputs.filter((output) => !output.deleted);
+  const byOutput = new Map(results?.filter((asset) => asset.execution_id === job.id)
     .map((asset) => [asset.version_id, asset]));
   const archived = outputs.filter(({ status }) => archivedImageStatuses.has(status));
   const missing = archived.filter(({ id }) => !byOutput.has(id)).map(({ id }) => id).join(',');
@@ -50,30 +44,11 @@ export function BatchOutputs({
   const purpose = task.positions.find((position) => position.id === draft.batch_position_id)?.module
     || purposeLabel[draft.purpose];
 
-  useEffect(() => {
-    if (!removed.length) return;
-    const nextExpiry = Math.min(...removed.map(({ restoreUntil }) => restoreUntil));
-    const timer = window.setTimeout(() => {
-      const now = Date.now();
-      setRemoved((current) => current.filter(({ restoreUntil }) => restoreUntil > now));
-    }, Math.max(0, nextExpiry - Date.now()));
-    return () => window.clearTimeout(timer);
-  }, [removed]);
-
-  async function changeVisibility(asset: TaskResult, restore: boolean) {
+  async function deleteOutput(asset: TaskResult) {
     setChangingResult(true);
     setRemovalError('');
     try {
-      if (restore) {
-        await onRestore(asset);
-        setRemoved((current) => current.filter((entry) => entry.asset.version_id !== asset.version_id));
-      } else {
-        await onDelete(asset);
-        setRemoved((current) => [
-          ...current.filter(({ restoreUntil }) => restoreUntil > Date.now()),
-          { asset, restoreUntil: Date.now() + 10 * 60 * 1000 },
-        ]);
-      }
+      await onDelete(asset);
     } catch (cause) {
       setRemovalError(actionError(cause));
     } finally {
@@ -104,18 +79,18 @@ export function BatchOutputs({
       <ul className="batch-outputs" aria-label="逐份进度">
         {outputs.map((output, index) => {
           const asset = byOutput.get(output.id);
-          const preview = asset?.previewable && asset.file_version
-            ? resultPreview(asset.task_id, asset.version_id, asset.file_version, asset.version) : undefined;
+          const preview = asset?.media === 'image' && asset.previewable && asset.file_version
+            ? resultPreview(asset.task_id, asset.version_id, asset.file_version, asset.version, true) : undefined;
           const retryable = canRetryExecution(job.media, output);
           const running = activeImageStatuses.has(output.status);
           const failed = retryable || ['generation_failed', 'result_unavailable', 'unknown'].includes(output.status);
           const status = asset?.status ?? output.status;
           return (
             <li key={output.id} className="batch-output">
-              {asset && preview && asset.media === 'image' ? (
+              {asset && preview ? (
                 <button className="batch-output-preview" type="button" onClick={() => setSelected(asset)}
                   aria-label={`预览第 ${index + 1} 份${media}`}>
-                  <img src={preview} alt={asset.label} />
+                  <img src={preview} alt={asset.label} loading="lazy" />
                 </button>
               ) : (
                 <div className="batch-output-placeholder">
@@ -131,7 +106,7 @@ export function BatchOutputs({
                 {asset && <button className="batch-plain" type="button" onClick={() => setSelected(asset)}>预览与审核</button>}
                 {asset?.removal === 'allowed' && (
                   <button className="batch-plain" type="button" disabled={busy || changingResult}
-                    onClick={() => void changeVisibility(asset, false)}>
+                    onClick={() => void deleteOutput(asset)}>
                     <DeleteOutlined aria-hidden="true" /> 删除结果
                   </button>
                 )}
@@ -145,17 +120,6 @@ export function BatchOutputs({
           );
         })}
       </ul>
-      {removed.length > 0 && (
-        <div className="batch-output-tools" role="status">
-          <small>已删除 {removed.length} 项</small>
-          {removed.map(({ asset }) => (
-            <button key={asset.version_id} type="button" className="batch-plain"
-              disabled={busy || changingResult} onClick={() => void changeVisibility(asset, true)}>
-              撤销删除
-            </button>
-          ))}
-        </div>
-      )}
       {removalError && <p className="work-error" role="alert">{removalError}</p>}
       {(resultsError || missing) && (
         <div className="batch-output-tools">

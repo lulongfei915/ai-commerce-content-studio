@@ -66,7 +66,7 @@ function ChoiceOptions<T extends string | number>({
 
 export function QuickParameters({
   value, onChange, disabled, targetSpec, fixedDuration, canvas, hasFirstFrame, imageReferenceCount,
-  anchored = Boolean(canvas),
+  anchored = Boolean(canvas), hideImageCount = false,
 }: {
   value: DraftEdits;
   onChange: (value: DraftEdits) => void;
@@ -75,6 +75,7 @@ export function QuickParameters({
   fixedDuration?: number;
   hasFirstFrame?: boolean;
   imageReferenceCount?: number;
+  hideImageCount?: boolean;
   anchored?: boolean;
   canvas?: {
     onReset: () => void;
@@ -112,8 +113,9 @@ export function QuickParameters({
   };
   const specText = `${ratioLabel(spec.ratio)} · ${resolutionLabel(spec.resolution)}`;
   const duration = video?.duration ?? 5;
-  const specSummary = !video ? `${specText} · ${countLabel(count)}`
-    : canvas ? `${specText} · ${duration}s · ${countLabel(count)}` : specText;
+  const specSummary = video
+    ? (canvas ? `${specText} · ${duration}s · ${countLabel(count)}` : specText)
+    : (hideImageCount ? specText : `${specText} · ${countLabel(count)}`);
   const maxDuration = videoMaxDuration(video?.model ?? 'seedance-2.0');
   const durations = Array.from({ length: maxDuration - 3 }, (_, i) => i + 4);
   const videoResolutions = capabilities?.video_resolutions?.[video?.model ?? 'seedance-2.0'] ?? [];
@@ -259,7 +261,7 @@ export function QuickParameters({
                   onChange={(next) => onChange({ ...value, video: { ...video, count: next } })} />
               </>
             )}
-            {!video && (!canvas || !capabilityStatus) && (
+            {!video && !hideImageCount && (!canvas || !capabilityStatus) && (
               <ImageCountOptions {...imageCountProps} label="生成张数"
                 onChange={(next) => onChange({ ...value, parameters: { ...parameters, count: next } })} />
             )}

@@ -29,7 +29,7 @@ export function BatchReadiness({ draft, hidden }: { draft: Draft; hidden: boolea
   );
 }
 export function BatchSubmit({
-  pending,
+  selected,
   total,
   image,
   disabled,
@@ -38,7 +38,7 @@ export function BatchSubmit({
   onSubmit,
   generateButton,
 }: {
-  pending: Draft[];
+  selected: Draft[];
   total: number;
   image: boolean;
   disabled: boolean;
@@ -54,7 +54,7 @@ export function BatchSubmit({
       <footer className="batch-submit">
         <div className="batch-submit-summary">
           <strong aria-live="polite">
-            {new Set(pending.map((item) => item.product_id)).size} 个 SKU · 待提交 {pending.length}{' '}
+            {new Set(selected.map((item) => item.product_id)).size} 个 SKU · 已选 {selected.length}{' '}
             项 · 共 {total} {unit}
           </strong>
           {blockedReason && <small role="status">{blockedReason}</small>}
@@ -63,7 +63,7 @@ export function BatchSubmit({
           type="button"
           ref={generateButton}
           className="work-primary"
-          disabled={disabled || !pending.length}
+          disabled={disabled || !selected.length}
           onClick={onSubmit}
         >
           <ThunderboltOutlined aria-hidden="true" /> 生成 {total} {unit}

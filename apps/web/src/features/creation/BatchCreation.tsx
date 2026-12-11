@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { ApiError, apiFetch, apiWrite } from '../../shared/api/client';
+import { Modal } from '../../shared/ui/Modal';
 import type { Session } from '../auth/session';
 import type { Category } from '../products/api';
 import { purposeLabel, type Task } from '../tasks/api';
@@ -9,6 +10,7 @@ import type { Draft, DraftEdits } from './api';
 import { BatchEditor } from './BatchEditor';
 import { BatchReadiness, BatchSubmit } from './BatchProgress';
 import { BatchOutputs } from './BatchOutputs';
+import { BatchResultDownload } from './BatchResultDownload';
 import { BatchExecutionRecord } from './BatchExecutionRecord';
 import { useBatchProgress, type BatchConfig, type BatchExecution } from './useBatchProgress';
 import { BatchPanel } from './BatchPanel';
@@ -49,7 +51,12 @@ export function BatchCreation({
     task.positions.every((item) => item.purpose === 'video') ? 'video' : 'image',
   );
   const [selection, setSelection] = useState(initialDraft ?? '');
-  const [selectedItems, setSelectedItems] = useState<string[]>([]);
+  const [selectedResults, setSelectedResults] = useState<Set<string>>(() => new Set());
+  const [deletedResults, setDeletedResults] = useState<Set<string>>(() => new Set());
+  const [undoableResults, setUndoableResults] = useState<{ asset: TaskResult; restoreUntil: number }[]>([]);
+  const [confirmResults, setConfirmResults] = useState<TaskResult[]>();
+  const [resultNotice, setResultNotice] = useState('');
+  const [unselectedItems, setUnselectedItems] = useState<Set<string>>(() => new Set());
   const [edits, setEdits] = useState<DraftEdits>();
   const [promptDrafts, setPromptDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -71,23 +78,49 @@ export function BatchCreation({
   const generateButton = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const autoOpened = useRef(false);
-  const draft = items?.find((item) => item.id === selection);
-  const product = task.products.find((item) => item.id === draft?.product_id);
   const token = session.csrf_token;
   const canCreate = session.permissions.includes('create');
   const batchPath = `/tasks/${task.id}/batches/${media}`;
   const progress = useBatchProgress(batchPath, task.id, token);
   const reloadProgress = progress.reload;
-  const current = items?.filter((item) => (item.purpose === 'video') === (media === 'video')) ?? [];
-  const pending = progress.rows
-    ? current.filter((item) => !progress.rows?.some((row) => row.item_id === item.id))
-    : [];
-  const outputRow = progress.rows?.find((row) => row.item_id === selection);
-  const total = pending.reduce((sum, item) => {
-    const inputs =
-      item.id === selection && edits
-        ? (edits.video ?? edits.parameters)
-        : (item.video_parameters ?? item.parameters);
+  const mediaItems = items?.filter((item) => (item.purpose === 'video') === (media === 'video')) ?? [];
+  const mediaItemIds = new Set(mediaItems.map(({ id }) => id));
+  const submittedIds = new Set(progress.rows?.map(({ item_id }) => item_id));
+  const availableRows = (progress.rows ?? []).flatMap((row) => {
+    if (!mediaItemIds.has(row.item_id)) return [];
+    const outputs = row.execution.outputs.filter((output) => !output.deleted && !deletedResults.has(output.id));
+    if (row.execution.outputs.length && !outputs.length) return [];
+    return [{ ...row, execution: { ...row.execution, outputs } }];
+  });
+  // History is ordered oldest first. Show the newest execution with any remaining output.
+  const executions = new Map(availableRows.map((row) => [row.item_id, row]));
+  const rows = [...executions.values()];
+  const current = mediaItems.filter(({ id }) => !submittedIds.has(id) || executions.has(id));
+  const draft = current.find((item) => item.id === selection);
+  const product = task.products.find((item) => item.id === draft?.product_id);
+  const pending = progress.rows ? current.filter(({ id }) => !submittedIds.has(id)) : [];
+  const selectedPending = pending.filter(({ id }) => !unselectedItems.has(id));
+  const selectedIds = selectedPending.map(({ id }) => id);
+  const visibleResults = results?.filter(({ version_id }) => !deletedResults.has(version_id));
+  const completed = new Map(availableRows.flatMap(({ item_id, execution }) =>
+    execution.outputs.filter((output) => archivedImageStatuses.has(output.status))
+      .map(({ id }) => [id, { itemId: item_id, executionId: execution.id }] as const),
+  ));
+  const batchResults = visibleResults?.filter((asset) => {
+    const owner = completed.get(asset.version_id);
+    return owner?.itemId === asset.creation_id && owner.executionId === asset.execution_id;
+  }) ?? [];
+  const canDownload = session.permissions.includes('download');
+  const resultItemIds = new Set(batchResults
+    .filter((asset) => (canCreate && asset.removal === 'allowed') || (canDownload && asset.downloadable))
+    .map(({ creation_id }) => creation_id));
+  const pickedResults = batchResults.filter((asset) => selectedResults.has(asset.creation_id)
+    && resultItemIds.has(asset.creation_id));
+  const deletableResults = canCreate ? pickedResults.filter((asset) => asset.removal === 'allowed') : [];
+  const pickedCount = [...resultItemIds].filter((id) => selectedResults.has(id)).length;
+  const outputRow = executions.get(selection);
+  const total = media === 'image' ? selectedPending.length : selectedPending.reduce((sum, item) => {
+    const inputs = item.id === selection && edits ? edits.video : item.video_parameters;
     return sum + (inputs?.count ?? 1);
   }, 0);
   const positions = task.positions.filter(
@@ -95,7 +128,7 @@ export function BatchCreation({
   );
   const position = positions.find(
     (item) =>
-      item.status !== 'adopted' && !current.some((row) => row.batch_position_id === item.id),
+      item.status !== 'adopted' && !mediaItems.some((row) => row.batch_position_id === item.id),
   );
   const fallback =
     positions.find(
@@ -105,6 +138,27 @@ export function BatchCreation({
   useEffect(() => {
     if (results !== undefined) reloadProgress();
   }, [results, reloadProgress]);
+
+  useEffect(() => {
+    const confirmed = new Set(progress.rows?.flatMap(({ execution }) =>
+      execution.outputs.filter((output) => output.deleted).map(({ id }) => id),
+    ));
+    if (!confirmed.size) return;
+    setDeletedResults((previous) => {
+      const pending = new Set([...previous].filter((id) => !confirmed.has(id)));
+      return pending.size === previous.size ? previous : pending;
+    });
+  }, [progress.rows]);
+
+  useEffect(() => {
+    if (!undoableResults.length) return;
+    const nextExpiry = Math.min(...undoableResults.map(({ restoreUntil }) => restoreUntil));
+    const timer = window.setTimeout(() => {
+      const now = Date.now();
+      setUndoableResults((current) => current.filter(({ restoreUntil }) => restoreUntil > now));
+    }, Math.max(0, nextExpiry - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [undoableResults]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -142,14 +196,21 @@ export function BatchCreation({
     return () => request.abort();
   }, [batchPath]);
   const firstId = current[0]?.id;
-  const firstSubmitted = progress.rows?.some((row) => row.item_id === firstId);
+  const firstSubmitted = firstId !== undefined && executions.has(firstId);
   const loaded = Boolean(items && progress.rows);
+  const selectionHidden = submittedIds.has(selection) && !executions.has(selection);
+  useEffect(() => {
+    if (!selectionHidden || panel === 'public') return;
+    restoreFocus.current = Boolean(panel);
+    setSelection('');
+    setPanel(undefined);
+  }, [selectionHidden, panel]);
   useLayoutEffect(() => {
     if (panel || busy || !loaded || !restoreFocus.current) return;
     restoreFocus.current = false;
     const trigger = returnFocus.current ?? document.getElementById(`batch-open-${selection}`);
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
-    else document.querySelector<HTMLButtonElement>('.batch-add')?.focus();
+    else document.querySelector<HTMLElement>('.batch-add:not(:disabled), .batch-items')?.focus();
   }, [busy, loaded, panel, selection]);
   useEffect(() => {
     if (!loaded || autoOpened.current) return;
@@ -206,6 +267,7 @@ export function BatchCreation({
     config,
     token,
     pending,
+    unselectedItems,
     disabled: busy || !loaded,
     invalidReference: /^(?:video_)?reference_/.test(submitError?.code ?? '') ? invalid : undefined,
     beforeWrite: preserveEdits,
@@ -283,15 +345,26 @@ export function BatchCreation({
     setPublicEdits(undefined);
   }
 
+  function toggleItems(ids: string[], checked: boolean) {
+    setUnselectedItems((current) => {
+      const next = new Set(current);
+      for (const id of ids) {
+        if (checked) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  }
+
   async function submit() {
-    if (busy || promptImport.blocked || !pending.length || !progress.rows) return;
+    if (busy || promptImport.blocked || !selectedPending.length || !progress.rows) return;
     setBusy(true);
     setError('');
     setSubmitError(undefined);
     setInvalid(undefined);
     try {
       const saved = await preserveEdits();
-      const entries = pending.map(({ id, version }) => ({
+      const entries = selectedPending.map(({ id, version }) => ({
         id,
         expected_version: id === saved?.id ? saved.version : version,
       }));
@@ -301,9 +374,8 @@ export function BatchCreation({
         items: entries,
       });
       progress.update(rows);
-      setSelectedItems([]);
       if (window.matchMedia('(min-width: 1100px)').matches) {
-        openItem(pending.find((item) => item.id === selection) ?? pending[0], 'outputs');
+        openItem(selectedPending.find((item) => item.id === selection) ?? selectedPending[0], 'outputs');
       } else dismiss();
     } catch (cause) {
       setSubmitError({
@@ -312,7 +384,7 @@ export function BatchCreation({
       });
       if (cause instanceof ApiError && cause.itemId) {
         setInvalid(cause.itemId);
-        const invalidItem = pending.find((item) => item.id === cause.itemId);
+        const invalidItem = selectedPending.find((item) => item.id === cause.itemId);
         if (invalidItem) {
           returnFocus.current = document.getElementById(`batch-open-${invalidItem.id}`);
           setSelection(invalidItem.id);
@@ -360,8 +432,22 @@ export function BatchCreation({
 
   async function changeOutputVisibility(asset: TaskResult, restore: boolean) {
     setBusy(true);
+    setError('');
     try {
       await changeResultVisibility(task.id, asset.version_id, token, restore);
+      setDeletedResults((previous) => {
+        const next = new Set(previous);
+        if (restore) next.delete(asset.version_id);
+        else next.add(asset.version_id);
+        return next;
+      });
+      const now = Date.now();
+      setUndoableResults((previous) => {
+        const remaining = previous.filter(({ asset: entry, restoreUntil }) =>
+          entry.version_id !== asset.version_id && restoreUntil > now,
+        );
+        return restore ? remaining : [...remaining, { asset, restoreUntil: now + 30_000 }];
+      });
       refreshResults();
       progress.reload();
     } finally {
@@ -369,26 +455,39 @@ export function BatchCreation({
     }
   }
 
-  async function deleteItemResults(item: Draft, row: BatchExecution) {
-    const deletable = results?.filter((asset) =>
-      asset.creation_id === item.id && asset.execution_id === row.execution.id && asset.removal === 'allowed',
-    ) ?? [];
-    if (!deletable.length) {
-      refreshResults();
-      return;
+  async function restoreOutput(asset: TaskResult) {
+    try {
+      await changeOutputVisibility(asset, true);
+    } catch (cause) {
+      setError(actionError(cause));
     }
+  }
+
+  async function deleteResults(assets: TaskResult[]) {
+    if (busy || !assets.length) return;
+    setConfirmResults(undefined);
+    setResultNotice('');
+    const removed: TaskResult[] = [];
+    let firstFailure: unknown;
     setBusy(true);
     setError('');
     try {
-      const outcomes = await Promise.allSettled(deletable.map((asset) =>
-        changeResultVisibility(task.id, asset.version_id, token, false),
-      ));
+      for (const asset of assets) {
+        try {
+          await changeResultVisibility(task.id, asset.version_id, token, false);
+          removed.push(asset);
+        } catch (cause) {
+          firstFailure ??= cause;
+        }
+      }
+      if (removed.length) {
+        const removedIds = new Set(removed.map(({ version_id }) => version_id));
+        setDeletedResults((previous) => new Set([...previous, ...removedIds]));
+        setResultNotice(`已删除 ${removed.length} 份结果`);
+      }
+      if (firstFailure) setError(`${assets.length - removed.length} 份结果删除失败。 ${actionError(firstFailure)}`);
       refreshResults();
       progress.reload();
-      const failure = outcomes.find((outcome) => outcome.status === 'rejected');
-      if (failure?.status === 'rejected') throw failure.reason;
-    } catch (cause) {
-      setError(actionError(cause));
     } finally {
       setBusy(false);
     }
@@ -420,9 +519,12 @@ export function BatchCreation({
         batchPath,
         token,
         {
-          count: publicEdits.count,
+          count: media === 'image' ? 1 : publicEdits.count,
           prompt: publicEdits.prompt,
           expected_version: publicEdits.version,
+          provider: publicEdits.provider,
+          model: publicEdits.model,
+          quality: publicEdits.quality,
           ratio: publicEdits.ratio,
           resolution: publicEdits.resolution,
         },
@@ -470,7 +572,7 @@ export function BatchCreation({
       const index = current.indexOf(item);
       const next = current[index + 1] ?? current[index - 1];
       setItems((previous) => previous?.filter((entry) => entry.id !== item.id));
-      setSelectedItems((previous) => previous.filter((id) => id !== item.id));
+      toggleItems([item.id], true);
       if (invalid === item.id) setSubmitError(undefined);
       setInvalid((previous) => (previous === item.id ? undefined : previous));
       if (selection === item.id) {
@@ -493,17 +595,13 @@ export function BatchCreation({
   }
 
   async function removeSelected() {
-    const selected = current.filter(
-      (item) =>
-        selectedItems.includes(item.id) && !progress.rows?.some((row) => row.item_id === item.id),
-    );
-    if (busy || !selected.length || !window.confirm(`删除选中的 ${selected.length} 个未提交项？`))
+    if (busy || !selectedPending.length || !window.confirm(`删除选中的 ${selectedPending.length} 个未提交项？`))
       return;
     setBusy(true);
     setError('');
     const removed: string[] = [];
     try {
-      for (const item of selected) {
+      for (const item of selectedPending) {
         await apiWrite(
           `${batchPath}/items/${item.id}?expected_version=${item.version}`,
           token,
@@ -512,32 +610,38 @@ export function BatchCreation({
         );
         removed.push(item.id);
       }
-      setItems((previous) => previous?.filter((item) => !removed.includes(item.id)));
-      setSelectedItems((previous) => previous.filter((id) => !removed.includes(id)));
     } catch (cause) {
-      setSelectedItems((previous) => previous.filter((id) => !removed.includes(id)));
       setError(`${removed.length ? `已删除 ${removed.length} 项。` : ''}${actionError(cause)}`);
       if (cause instanceof ApiError && cause.code === 'batch_item_submitted') progress.reload();
     } finally {
+      setItems((previous) => previous?.filter((item) => !removed.includes(item.id)));
+      if (invalid && removed.includes(invalid)) {
+        setInvalid(undefined);
+        setSubmitError(undefined);
+      }
+      if (removed.includes(selection)) {
+        setSelection('');
+        setEdits(undefined);
+        if (panel !== 'public') setPanel(undefined);
+      }
       setBusy(false);
     }
   }
 
   const itemTitle = draft ? batchItemTitle(draft, current.indexOf(draft)) : '';
   const invalidIndex = current.findIndex((item) => item.id === invalid);
-  const selectableItems = pending;
   const statusSummary = [
     { label: '待提交', count: pending.length },
     {
       label: '生成中',
-      count: (progress.rows ?? []).filter((row) =>
+      count: rows.filter((row) =>
         row.execution.outputs.some((output) => activeImageStatuses.has(output.status)),
       ).length,
       tone: 'running' as const,
     },
     {
       label: '已完成',
-      count: (progress.rows ?? []).filter(
+      count: rows.filter(
         (row) =>
           row.execution.outputs.length > 0 &&
           row.execution.outputs.every((output) => archivedImageStatuses.has(output.status)),
@@ -546,7 +650,7 @@ export function BatchCreation({
     },
     {
       label: '有失败',
-      count: (progress.rows ?? []).filter((row) =>
+      count: rows.filter((row) =>
         row.execution.outputs.some(
           (output) =>
             canRetryExecution(row.execution.media, output) ||
@@ -556,8 +660,6 @@ export function BatchCreation({
       tone: 'error' as const,
     },
   ].filter((item) => item.count > 0);
-  const allSelected =
-    selectableItems.length > 0 && selectableItems.every((item) => selectedItems.includes(item.id));
   const editorSubmitError =
     panel === 'edit' && invalid === selection && draft ? submitError : undefined;
   const submitMessage = submitError?.message.replace(/^[\w.]+ · /, '');
@@ -574,6 +676,19 @@ export function BatchCreation({
             : undefined;
   const panelTitle = panel === 'public' ? '公共设置' : itemTitle;
   const canGoBack = panel === 'scope' || panel === 'reuse';
+  const undoable = undoableResults.filter(({ asset }) => asset.media === media);
+  const undoInPanel = panel === 'outputs' && Boolean(outputRow);
+  const undoNotice = undoable.length > 0 && (
+    <div className="batch-output-tools" role="status">
+      <small>已删除 {undoable.length} 项</small>
+      {undoable.map(({ asset }) => (
+        <button key={asset.version_id} type="button" className="batch-plain" title={asset.label}
+          disabled={busy} onClick={() => void restoreOutput(asset)}>
+          撤销删除
+        </button>
+      ))}
+    </div>
+  );
   const alert = error && (
     <p role="alert" className="work-error batch-error">
       {error}
@@ -601,12 +716,13 @@ export function BatchCreation({
             autoOpened.current = false;
             returnFocus.current = null;
             setSelection('');
-            setSelectedItems([]);
             setPanel(undefined);
             setPublicEdits(undefined);
             setInvalid(undefined);
             setSubmitError(undefined);
             setMedia(next);
+            setSelectedResults(new Set());
+            setResultNotice('');
             setError('');
           });
         }}
@@ -627,18 +743,43 @@ export function BatchCreation({
             busy={busy || !loaded}
             canAdd={Boolean(fallback)}
             settingsOpen={panel === 'public'}
-            selectedCount={selectedItems.length}
-            selectableCount={selectableItems.length}
-            allSelected={allSelected}
+            selectedCount={selectedPending.length}
+            selectableCount={pending.length}
             statusSummary={statusSummary}
-            onToggleAll={(checked) =>
-              setSelectedItems(checked ? selectableItems.map((item) => item.id) : [])
-            }
-            onClearSelection={() => setSelectedItems([])}
+            onToggleAll={(checked) => toggleItems(pending.map(({ id }) => id), checked)}
             onRemoveSelected={() => void removeSelected()}
             onSettings={(trigger) => void publicConfig(trigger)}
             onAdd={(trigger) => void add(trigger)}
           />
+          {resultItemIds.size > 0 && (
+            <div className="batch-selection-toolbar batch-result-selection" role="toolbar" aria-label="结果批量操作">
+              <label className="batch-select-all">
+                <input type="checkbox" checked={pickedCount === resultItemIds.size}
+                  ref={(node) => { if (node) node.indeterminate = pickedCount > 0 && pickedCount < resultItemIds.size; }}
+                  disabled={busy}
+                  onChange={(event) => setSelectedResults(event.target.checked ? new Set(resultItemIds) : new Set())} />
+                全选可操作结果
+              </label>
+              <span className="batch-selection-count" aria-live="polite">已选 {pickedCount} 项</span>
+              {canDownload && <BatchResultDownload key={media} taskId={task.id} token={token} media={media}
+                results={pickedResults} disabled={busy} />}
+              {canCreate && <button type="button" className="batch-plain batch-danger-action"
+                disabled={busy || !deletableResults.length} onClick={() => setConfirmResults(deletableResults)}>
+                批量删除
+              </button>}
+            </div>
+          )}
+          {resultNotice && <p role="status" className="batch-result-notice">{resultNotice}</p>}
+          {!undoInPanel && undoNotice}
+          {confirmResults && <Modal title="批量删除结果" onClose={() => setConfirmResults(undefined)}>
+            <p>将删除选中生成项中的 {confirmResults.length} 份可删除结果，生成记录会保留。</p>
+            <footer className="work-actions">
+              <button type="button" onClick={() => setConfirmResults(undefined)}>取消</button>
+              <button type="button" className="batch-danger-action" onClick={() => void deleteResults(confirmResults)}>
+                确认删除
+              </button>
+            </footer>
+          </Modal>}
           {!panel && alert}
           {promptImport.notice}
           {progress.failed && (
@@ -650,22 +791,22 @@ export function BatchCreation({
             <BatchList
               task={task}
               items={current}
-              rows={progress.rows}
-              results={results}
+              rows={progress.rows && rows}
+              results={batchResults}
               selection={panel && panel !== 'public' ? selection : undefined}
               invalid={invalid}
               busy={busy}
               canCreate={canCreate}
-              selectedItems={selectedItems}
-              onToggleItem={(item, checked) =>
-                setSelectedItems((current) =>
-                  checked
-                    ? current.includes(item.id)
-                      ? current
-                      : [...current, item.id]
-                    : current.filter((id) => id !== item.id),
-                )
-              }
+              selectedItems={selectedIds}
+              resultItemIds={resultItemIds}
+              selectedResults={selectedResults}
+              onToggleResult={(item, checked) => setSelectedResults((previous) => {
+                const next = new Set(previous);
+                if (checked) next.add(item.id);
+                else next.delete(item.id);
+                return next;
+              })}
+              onToggleItem={(item, checked) => toggleItems([item.id], checked)}
               onOpen={(item, trigger, row) =>
                 navigate(() => openItem(item, row ? 'outputs' : 'edit', trigger))
               }
@@ -678,7 +819,9 @@ export function BatchCreation({
               }
               onImport={(item, trigger) => navigate(() => openItem(item, 'reuse', trigger))}
               onEditPrompt={(item, trigger) => navigate(() => openItem(item, 'prompt', trigger))}
-            onDeleteResults={(item, row) => void deleteItemResults(item, row)}
+              onDeleteResults={(item) => void deleteResults(batchResults.filter(
+                (asset) => asset.creation_id === item.id && asset.removal === 'allowed',
+              ))}
               onCopy={(item, trigger) => void copy(item, trigger)}
               onRemove={(item) => void remove(item)}
             />
@@ -795,7 +938,6 @@ export function BatchCreation({
                 dirty={Boolean(publicEdits)}
                 onChange={setPublicEdits}
                 onSubmit={() => void savePublic()}
-                pending={pending}
               />
             )}
             {panel === 'reuse' && draft && (
@@ -819,11 +961,10 @@ export function BatchCreation({
                 task={task}
                 session={session}
                 busy={busy}
-                results={results}
+                results={visibleResults}
                 resultsError={resultsError}
                 refreshResults={refreshResults}
                 onDelete={(asset) => changeOutputVisibility(asset, false)}
-                onRestore={(asset) => changeOutputVisibility(asset, true)}
                 onAction={(path) => {
                   setBusy(true);
                   setError('');
@@ -835,18 +976,18 @@ export function BatchCreation({
                 }}
               />
             )}
+            {undoInPanel && undoNotice}
           </BatchPanel>
         )}
       </div>
       {canCreate && panel !== 'prompt' && (
         <BatchSubmit
-          pending={pending}
+          selected={selectedPending}
           total={total}
           image={media === 'image'}
           generateButton={generateButton}
-          blockedReason={
-            !pending.length ? '当前分类没有待提交项，可查看已提交的生成结果。' : undefined
-          }
+          blockedReason={!pending.length ? '当前分类没有待提交项。'
+            : !selectedPending.length ? '请勾选要生成的项。' : undefined}
           issue={
             <>
               {promptImport.issues}

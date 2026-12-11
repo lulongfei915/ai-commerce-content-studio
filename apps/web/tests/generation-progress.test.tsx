@@ -76,7 +76,7 @@ test('offers prompt editing and another run for an already submitted batch item'
     onEditPrompt={onEditPrompt} />);
 
   fireEvent.click(screen.getByRole('button', { name: '第 01 项更多操作' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: '编辑', exact: true }));
+  fireEvent.click(screen.getByRole('menuitem', { name: /^编辑$/ }));
 
   expect(onEditPrompt).toHaveBeenCalledWith(draft, expect.any(HTMLButtonElement));
 });

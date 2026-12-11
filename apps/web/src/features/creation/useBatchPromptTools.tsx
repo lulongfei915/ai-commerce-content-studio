@@ -11,10 +11,10 @@ import './batch-prompt-import.css';
 
 type Workflow = { trigger: HTMLElement } & ({ file: File } | { group: PromptRepair });
 
-export function useBatchPromptTools({ path: batchPath, media, config, pending, invalidReference, disabled, ...context }:
+export function useBatchPromptTools({ path: batchPath, media, config, pending, unselectedItems, invalidReference, disabled, ...context }:
   Omit<PromptImportContext, 'path'> & {
     path: string; media: BatchMedia; config?: BatchConfig; pending: Draft[];
-    invalidReference?: string; disabled: boolean;
+    unselectedItems: ReadonlySet<string>; invalidReference?: string; disabled: boolean;
   }) {
   const [workflow, setWorkflow] = useState<Workflow>();
   const [notice, setNotice] = useState<{ media: BatchMedia; text: string }>();
@@ -68,7 +68,8 @@ export function useBatchPromptTools({ path: batchPath, media, config, pending, i
         close();
       }} />);
   return {
-    entry, issues, overlay, blocked: repairs.length > 0,
+    entry, issues, overlay,
+    blocked: repairs.some(({ items }) => items.some(({ id }) => !unselectedItems.has(id))),
     notice: notice?.media === media && <p className="batch-prompt-notice" role="status">{notice.text}</p>,
   };
 }

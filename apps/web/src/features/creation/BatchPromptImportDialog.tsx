@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EditOutlined, FileTextOutlined } from '@ant-design/icons';
 
 import { ApiError, apiWrite } from '../../shared/api/client';
@@ -100,6 +100,7 @@ function PromptImportForm({
   const noun = image ? '图片项' : '视频项';
   const [rows, setRows] = useState<PreviewRow[]>(() => document.items.map((item) => ({ ...item, chosen: true })));
   const [expanded, setExpanded] = useState<number>();
+  const editor = useRef<HTMLDivElement>(null);
   const [productChoice, setProductChoice] = useState('');
   const [slotChoice, setSlotChoice] = useState('');
   const [sizeChoice, setSizeChoice] = useState('');
@@ -107,6 +108,10 @@ function PromptImportForm({
   const [bindings, setBindings] = useState<ImportBindings>({});
   const [caps, setCaps] = useState<Capabilities>();
   const [capsError, setCapsError] = useState(false);
+
+  useLayoutEffect(() => {
+    editor.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [expanded]);
   const [retryCaps, setRetryCaps] = useState(0);
   const [limit, setLimit] = useState<number>();
   const [error, setError] = useState('');
@@ -133,10 +138,12 @@ function PromptImportForm({
   const slot = slots.find((item) => item.id === slotChoice)
     ?? slots.find((item) => item.status !== 'adopted') ?? slots[0];
   const fixed = slot?.ratio && slot.resolution ? slot : undefined;
-  const images = caps?.models?.find((model) => model.model === defaults.model && model.provider === defaults.provider)?.sizes
+  const images = caps?.models?.find((model) => model.model === (config?.model ?? defaults.model)
+    && model.provider === (config?.provider ?? defaults.provider))?.sizes
     ?? caps?.sizes ?? [];
   const eligible = images.flatMap<PromptImageSize>(({ ratio, resolution }) =>
-    ratio === '1:1' || ratio === '3:4' || ratio === '9:16' ? [{ ratio, resolution }] : []);
+    ratio === '1:1' || ratio === '3:4' || ratio === '4:3' || ratio === '9:16' || ratio === '16:9'
+      ? [{ ratio, resolution }] : []);
   const sizeKey = (value: { ratio?: string | null; resolution?: string | null }) =>
     `${value.ratio}|${value.resolution}`;
   const sizes = fixed ? eligible.filter((size) => sizeKey(size) === sizeKey(fixed)) : eligible;
@@ -283,7 +290,8 @@ function PromptImportForm({
             const prompt = format(row);
             const numbers = missingImages(prompt);
             const empty = !prompt.trim();
-            const long = [...prompt].length > maxPromptLength;
+            const length = [...prompt].length;
+            const long = length > maxPromptLength;
             const excerpt = promptExcerpt(prompt);
             return <li key={index} className={expanded === index ? 'prompt-import-expanded' : undefined}>
               <div className="prompt-import-item">
@@ -304,9 +312,15 @@ function PromptImportForm({
                   <EditOutlined aria-hidden="true" />{expanded === index ? '收起' : '编辑'}
                 </button>
               </div>
-              {expanded === index && <div className="prompt-import-editor" id={`prompt-import-editor-${index}`}>
-                <label htmlFor={`prompt-import-text-${index}`}>完整提示词</label>
+              {expanded === index && <div ref={editor} className="prompt-import-editor" id={`prompt-import-editor-${index}`}>
+                <div className="prompt-import-editor-heading">
+                  <label htmlFor={`prompt-import-text-${index}`}>完整提示词</label>
+                  <span id={`prompt-import-length-${index}`} className={long ? 'prompt-import-warning' : undefined}>
+                    {length.toLocaleString('zh-CN')} / {maxPromptLength.toLocaleString('zh-CN')}
+                  </span>
+                </div>
                 <textarea id={`prompt-import-text-${index}`} aria-label={`第 ${row.number} 条提示词`} value={prompt} rows={5}
+                  aria-describedby={`prompt-import-length-${index}`} aria-invalid={long || undefined}
                   disabled={working} onChange={(event) => editRow(index, { prompt: event.target.value, ratio: size?.ratio })} />
               </div>}
             </li>;

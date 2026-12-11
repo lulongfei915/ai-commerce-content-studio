@@ -2958,7 +2958,7 @@ export interface components {
              * Ratio
              * @enum {string}
              */
-            ratio: "1:1" | "3:4" | "9:16";
+            ratio: "1:1" | "3:4" | "4:3" | "9:16" | "16:9";
             /** Resolution */
             resolution: string;
         };
@@ -3023,6 +3023,12 @@ export interface components {
              * @default 1
              */
             count: number;
+            /** Provider */
+            provider?: ("ark" | "gpt-image") | null;
+            /** Model */
+            model?: string | null;
+            /** Quality */
+            quality?: string | null;
             /** Ratio */
             ratio?: string | null;
             /** Resolution */
@@ -3042,6 +3048,12 @@ export interface components {
              * @default 1
              */
             count: number;
+            /** Provider */
+            provider?: ("ark" | "gpt-image") | null;
+            /** Model */
+            model?: string | null;
+            /** Quality */
+            quality?: string | null;
             /** Ratio */
             ratio?: string | null;
             /** Resolution */

@@ -122,14 +122,18 @@ def override(item: Creation, *fields: str) -> None:
         changes = set(fields)
         if changes & {"ratio", "resolution", "model", "provider"}:
             changes.update(("ratio", "resolution"))
-        item.batch_overrides = sorted(set(current) | changes)
+        changes.update(current)
+        if media_for(item) == "image":
+            changes.discard("count")
+        item.batch_overrides = sorted(changes)
 
 
 def apply_public(item: Creation, values: dict[str, Any]) -> bool:
     if item.batch_overrides is None:
         return False  # Legacy items are explicitly configured.
-    inherited = {k: v for k, v in values.items() if k not in item.batch_overrides}
-    if {"ratio", "resolution"} & set(item.batch_overrides):
+    overrides = set(item.batch_overrides)
+    inherited = {k: v for k, v in values.items() if k not in overrides}
+    if {"ratio", "resolution"} & overrides:
         inherited.pop("ratio", None)
         inherited.pop("resolution", None)
     changed = "prompt" in inherited and item.prompt != inherited["prompt"]
@@ -137,7 +141,17 @@ def apply_public(item: Creation, values: dict[str, Any]) -> bool:
         item.prompt = inherited.pop("prompt")
     current = item.video_parameters if item.purpose == "video" else item.parameters
     assert current is not None
+    if {"provider", "model"} & overrides:
+        model_fields = ("provider", "model")
+        if any(field in values and values[field] != current.get(field) for field in model_fields):
+            inherited.pop("quality", None)
+        for field in model_fields:
+            inherited.pop(field, None)
+    if inherited.get("provider") == "ark" and current.get("provider") != "ark":
+        inherited["quality"] = None
     updated = {**current, **inherited}
+    if media_for(item) == "image":
+        updated["count"] = 1
     if current != updated:
         changed = True
         if item.purpose == "video":

@@ -1,11 +1,12 @@
 from io import BytesIO
 
 from PIL import Image
+from pydantic import SecretStr
 from sqlalchemy import func, select
 
 from app.adapters.ark_image import ArkImageClient, ImageGenerationResponse
 from app.modules.assets.models import PrivateFile
-from app.modules.creation.models import CreationOutput
+from app.modules.creation.models import Creation, CreationOutput
 from app.modules.delivery.service import has_reservation
 from app.modules.execution import runner
 from app.modules.execution.models import Execution
@@ -147,7 +148,7 @@ def test_using_public_parameters_keeps_the_prompt_and_references(client, db):
     item = response.json()
     assert item["prompt"] == draft["prompt"]
     assert item["references"] == draft["references"]
-    assert [item["parameters"][key] for key in ("count", "ratio", "resolution")] == [3, "3:4", "2K"]
+    assert [item["parameters"][key] for key in ("count", "ratio", "resolution")] == [1, "3:4", "2K"]
     assert set(item["batch_overrides"]).isdisjoint({"count", "ratio", "resolution"})
 
 
@@ -233,8 +234,12 @@ def test_batch_is_atomic_idempotent_and_freezes_each_output(client, db, monkeypa
         )
     ]
     settings = get_settings()
-    monkeypatch.setattr(settings, "image_budget_cents", 4)
+    monkeypatch.setattr(settings, "image_budget_cents", 3)
     monkeypatch.setattr(settings, "image_ceiling_cents", 1)
+    legacy = db.get_one(Creation, drafts[1]["id"])
+    legacy.parameters = {**legacy.parameters, "count": 6}
+    db.commit()
+
     def payload():
         return {
             "idempotency_key": "first-batch",
@@ -255,7 +260,9 @@ def test_batch_is_atomic_idempotent_and_freezes_each_output(client, db, monkeypa
     accepted = client.post(f"{base}/executions", headers=headers, json=payload())
     assert accepted.status_code == 202, accepted.text
     jobs = accepted.json()
-    assert [len(j["execution"]["outputs"]) for j in jobs] == [1, 2, 1]
+    assert [len(j["execution"]["outputs"]) for j in jobs] == [1, 1, 1]
+    legacy_job = db.get_one(Execution, jobs[1]["execution"]["id"])
+    assert legacy_job.snapshot["draft"]["parameters"]["count"] == 1
     assert client.post(f"{base}/executions", headers=headers, json=payload()).json() == jobs
     repeat = {**payload(), "idempotency_key": "another-key"}
     assert client.post(f"{base}/executions", headers=headers, json=repeat).status_code == 409
@@ -303,8 +310,9 @@ def test_batch_public_changes_preserve_field_overrides(client, db):
     )
     assert public.status_code == 200, public.text
     read = lambda row: client.get(f"{API}/creations/{row['id']}").json()  # noqa: E731
-    assert (read(inherited)["prompt"], read(inherited)["parameters"]["count"]) == ("公共正文", 3)
-    assert (read(manual)["prompt"], read(manual)["parameters"]["count"]) == ("单项正文", 2)
+    assert public.json()["count"] == 1
+    assert (read(inherited)["prompt"], read(inherited)["parameters"]["count"]) == ("公共正文", 1)
+    assert (read(manual)["prompt"], read(manual)["parameters"]["count"]) == ("单项正文", 1)
     assert read(video)["prompt"] == ""
     assert client.get(f"{base}/image").json()["version"] == 1
     parameters = read(inherited)["parameters"]
@@ -315,7 +323,37 @@ def test_batch_public_changes_preserve_field_overrides(client, db):
         json={"expected_version": current["version"], "field": "prompt"},
     )
     assert result.status_code == 200, result.text
-    assert (result.json()["prompt"], result.json()["parameters"]["count"]) == ("公共正文", 2)
+    assert (result.json()["prompt"], result.json()["parameters"]["count"]) == ("公共正文", 1)
+
+
+def test_batch_public_gpt_settings_apply_to_inheriting_items(client, db, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "itaiapi_api_key", SecretStr("test-itaiapi"))
+    monkeypatch.setattr(settings, "itaiapi_image_models", "gpt-image-2,gpt-image-2.6-sunburst")
+    headers, red, blue, task = setup_task(client, db)
+    inherited = create_draft(client, headers, task, red, entry="batch", prompt="")
+    manual_parameters = {"provider": "gpt-image", "model": "gpt-image-2", "quality": "medium"}
+    manual = create_draft(client, headers, task, blue, entry="batch", parameters=manual_parameters)
+    path = f"{API}/tasks/{task['id']}/batches/image"
+    parameters = {
+        "provider": "gpt-image", "model": "gpt-image-2.6-sunburst",
+        "ratio": "9:16", "resolution": "1K", "quality": "high", "count": 1,
+    }
+    response = client.put(path, headers=headers, json={"expected_version": 0, **parameters})
+    assert response.status_code == 200, response.text
+    assert response.json() == {"version": 1, "prompt": "", **parameters}
+    assert client.get(f"{API}/creations/{inherited['id']}").json()["parameters"] == parameters
+    assert client.get(f"{API}/creations/{manual['id']}").json()["parameters"] == {
+        **manual_parameters, "ratio": "1:1", "resolution": "1K", "count": 1,
+    }
+    new_item = create_draft(client, headers, task, red, entry="batch", primary=False, prompt="")
+    assert new_item["parameters"] == parameters
+    restored = client.post(
+        f"{path}/items/{manual['id']}/restore", headers=headers,
+        json={"expected_version": manual["version"], "field": "parameters"},
+    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["parameters"] == parameters
 
 
 def test_batch_scope_change_clears_old_sku_references_and_can_restore_defaults(client, db):
@@ -360,7 +398,7 @@ def test_batch_scope_change_clears_old_sku_references_and_can_restore_defaults(c
     )
     assert restored.status_code == 200, restored.text
     assert restored.json()["prompt"] == "默认正文"
-    assert restored.json()["parameters"]["count"] == 2
+    assert restored.json()["parameters"]["count"] == 1
     assert client.delete(
         f"{item}?expected_version={restored.json()['version']}", headers=headers,
     ).status_code == 204

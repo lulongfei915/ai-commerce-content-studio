@@ -153,21 +153,43 @@
 .prompt-import-warning { color: var(--color-warning); }
 .prompt-import-expanded { background: var(--color-surface-selected); box-shadow: inset 2px 0 var(--color-border-control); }
 .prompt-import-editor { display: grid; gap: 8px; padding: 2px 16px 16px 49px; }
-.prompt-import-editor label { color: var(--work-muted); font-size: 12px; }
+.prompt-import-editor-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--work-muted);
+  font-size: 12px;
+}
+.prompt-import-editor-heading label { color: var(--color-text-secondary); font-weight: 600; }
+.prompt-import-editor-heading span { font-variant-numeric: tabular-nums; }
 .prompt-import-dialog .prompt-import-editor textarea {
   display: block;
   width: 100%;
+  height: clamp(136px, 23dvh, 208px);
   min-height: 120px;
-  max-height: 40dvh;
+  max-height: max(136px, 45dvh);
   margin: 0;
-  padding: 12px;
+  padding: 12px 14px;
   resize: vertical;
-  line-height: 1.6;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  line-height: 1.7;
   font-family: inherit;
   font-size: 14px;
   font-weight: 400;
-  border-color: var(--color-border-strong);
-  background: var(--color-bg-input);
+  border: 1px solid var(--color-border-control);
+  border-radius: 8px;
+  background: var(--color-bg);
+}
+.prompt-import-dialog .prompt-import-editor textarea[aria-invalid='true'] {
+  border-color: var(--color-warning);
+}
+.prompt-import-dialog .prompt-import-editor textarea:focus {
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-brand) 18%, transparent);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
 }
 .prompt-import-example { display: grid; gap: 6px; padding: 12px; background: var(--color-surface); border-radius: 6px; }
 .prompt-import-footer { padding-block: 12px 16px; border-top: 1px solid var(--work-line); }

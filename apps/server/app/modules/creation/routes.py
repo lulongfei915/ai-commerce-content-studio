@@ -169,12 +169,13 @@ def create_creation(
     if data.purpose != "video":
         if data.video_parameters is not None:
             reject("video_parameters", "parameters_media_mismatch")
-        photo_count = (
-            0
-            if uses_explicit_image_references(data.entry, data.purpose)
-            else len(get_fact(db, product, product.fact_version).photos)
-        )
-        validate_parameters(data.parameters, photo_count)
+        if data.entry != "batch":
+            photo_count = (
+                0
+                if uses_explicit_image_references(data.entry, data.purpose)
+                else len(get_fact(db, product, product.fact_version).photos)
+            )
+            validate_parameters(data.parameters, photo_count)
     item = Creation(
         tenant_id=tenant,
         task_id=task_id,
@@ -206,6 +207,9 @@ def create_creation(
                 **item.parameters, "ratio": position.ratio, "resolution": position.resolution,
             }
             override(item, "ratio", "resolution")
+        if data.purpose != "video":
+            item.parameters = {**item.parameters, "count": 1}
+            validate_parameters(ImageParameters.model_validate(item.parameters))
     db.add(item)
     db.commit()
     return view(item)

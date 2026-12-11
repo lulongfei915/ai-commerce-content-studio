@@ -177,6 +177,13 @@ def test_batch_download_contains_only_selected_originals(client, db, monkeypatch
         assert all(name.endswith(".png") for name in archive.namelist())
         assert [archive.read(name) for name in archive.namelist()] == [first_bytes, third_bytes]
 
+    single = client.post(target, headers=headers, json={"items": [third]})
+    assert single.status_code == 200, single.text
+    with ZipFile(BytesIO(single.content)) as archive:
+        assert len(archive.namelist()) == 1
+        assert archive.read(archive.namelist()[0]) == third_bytes
+    assert client.post(target, headers=headers, json={"items": []}).status_code == 422
+
     stale = client.post(
         target, headers=headers, json={"items": [first, {**third, "file_version": 1}]},
     )
@@ -190,6 +197,49 @@ def test_batch_download_contains_only_selected_originals(client, db, monkeypatch
     forbidden = client.post(target, headers=headers, json={"items": [first, their_image]})
     assert forbidden.status_code == 403
     assert forbidden.json()["detail"]["item_id"] == their_image["version_id"]
+
+
+def test_batch_video_original_download_uses_the_requested_version(client, db, monkeypatch):
+    headers, product, _, task = setup_task(client, db)
+    monkeypatch.setattr(get_settings(), "image_budget_unlimited", True)
+    monkeypatch.setattr(get_settings(), "image_ceiling_cents", 1)
+    storage = MemoryStorage({})
+    app.dependency_overrides[get_storage] = lambda: storage
+    items = []
+    originals = [b"video original 1", b"video original 2"]
+    for index, original in enumerate(originals):
+        job = submit_quick(client, headers, task, product, f"video-{index}")
+        output_id = job["outputs"][0]["id"]
+        output = db.get(CreationOutput, output_id)
+        owner = db.get(Creation, output.creation_id)
+        owner.entry, owner.purpose, owner.slot = "batch", "video", f"video-{index}"
+        file_id = f"batch-video-{index}"
+        photo(db, file_id, "alpha", "alice")
+        file = db.get(PrivateFile, file_id)
+        file.filename, file.content_type = "作品.mp4", "video/mp4"
+        file.size_bytes, file.width, file.height = len(original), 1280, 720
+        storage.objects[file.object_key] = original
+        output.file_id, output.file_version, output.status = file.id, file.version, "pending_review"
+        db.commit()
+        items.append({
+            "version_id": output.id, "file_version": file.version, "source_version": output.version,
+        })
+
+    path = f"{API}/tasks/{task['id']}/results"
+    rows = client.get(path, params={"scope": "mine"}).json()
+    assert len(rows) == 2 and all(row["downloadable"] for row in rows)
+    response = client.post(f"{path}/batch-download", headers=headers, json={"items": items})
+    assert response.status_code == 200, response.text
+    with ZipFile(BytesIO(response.content)) as archive:
+        assert all(name.endswith(".mp4") for name in archive.namelist())
+        assert [archive.read(name) for name in archive.namelist()] == originals
+
+    first = items[0]
+    single = client.get(f"{path}/{first['version_id']}/download", params={
+        "file_version": first["file_version"], "source_version": first["source_version"],
+    })
+    assert single.status_code == 200
+    assert single.content == originals[0]
 
 
 def test_operator_cannot_cancel_or_retry_a_colleagues_generation(client, db, monkeypatch):

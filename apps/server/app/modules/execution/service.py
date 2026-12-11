@@ -274,8 +274,6 @@ def submit(
     old_position = None
     if draft.entry == "batch" and not (batch or parent):
         raise HTTPException(422, "image_entry_required")
-    video_params = VideoParameters.model_validate(draft.video_parameters or {})
-    count = 1 if parent else video_params.count if is_video else int(draft.parameters["count"])
     if is_video and db.scalar(
         select(CreationOutput.id)
         .join(Execution, Execution.id == CreationOutput.execution_id)
@@ -287,6 +285,7 @@ def submit(
     ):
         raise HTTPException(409, "video_execution_in_progress")
     if parent:
+        count = 1
         old = db.get(Execution, parent.execution_id)
         step = db.get(ImageStep, parent.id)
         if not old or not step or parent.status != "rejected":
@@ -306,6 +305,7 @@ def submit(
                     **request, "prompt": f"{request['prompt']}\n\n整条视频返工意见：\n{prompt}",
                 }
     elif is_video:
+        count = VideoParameters.model_validate(draft.video_parameters or {}).count
         source = build_input_snapshot(db, draft, settings=settings)
         product = get_product(db, tenant, draft.product_id)
         facts = get_fact(db, product, source.product_fact_version).facts
@@ -313,6 +313,7 @@ def submit(
     else:
         source = build_input_snapshot(db, draft, settings=settings)
         params = source.draft.parameters
+        count = params.count
         size = validate_parameters(params, settings=settings)
         product = get_product(db, tenant, draft.product_id)
         snapshot = {

@@ -37,7 +37,7 @@ from .batch_domain import (
     require_unsubmitted,
     submitted,
 )
-from .capabilities import ImageParameters, validate_parameters
+from .capabilities import ImageParameters, ImageProvider, validate_parameters
 from .models import Creation
 from .schemas import CreationView, InputSnapshot, VideoParameters
 from .service import (
@@ -56,6 +56,9 @@ Media = Literal["image", "video"]
 class PublicConfig(WriteSchema):
     prompt: str = Field(default="", max_length=6000)
     count: int = Field(default=1, ge=1, le=6)
+    provider: ImageProvider | None = None
+    model: str | None = None
+    quality: str | None = None
     ratio: str | None = None
     resolution: str | None = None
 
@@ -103,7 +106,8 @@ class ItemRestore(VersionInput):
 
 def config_view(config: BatchConfig | None) -> PublicState:
     if config:
-        return PublicState(version=config.version, **config.values)
+        values = {**config.values, "count": 1} if config.media == "image" else config.values
+        return PublicState(version=config.version, **values)
     return PublicState(version=0)
 
 
@@ -118,22 +122,32 @@ def public_config(
 
 @router.put("/{media}")
 def edit_public(
-    task_id: str, media: Media, data: PublicEdit, identity: WriteIdentity, db: Database
+    task_id: str, media: Media, data: PublicEdit, identity: WriteIdentity, db: Database,
+    settings: AppSettings,
 ) -> PublicState:
     require_permission(identity, Permission.CREATE)
     get_task(db, identity.tenant.id, task_id, lock=True)
     config = db.get(BatchConfig, (task_id, media), with_for_update=True)
     check_version(config.version if config else 0, data.expected_version)
     values = data.model_dump(exclude={"expected_version"}, exclude_none=True)
-    if data.ratio is not None or data.resolution is not None:
-        if media != "image" or data.ratio is None or data.resolution is None:
-            raise HTTPException(422, "invalid_batch_specification")
-        validate_parameters(ImageParameters(ratio=data.ratio, resolution=data.resolution))
-    defaults = ImageParameters()
-    inherited = (
-        {"ratio": defaults.ratio, "resolution": defaults.resolution, **values}
-        if media == "image" else values
-    )
+    if media == "image":
+        values["count"] = 1
+    image_values = {key: values[key] for key in ImageParameters.model_fields if key in values}
+    if (
+        (media != "image" and image_values.keys() - {"count"})
+        or ("ratio" in image_values) != ("resolution" in image_values)
+        or ("provider" in image_values) != ("model" in image_values)
+    ):
+        raise HTTPException(422, "invalid_batch_specification")
+    inherited = values.copy()
+    if media == "image":
+        parameters = ImageParameters.model_validate(image_values)
+        validate_parameters(parameters, settings=settings)
+        inherited.update(ratio=parameters.ratio, resolution=parameters.resolution)
+        if data.model is not None or (config and "model" in config.values):
+            inherited.update(
+                provider=parameters.provider, model=parameters.model, quality=parameters.quality,
+            )
     if not config:
         config = BatchConfig(task_id=task_id, media=media, version=0, values=values)
         db.add(config)
@@ -149,7 +163,8 @@ def edit_public(
     ):
         if not submitted(db, item) and apply_public(item, inherited):
             if media == "image":
-                validate_parameters(ImageParameters.model_validate(item.parameters))
+                parameters = ImageParameters.model_validate(item.parameters)
+                validate_parameters(parameters, settings=settings)
             item.version += 1
     db.commit()
     return config_view(config)
@@ -249,7 +264,7 @@ def restore_item(
     if data.field:
         keys = {
             "size": ("ratio", "resolution"),
-            "parameters": ("count", "ratio", "resolution") if media == "image" else ("count",),
+            "parameters": tuple(ImageParameters.model_fields) if media == "image" else ("count",),
         }.get(data.field, (data.field,))
         overrides = item.batch_overrides
         if overrides is None:

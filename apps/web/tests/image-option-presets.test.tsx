@@ -52,19 +52,48 @@ test.each([false, true])('preserves a legacy image size with delivery lock set t
   expect(onChange).not.toHaveBeenCalled();
 });
 
-test('batch public settings offer the same presets and retain the saved legacy values', async () => {
+test('batch public settings offer the quick image specs without an output count selector', async () => {
   const config = { version: 1, prompt: '', ratio: '1:1', resolution: '1.5K', count: 3 };
   const onChange = vi.fn();
-  render(<BatchPublicSettings config={config} image busy={false} dirty={false} pending={[]}
+  render(<BatchPublicSettings config={config} image busy={false} dirty={false}
     onChange={onChange} onSubmit={vi.fn()} />);
-  const size = screen.getByRole('combobox', { name: '比例 / 清晰度' });
-  expect(await within(size).findByRole('option', { name: '1:1 · 2K' })).toBeEnabled();
-  expect(size).toHaveValue('1:1/1.5K');
-  expect(within(size).getByRole('option', { name: /1.5K/ })).toBeDisabled();
-  const group = screen.getByRole('group', { name: '每项张数' });
-  expect(within(group).getAllByRole('button').map((button) => button.textContent))
-    .toEqual(['1 张', '2 张', '4 张', '6 张']);
-  expect(within(group).getByText(/当前 3 张/)).toBeVisible();
-  fireEvent.click(within(group).getByRole('button', { name: '4 张' }));
-  expect(onChange).toHaveBeenCalledWith({ ...config, count: 4 });
+  fireEvent.click(screen.getByRole('button', { name: '画面规格，1:1 · 1.5K' }));
+  const specs = screen.getByRole('group', { name: '画面规格' });
+  expect(await within(specs).findByRole('group', { name: '画面比例' })).toBeVisible();
+  expect(within(specs).getByText('1536 × 1536')).toBeVisible();
+  expect(within(specs).queryByRole('button', { name: '1.5K' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/每项张数|生成张数/)).not.toBeInTheDocument();
+  fireEvent.click(within(specs).getByRole('button', { name: '2K' }));
+  expect(onChange).toHaveBeenCalledWith({ ...config, count: 1, resolution: '2K' });
+});
+
+test('batch public settings select GPT Image before offering its sizes and quality', async () => {
+  const model = 'gpt-image-2.6-sunburst';
+  vi.stubGlobal('fetch', async () => Response.json({
+    model: defaults.model, max_outputs: 6, sizes, models: [
+      { provider: 'ark', model: defaults.model, label: 'Seedream 5.5', qualities: [], sizes },
+      { provider: 'gpt-image', model, label: model, qualities: ['low', 'medium', 'high'],
+        default_quality: 'low', sizes: [
+          sizes[0], { ratio: '9:16', resolution: '1K', width: 720, height: 1280 },
+        ] },
+    ],
+  }));
+  const props = { image: true, busy: false, dirty: false, onSubmit: vi.fn() };
+  const onChange = vi.fn();
+  const config = { version: 0, count: 1, prompt: '' };
+  const { rerender } = render(<BatchPublicSettings {...props} config={config} onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button', { name: /^生成模型/ }));
+  fireEvent.click(await screen.findByRole('button', { name: model }));
+  const selected = {
+    ...config, provider: 'gpt-image' as const, model, ratio: '1:1', resolution: '1K', quality: 'low',
+  };
+  expect(onChange).toHaveBeenLastCalledWith(selected);
+  rerender(<BatchPublicSettings {...props} config={selected} onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button', { name: /^画面规格/ }));
+  const quality = screen.getByRole('group', { name: '生成质量' });
+  expect(within(quality).getAllByRole('button').map((item) => item.textContent)).toEqual(['低', '中', '高']);
+  fireEvent.click(within(quality).getByRole('button', { name: '高' }));
+  expect(onChange).toHaveBeenLastCalledWith({ ...selected, quality: 'high' });
+  fireEvent.click(within(screen.getByRole('group', { name: '画面比例' })).getByRole('button', { name: '9:16' }));
+  expect(onChange).toHaveBeenLastCalledWith({ ...selected, ratio: '9:16' });
 });

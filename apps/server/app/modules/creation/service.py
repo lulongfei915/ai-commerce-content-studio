@@ -86,6 +86,8 @@ def member_product(db: Session, tenant: str, task: str, product: str) -> Product
 
 def view(item: Creation) -> CreationView:
     draft = CreationView.model_validate(item, from_attributes=True)
+    if item.entry == "batch" and item.purpose != "video":
+        draft.parameters.count = 1
     if draft.batch_import and item.batch_import:
         draft.batch_import.missing_images = image_mentions(item.prompt)
         draft.batch_import.bound_images = [
@@ -126,6 +128,8 @@ def save(
         files.update(str(photo["file_id"]) for photo in fact.photos)
     if validate_sources:
         validate_references(db, product, references, item)
+    if item.entry == "batch" and item.purpose != "video":
+        parameters = parameters.model_copy(update={"count": 1})
     if item.purpose != "video":
         validate_parameters(parameters, len(files))
     item.references = [ref.model_dump() for ref in references]

@@ -13,7 +13,6 @@ import { BatchPhoto } from './BatchList';
 import { CanvasPromptField } from './CanvasPromptField';
 import { QuickMaterialMenu, QuickPhotoPicker, SelectedQuickMaterials } from './QuickMaterials';
 import { QuickParameters } from './QuickParameters';
-import { imageReferenceCount } from './imageOptions';
 import { TaskResultPicker } from './TaskResultPicker';
 
 const presets = {
@@ -56,15 +55,16 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
   const shortcuts = isVideo ? presets.video
     : [draft.purpose === 'main' ? presets.mainStudio : presets.detailStudio, ...presets.imageShared];
   const original = {
-    prompt: draft.prompt, parameters: draft.parameters ?? defaults,
+    prompt: draft.prompt, parameters: isVideo ? (draft.parameters ?? defaults)
+      : { ...(draft.parameters ?? defaults), count: 1 },
     video: isVideo ? draft.video_parameters ?? defaultVideo : undefined,
   };
   const value = edits ?? original;
-  const publicFields = isVideo ? ['count'] as const : ['count', 'ratio', 'resolution'] as const;
-  const parametersOverridden = publicFields.some((field) =>
-    (draft.batch_overrides?.includes(field) ?? true)
-    || (value.video ?? value.parameters)[field] !== (original.video ?? original.parameters)[field],
-  );
+  const publicFields = ['ratio', 'resolution', 'provider', 'model', 'quality'] as const;
+  const parametersOverridden = isVideo
+    ? (draft.batch_overrides?.includes('count') ?? true) || value.video?.count !== original.video?.count
+    : publicFields.some((field) => (draft.batch_overrides?.includes(field) ?? true)
+      || value.parameters[field] !== original.parameters[field]);
   const [materialPicker, setMaterialPicker] = useState<'cases' | 'photos' | 'results'>();
   const [issue, setIssue] = useState('');
   const [undo, setUndo] = useState<string>();
@@ -158,8 +158,7 @@ export function BatchEditor({ draft, product, categories, token, purpose, busy, 
               openMaterials('results');
             }}
             onUpload={() => upload.current?.click()} />
-          <QuickParameters value={value} onChange={edit} disabled={busy} anchored
-            imageReferenceCount={imageReferenceCount(draft.references)}
+          <QuickParameters value={value} onChange={edit} disabled={busy} anchored hideImageCount
             hasFirstFrame={draft.references.some((ref) => ref.usage === 'first_frame')} />
           <button type="button" className="batch-plain" disabled={busy || !value.prompt.trim()}
             onClick={() => void run(async () => {

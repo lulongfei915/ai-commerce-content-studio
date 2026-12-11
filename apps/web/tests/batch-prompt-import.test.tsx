@@ -15,7 +15,7 @@ const task: Task = {
   id: 'task', name: '咖啡杯', status: 'draft', version: 1,
   products: [{
     id: 'cup', name: '咖啡杯', sku: '001', version: 1, category: 'home',
-    facts: {}, photos: [{ file_id: 'photo', version: 1 }], fact_version: 1, readiness: {},
+    facts: {}, photos: [{ file_id: 'photo', version: 1 }], fact_version: 1, readiness: {}, deleted: false,
   }],
   positions: [
     { id: 'slot', purpose: 'main', product_id: 'cup', status: 'unfilled' },
@@ -58,6 +58,7 @@ function setup(options: { beforeConfirm?: () => Response; confirm?: Draft[]; vie
   const bind = vi.fn<(body: unknown) => Response>(() => Response.json([{
     ...imported[1], version: 2, batch_import: { ...imported[1].batch_import, missing_images: [] },
   }]));
+  const generate = vi.fn<(body: unknown) => Response>(() => Response.json([]));
   vi.stubGlobal('matchMedia', vi.fn().mockImplementation(() => ({
     matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     addListener: vi.fn(), removeListener: vi.fn(),
@@ -66,6 +67,7 @@ function setup(options: { beforeConfirm?: () => Response; confirm?: Draft[]; vie
     if (url.endsWith('/prompt-imports/preview')) return preview();
     if (url.endsWith('/prompt-imports')) return add(JSON.parse(String(init?.body)));
     if (url.endsWith('/prompt-imports/upload/references')) return bind(JSON.parse(String(init?.body)));
+    if (url.endsWith('/executions') && init?.method === 'POST') return generate(JSON.parse(String(init.body)));
     if (url.includes('/creations?')) return Response.json([original]);
     if (url.endsWith('/creation-capabilities')) return Response.json({
       sizes: [
@@ -79,7 +81,7 @@ function setup(options: { beforeConfirm?: () => Response; confirm?: Draft[]; vie
   }));
   render(<BatchCreation task={options.task ?? task} session={options.viewer ?? session} categories={[]}
     resultsError={false} refreshResults={() => {}} onDirty={() => {}} />);
-  return { preview, add, bind };
+  return { preview, add, bind, generate };
 }
 
 async function openDocument() {
@@ -122,7 +124,7 @@ test('imports the edited selection once, keeps the existing draft and restores f
     ],
   });
   expect(screen.getByText('现有草稿')).toBeVisible();
-  expect(screen.getByRole('button', { name: /生成 4 张图片/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: /生成 3 张图片/ })).toBeDisabled();
 });
 
 test('repairs a shared numbered photo from the existing photo picker', async () => {
@@ -138,11 +140,33 @@ test('repairs a shared numbered photo from the existing photo picker', async () 
   fireEvent.click(within(picker).getByRole('button', { name: '实拍 1' }));
   fireEvent.click(within(picker).getByRole('button', { name: '添加 1 张' }));
   fireEvent.click(within(dialog).getByRole('button', { name: '保存参考图' }));
-  await waitFor(() => expect(screen.getByRole('button', { name: /生成 4 张图片/ })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole('button', { name: /生成 3 张图片/ })).toBeEnabled());
   expect(bind).toHaveBeenCalledWith({
     items: [{ id: 'import-1', expected_version: 1 }],
     bindings: [{ number: 1, kind: 'upload', usage: 'product', source_id: 'photo', file_version: 1 }],
   });
+});
+
+test('after importing, the generation count and payload follow the selected pending rows', async () => {
+  const { generate } = setup();
+  await openDocument();
+  fireEvent.click(screen.getByRole('checkbox', { name: '选择第 2 条' }));
+  fireEvent.click(screen.getByRole('button', { name: '添加 2 个图片项' }));
+  await screen.findByText('已添加 2 个图片项');
+
+  const all = screen.getByRole('checkbox', { name: '全选未提交项' });
+  expect(all).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: '选择第 02 项' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: '选择第 03 项' })).toBeChecked();
+  fireEvent.click(all);
+  expect(screen.getByRole('button', { name: /生成 0 张图片/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole('checkbox', { name: '选择第 02 项' }));
+  expect(all).toBePartiallyChecked();
+  expect(screen.getByText('1 个 SKU · 已选 1 项 · 共 1 张')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /生成 1 张图片/ }));
+  await waitFor(() => expect(generate).toHaveBeenCalledWith(expect.objectContaining({
+    items: [{ id: 'import-0', expected_version: 1 }],
+  })));
 });
 
 test('shows a compact preview with static unique scope and editable full prompts', async () => {
@@ -163,7 +187,12 @@ test('shows a compact preview with static unique scope and editable full prompts
   expect(edit).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(edit);
   expect(edit).toHaveAttribute('aria-expanded', 'true');
-  expect(within(dialog).getByRole('textbox', { name: '第 1 条提示词' })).toHaveValue(items[1].prompt);
+  const editor = within(dialog).getByRole('textbox', { name: '第 1 条提示词' });
+  expect(editor).toHaveValue(items[1].prompt);
+  const counter = within(dialog).getByText(/\/ 6,000/);
+  expect(editor).toHaveAccessibleDescription(counter.textContent);
+  fireEvent.change(editor, { target: { value: '商品图📷' } });
+  expect(counter).toHaveTextContent('4 / 6,000');
   fireEvent.click(edit);
   expect(within(dialog).queryByRole('textbox')).toBeNull();
 });

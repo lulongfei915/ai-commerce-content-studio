@@ -31,7 +31,7 @@ from app.modules.tasks.models import TaskReview
 from app.modules.tasks.service import get_task
 
 from .models import Creation, CreationOutput
-from .result_archive import ArchiveImage, image_archive
+from .result_archive import ArchiveFile, result_archive
 
 router = APIRouter(prefix="/tasks/{task_id}/results", tags=["任务产出"])
 _ASSET_NAMESPACE = UUID("0b2805de-4e9a-4df7-9ffe-e572b7f31eb4")
@@ -96,12 +96,19 @@ def file_ready(file: PrivateFile | None, version: int | None) -> bool:
     )
 
 
-def _image_downloadable(output: CreationOutput, owner: Creation, file: PrivateFile | None) -> bool:
+def _original_downloadable(
+    output: CreationOutput, owner: Creation, file: PrivateFile | None,
+) -> bool:
+    if file is None:
+        return False
+    supported_media = (
+        owner.entry == "batch" and file.content_type == "video/mp4"
+        if owner.purpose == "video"
+        else file.content_type in IMAGE_TYPES
+    )
     return (
-        owner.purpose != "video"
+        supported_media
         and output.status in ("candidate", "pending_review", "approved", "rejected")
-        and file is not None
-        and file.content_type in IMAGE_TYPES
         and file.width is not None
         and file.height is not None
         and file_ready(file, output.file_version)
@@ -300,7 +307,7 @@ def _scoped_results(
         result.downloadable = (
             Permission.DOWNLOAD in identity.grants
             and user_id == identity.user.id
-            and _image_downloadable(output, owner, file)
+            and _original_downloadable(output, owner, file)
         )
         if can_remove and user_id == identity.user.id:
             result.removal = _removal(output, adoption is not None, under_review)
@@ -538,7 +545,7 @@ class ResultDownloadItem(BaseModel):
 
 
 class ResultBatchDownload(BaseModel):
-    items: Annotated[list[ResultDownloadItem], Field(min_length=2, max_length=500)]
+    items: Annotated[list[ResultDownloadItem], Field(min_length=1, max_length=500)]
 
 
 def _download_query(
@@ -568,7 +575,7 @@ def _original_file(
         file is None
         or output.file_version != file_version
         or output.version != source_version
-        or not _image_downloadable(output, owner, file)
+        or not _original_downloadable(output, owner, file)
     ):
         raise HTTPException(404, "result_download_unavailable")
     return file
@@ -595,7 +602,7 @@ def download_task_results(
         raise HTTPException(422, "result_batch_duplicates")
     query = _download_query(tenant, task_id).where(CreationOutput.id.in_(ids))
     rows = {row[0].id: row for row in db.execute(query)}
-    images = []
+    files = []
     for item in data.items:
         try:
             file = _original_file(
@@ -606,11 +613,11 @@ def download_task_results(
                 "code": exc.detail, "item_id": item.version_id,
             }) from exc
         assert file.object_key is not None
-        images.append(ArchiveImage(
+        files.append(ArchiveFile(
             item.version_id, file.object_key, file.filename, file.content_type, file.size_bytes,
         ))
     db.rollback()
-    return image_archive(images, storage)
+    return result_archive(files, storage)
 
 
 @router.get("/{version_id}/download", response_class=Response)

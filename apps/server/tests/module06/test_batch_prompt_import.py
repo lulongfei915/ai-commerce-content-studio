@@ -313,7 +313,7 @@ def test_import_enforces_pending_capacity_and_validates_every_item_atomically(
     }
     response = client.post(path, headers=headers, json=payload)
     assert response.status_code == 201, response.text
-    assert response.json()[0]["parameters"] == ImageParameters(count=3).model_dump()
+    assert response.json()[0]["parameters"] == ImageParameters().model_dump()
     small = {**payload, "idempotency_key": "small", "items": payload["items"][:2]}
     limited = client.post(path, headers=headers, json=small)
     assert limited.status_code == 409

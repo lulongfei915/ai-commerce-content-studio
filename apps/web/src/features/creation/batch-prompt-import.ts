@@ -68,7 +68,8 @@ const bareRatio = new RegExp(
 );
 
 export function syncImageRatio(prompt: string, ratio: PromptImageSize['ratio']) {
-  const orientation = ratio === '1:1' ? '方形' : '竖向';
+  const [width, height] = ratio.split(':').map(Number);
+  const orientation = width === height ? '方形' : width < height ? '竖向' : '横向';
   return prompt
     .replace(ratioWithShape, (_match, boundary, prefix, label, space) =>
       `${boundary}${prefix}${label}${ratio}${space || ' '}${orientation}`)

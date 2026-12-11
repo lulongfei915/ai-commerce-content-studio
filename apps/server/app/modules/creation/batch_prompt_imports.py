@@ -55,7 +55,7 @@ class PromptImportItem(WriteSchema):
 
 
 class PromptImageSize(WriteSchema):
-    ratio: Literal["1:1", "3:4", "9:16"]
+    ratio: Literal["1:1", "3:4", "4:3", "9:16", "16:9"]
     resolution: str
 
 
@@ -201,7 +201,7 @@ def _specification(
                 **{
                     key: value
                     for key, value in values.items()
-                    if key in ("count", "ratio", "resolution")
+                    if key in ImageParameters.model_fields and key != "count"
                 },
                 **size,
             }
