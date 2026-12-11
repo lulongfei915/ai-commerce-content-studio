@@ -18,6 +18,7 @@ from app.modules.execution import models as execution_models  # noqa: E402, F401
 from app.modules.identity import models as identity_models  # noqa: E402, F401
 from app.modules.products import models as product_models  # noqa: E402, F401
 from app.modules.prompt_assist import models as preset_models  # noqa: E402, F401
+from app.modules.prompt_expert import models as expert_models  # noqa: E402, F401
 from app.modules.quick_tools import models as quick_tool_models  # noqa: E402, F401
 from app.modules.tasks import models as task_models  # noqa: E402, F401
 from app.modules.templates import models as templates_models  # noqa: E402, F401

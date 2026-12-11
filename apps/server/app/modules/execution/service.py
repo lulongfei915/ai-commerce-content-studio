@@ -20,6 +20,7 @@ from app.modules.identity.models import Tenant, User, new_id
 from app.modules.identity.team import add_record
 from app.modules.products.schemas import ResourceId
 from app.modules.products.service import get_fact, get_product
+from app.modules.prompt_expert.models import ExpertRun
 from app.modules.quick_tools.models import QuickToolRun
 from app.modules.tasks.models import DeliveryPosition
 from app.modules.tasks.service import get_task
@@ -130,6 +131,10 @@ def require_budget(
                 .with_for_update()
             )
         )
+    if not for_video:
+        committed += sum(db.scalars(select(ExpertRun.reserved_cents).where(
+            ExpertRun.tenant_id == tenant, ExpertRun.reserved_cents > 0,
+        ).with_for_update()))
     budgets = ("video",) if for_video else ("image", "assistance")
     committed += sum(db.scalars(select(QuickToolRun.reserved_cents).where(
         QuickToolRun.tenant_id == tenant, QuickToolRun.budget.in_(budgets),

@@ -120,6 +120,8 @@ export function QuickCreation({
   ];
   const disabled = busy || loading || execution.inProgress;
   const editorFeedback = feedback?.id === editorId ? feedback : undefined;
+  const missingExpertImages = selected?.batch_import?.filename === '提示词专家.md' &&
+    /[@＠]图[ \t]*[0-9]+/.test(value.prompt);
 
   function change(next: DraftEdits) {
     if (disabled || working.current) return;
@@ -317,7 +319,7 @@ export function QuickCreation({
             type="button"
             ref={generateButton}
             className="work-primary studio-save"
-            disabled={disabled || !value.prompt.trim()}
+            disabled={disabled || !value.prompt.trim() || missingExpertImages}
             onClick={() =>
               void withDraft(
                 async (draft) => {
@@ -337,6 +339,12 @@ export function QuickCreation({
             <ExclamationCircleOutlined aria-hidden="true" />
             <span role="alert">草稿加载失败</span>
             <button type="button" onClick={onRetryDrafts}>重试读取草稿</button>
+          </div>
+        )}
+        {missingExpertImages && (
+          <div className="studio-generation-feedback" data-error role="status">
+            <ExclamationCircleOutlined aria-hidden="true" />
+            <span>提示词有待绑定的编号参考图。添加素材后，用编辑器的 @ 引用替换对应编号。</span>
           </div>
         )}
         {editorFeedback && !panel && (

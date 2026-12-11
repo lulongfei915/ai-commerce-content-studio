@@ -44,6 +44,7 @@ export function TaskStudio({
   onReview,
   onDelivery,
   onOpenCases,
+  onOpenExpert,
   onAddProducts,
   onTaskChange,
   onProductSaved,
@@ -62,6 +63,7 @@ export function TaskStudio({
   onReview?: () => void;
   onDelivery?: () => void;
   onOpenCases?: () => void;
+  onOpenExpert?: (product?: string) => void;
   onAddProducts: () => void;
   onTaskChange: (task: Task) => void;
   onProductSaved: (product: Product) => void;
@@ -93,7 +95,7 @@ export function TaskStudio({
   const refreshResults = useCallback(() => setResultsRetry((n) => n + 1), []);
   const [status, setStatus] = useState('');
   const [submitting, setSubmitting] = useState<{ count: number; media: 'image' | 'video' }>();
-  const position = task.positions.find((item) => `new:${item.id}` === active) ?? task.positions[0];
+  const position = task.positions.find((item) => `new:${item.id}` === active || item.id === targetPosition) ?? task.positions[0];
   const target = task.positions.find((item) => item.id === targetPosition);
   const selected =
     drafts.find((item) => item.id === active) ??
@@ -240,6 +242,7 @@ export function TaskStudio({
       onAdd={canCreate ? onAddProducts : undefined}
       onChange={onTaskChange}
       onProductDetails={quick && product ? () => setProductPanel('details') : undefined}
+      onOpenExpert={onOpenExpert ? () => onOpenExpert(quick ? product?.id : undefined) : undefined}
     />
   );
 

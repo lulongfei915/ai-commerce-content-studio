@@ -18,6 +18,7 @@ from app.modules.products.preview import router as product_preview_router
 from app.modules.products.routes import router as products_router
 from app.modules.prompt_assist.presets import router as presets_router
 from app.modules.prompt_assist.routes import router as assist_router
+from app.modules.prompt_expert.routes import router as expert_router
 from app.modules.quick_tools.routes import router as quick_tools_router
 from app.modules.reviews.routes import router as reviews_router
 from app.modules.tasks.routes import router as tasks_router
@@ -49,3 +50,4 @@ api_router.include_router(presets_router)
 api_router.include_router(results_router)
 api_router.include_router(templates_router)
 api_router.include_router(quick_tools_router)
+api_router.include_router(expert_router)

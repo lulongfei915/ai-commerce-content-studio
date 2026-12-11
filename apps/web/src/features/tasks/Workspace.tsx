@@ -11,6 +11,8 @@ import {
 import type { Session } from '../auth/session';
 import { prefetchCanvas, type CanvasPrefetch } from '../canvas/canvasReads';
 import { preloadCanvasPage } from '../canvas/canvasPageLoader';
+import { ExpertIcon } from '../promptExpert/ExpertIcon';
+import { PromptExpert } from '../promptExpert/PromptExpert';
 import { CaseLibrary } from '../cases/CaseLibrary';
 import { TemplateManager } from '../templates/TemplateManager';
 import { ProductCatalog } from '../products/ProductCatalog';
@@ -42,7 +44,7 @@ import { canPreviewVideo, isSharedStudio } from '../auth/session';
 import './home.css';
 import './resources.css';
 
-type View = CreationEntry | 'tasks' | 'products' | 'templates' | 'cases' | 'reviews' | 'assets';
+type View = CreationEntry | 'expert' | 'tasks' | 'products' | 'templates' | 'cases' | 'reviews' | 'assets';
 type StudioPrefetch = CanvasPrefetch | QuickPrefetch;
 
 function prefetchStudio(view: View, id: string, canCreate: boolean): StudioPrefetch | undefined {
@@ -69,6 +71,7 @@ export function Workspace({
   const [navigationOpen, setNavigationOpen] = useState(false);
   const { collapsed, mobile, toggle } = useSidebarLayout();
   const toggleLabel = collapsed ? '展开侧栏' : '收起侧栏';
+  const [expertScope, setExpertScope] = useState<{ task?: Task; product?: string; revision: number }>();
   const [current, setCurrent] = useState<Task>();
   const [archivedScope, setArchivedScope] = useState(false);
   const [archivedDelivery, setArchivedDelivery] = useState<Task>();
@@ -195,11 +198,12 @@ export function Workspace({
       setNavigationOpen(false);
       return;
     }
-    if (view !== next && !canLeave()) return;
+    if (view !== next && !canLeave()) return false;
     setAssetReturnEntry(next === 'assets' && isCreationEntry(view) && current ? view : undefined);
     pendingStudioEntry.current?.cancel();
     pendingStudioEntry.current = undefined;
     setStudioEntry(undefined);
+    if (next === 'expert') setExpertScope((previous) => previous ?? { revision: 0 });
     const nextEntry = isCreationEntry(next);
     if (!workbench || !nextEntry || current) {
       taskRequest.current?.abort();
@@ -246,7 +250,11 @@ export function Workspace({
           setArchivedDelivery(undefined);
           opened = true;
           if (view !== destination || current?.id !== id) setStudioEntry(prefetched);
-          setCurrent(task);
+          if (destination === 'expert') {
+            setExpertScope((previous) => ({ task, revision: (previous?.revision ?? 0) + 1 }));
+          } else {
+            setCurrent(task);
+          }
           setQuickPosition(undefined);
           setReferenceDraft(undefined);
           setView(destination);
@@ -332,11 +340,11 @@ export function Workspace({
                 <span className="work-nav-label">全部任务</span>
               </button>
             </Tooltip>
-            {creationEntries.map((id) => {
-              if (id === 'canvas' && !session.permissions.includes('view')) return null;
+            {creationEntries.flatMap((id) => {
+              if (id === 'canvas' && !session.permissions.includes('view')) return [];
               const { label, Icon } = creationModes[id];
               const disabled = id === 'batch' && !canCreate;
-              return (
+              const control = (
                 <Tooltip key={id} title={disabled ? '需要创作权限' : collapsed ? label : null}
                   placement="right" trigger={['hover', 'focus']}>
                   <button type="button" aria-label={label} disabled={disabled}
@@ -346,6 +354,14 @@ export function Workspace({
                   </button>
                 </Tooltip>
               );
+              return id === 'quick' && canCreate ? [control, (
+                <Tooltip key="expert" title={collapsed ? '提示词专家' : null} placement="right">
+                  <button type="button" aria-label="提示词专家"
+                    aria-current={view === 'expert' ? 'page' : undefined} onClick={() => navigate('expert')}>
+                    <ExpertIcon /><span className="work-nav-label">提示词专家</span>
+                  </button>
+                </Tooltip>
+              )] : [control];
             })}
           </div>
           {navigation
@@ -435,7 +451,8 @@ export function Workspace({
           />
         )}
         {view === 'tasks' && (
-          <TaskList action={canCreate ? '继续制作' : '查看任务'} actionHint={resumeAction} onOpen={openTask} showProgressTable
+          <TaskList action={canCreate ? '继续制作' : '查看任务'} actionHint={resumeAction} onOpen={openTask}
+            onOpenExpert={canCreate ? (id) => openTask(id, 'expert') : undefined} showProgressTable
             lifecycle={{
               token: session.csrf_token,
               archived: archivedScope,
@@ -453,6 +470,16 @@ export function Workspace({
               },
             }} />
         )}
+        {expertScope && canCreate && <div className="expert-view" hidden={view !== 'expert'}>
+          <PromptExpert key={expertScope.revision} initialTask={expertScope.task}
+            initialProduct={expertScope.product} token={session.csrf_token}
+            onImported={(task, draft, destination, position) => {
+              setCurrent(task);
+              setStudioEntry(undefined);
+              navigate(destination, position, draft.id);
+              void feedback.success('提示词已写入制作草稿');
+            }} />
+        </div>}
         {((view === 'reviews' && canReview) || view === 'assets') && (
           <CompanyResults
             key={archivedDelivery?.id ?? view}
@@ -509,8 +536,12 @@ export function Workspace({
               );
               setRevision((value) => value + 1);
             }}
-            onBack={() => navigate('tasks')}
+            onBack={() => { navigate('tasks'); }}
             onSelectTask={(id) => openTask(id, view)}
+            onOpenExpert={canCreate ? (product) => {
+              if (navigate('expert') === false) return;
+              setExpertScope((previous) => ({ task: current, product, revision: (previous?.revision ?? 0) + 1 }));
+            } : undefined}
             onReview={canReview ? () => navigate('reviews') : undefined}
             onDelivery={isSharedStudio(session) ? () => navigate('assets') : undefined}
             onOpenCases={canManage ? () => navigate('cases') : undefined}

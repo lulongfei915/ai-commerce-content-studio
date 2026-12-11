@@ -10,12 +10,13 @@ type Props = {
   task: Task;
   token: string;
   onAdd?: () => void;
+  onOpenExpert?: () => void;
   onProductDetails?: () => void;
   onChange: (task: Task) => void;
   canvas?: boolean;
 };
 
-export function TaskActions({ task, token, onAdd, onProductDetails, onChange, canvas = false }: Props) {
+export function TaskActions({ task, token, onAdd, onProductDetails, onOpenExpert, onChange, canvas = false }: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [rename, setRename] = useState(false);
@@ -44,6 +45,7 @@ export function TaskActions({ task, token, onAdd, onProductDetails, onChange, ca
               { key: 'rename', label: canvas ? '重命名' : '修改任务名称', icon: canvas ? <EditOutlined aria-hidden="true" /> : undefined },
               { key: 'add', label: canvas ? '添加商品到任务' : '添加商品到本次制作', icon: canvas ? <PlusOutlined aria-hidden="true" /> : undefined, disabled: task.products.length >= 50 },
             ] : []),
+            ...(onOpenExpert ? [{ key: 'expert', label: '打开提示词专家' }] : []),
             ...(onProductDetails ? [{ key: 'product', label: '查看商品资料' }] : []),
           ],
           onClick: ({ key }) => {
@@ -54,6 +56,8 @@ export function TaskActions({ task, token, onAdd, onProductDetails, onChange, ca
               setRename(true);
             } else if (key === 'add') {
               onAdd?.();
+            } else if (key === 'expert') {
+              onOpenExpert?.();
             } else if (key === 'product') {
               onProductDetails?.();
             }

@@ -25,9 +25,11 @@ def assistance_model(settings: Settings, *, reference: bool) -> str:
 
 def suggest(
     settings: Settings, instruction: str, context: dict[str, Any], images: list[str],
-    *, video: str | None = None,
+    *, video: str | None = None, max_tokens: int = 1500,
+    model_override: str | None = None, json_output: bool = False,
+    timeout: float | None = None,
 ) -> tuple[str, str, dict[str, Any]]:
-    model = assistance_model(settings, reference=bool(images or video))
+    model = model_override or assistance_model(settings, reference=bool(images or video))
     api_key = settings.ark_api_key.get_secret_value().strip() if settings.ark_api_key else ""
     if not api_key or not model:
         raise AssistanceModelUnconfigured()
@@ -46,15 +48,17 @@ def suggest(
             {"role": "system", "content": instruction},
             {"role": "user", "content": content},
         ],
-        "max_tokens": 1500,
+        "max_tokens": max_tokens,
     }
-    if not (images or video) and model == DEFAULT_ARK_PROMPT_MODEL:
+    if json_output:
+        payload["response_format"] = {"type": "json_object"}
+    if model == DEFAULT_ARK_PROMPT_MODEL and (json_output or not (images or video)):
         payload["thinking"] = {"type": "disabled"}
     response = httpx.post(
         f"{settings.ark_base_url.rstrip('/')}/chat/completions",
         headers={"Authorization": f"Bearer {api_key}"},
         json=payload,
-        timeout=settings.ark_timeout_seconds,
+        timeout=timeout or settings.ark_timeout_seconds,
     )
     response.raise_for_status()
     result = response.json()

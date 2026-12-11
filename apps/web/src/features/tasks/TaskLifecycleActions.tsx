@@ -20,9 +20,10 @@ const copy = {
   },
 };
 
-export function TaskLifecycleActions({ task, action, disabledReason, token, onChanged, onRefresh }: {
+export function TaskLifecycleActions({ task, action, disabledReason, token, onChanged, onRefresh, onOpenExpert }: {
   task: TaskListItem;
-  action: TaskLifecycleAction;
+  action?: TaskLifecycleAction;
+  onOpenExpert?: () => void;
   disabledReason?: string;
   token: string;
   onChanged: (action: TaskLifecycleAction, message: string) => void;
@@ -34,7 +35,7 @@ export function TaskLifecycleActions({ task, action, disabledReason, token, onCh
   const [error, setError] = useState('');
   const [stale, setStale] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const text = copy[action];
+  const text = action && copy[action];
   const earlyArchive = action === 'archive' && task.progress?.adopted < task.progress?.positions;
 
   function openConfirmation() {
@@ -47,7 +48,7 @@ export function TaskLifecycleActions({ task, action, disabledReason, token, onCh
   }
 
   async function confirm() {
-    if (busy) return;
+    if (busy || !action) return;
     setBusy(true);
     setError('');
     try {
@@ -72,7 +73,7 @@ export function TaskLifecycleActions({ task, action, disabledReason, token, onCh
         placement="bottomRight"
         trigger={['click']}
         menu={{
-          items: [{
+          items: [...(onOpenExpert ? [{ key: 'expert', label: '打开提示词专家' }] : []), ...(action && text ? [{
             key: action,
             label: disabledReason ? (
               <span className="task-lifecycle-unavailable">
@@ -82,8 +83,15 @@ export function TaskLifecycleActions({ task, action, disabledReason, token, onCh
             ) : text.label,
             disabled: Boolean(disabledReason),
             danger: action === 'delete',
-          }],
-          onClick: openConfirmation,
+          }] : [])],
+          onClick: ({ key }) => {
+            if (key === 'expert') {
+              setOpen(false);
+              onOpenExpert?.();
+            } else {
+              openConfirmation();
+            }
+          },
         }}
       >
         <button ref={trigger} type="button" className="task-progress-more"
@@ -92,7 +100,7 @@ export function TaskLifecycleActions({ task, action, disabledReason, token, onCh
           <EllipsisOutlined aria-hidden="true" />
         </button>
       </Dropdown>
-      {confirming && (
+      {confirming && text && (
         <Modal title={text.label} onClose={() => setConfirming(false)} busy={busy}>
           <div className="work-form">
             <strong className="task-lifecycle-name">{task.name}</strong>

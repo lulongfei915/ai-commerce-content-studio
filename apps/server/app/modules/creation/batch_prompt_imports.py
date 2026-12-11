@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from hashlib import sha256
 from typing import Literal
 
@@ -11,6 +12,7 @@ from app.modules.execution.models import Execution
 from app.modules.identity.domain import Permission
 from app.modules.identity.models import new_id
 from app.modules.identity.security import AppSettings, Database, WriteIdentity, require_permission
+from app.modules.identity.service import Identity
 from app.modules.products.models import Product
 from app.modules.products.schemas import ResourceId, WriteSchema
 from app.modules.tasks.models import DeliveryPosition
@@ -245,6 +247,21 @@ def confirm_prompt_import(
     db: Database,
     settings: AppSettings,
 ) -> list[CreationView]:
+    return write_prompt_import(task_id, media, data, identity, db, settings)
+
+
+def write_prompt_import(
+    task_id: str,
+    media: Media,
+    data: PromptImportInput,
+    identity: Identity,
+    db: Session,
+    settings: Settings,
+    *,
+    select_bindings: Callable[
+        [Creation, dict[int, PromptImageBinding]], dict[int, PromptImageBinding]
+    ] | None = None,
+) -> list[CreationView]:
     require_permission(identity, Permission.CREATE)
     tenant = identity.tenant.id
     get_task(db, tenant, task_id, lock=True)
@@ -336,7 +353,9 @@ def confirm_prompt_import(
         override(item, "prompt", *overridden)
         if config:
             apply_public(item, config.values)
-        _apply_bindings(db, item, product, bindings)
+        _apply_bindings(
+            db, item, product, select_bindings(item, bindings) if select_bindings else bindings,
+        )
         instances.append(item)
     db.add_all(instances)
     db.add(

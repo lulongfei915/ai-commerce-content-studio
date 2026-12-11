@@ -1951,6 +1951,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/prompt-expert/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Expert Prompts */
+        post: operations["generate_expert_prompts_api_v1_prompt_expert_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prompt-expert/export/{extension}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Expert Prompts */
+        post: operations["export_expert_prompts_api_v1_prompt_expert_export__extension__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prompt-expert/{run_id}/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Expert Import */
+        post: operations["preview_expert_import_api_v1_prompt_expert__run_id__imports_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prompt-expert/{run_id}/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Expert Import */
+        post: operations["confirm_expert_import_api_v1_prompt_expert__run_id__imports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2472,6 +2540,11 @@ export interface components {
             /** Images */
             images: number[];
         };
+        /** EditedPrompts */
+        EditedPrompts: {
+            /** Items */
+            items: components["schemas"]["PromptItem"][];
+        };
         /** ExecutionState */
         ExecutionState: {
             /** Id */
@@ -2559,6 +2632,55 @@ export interface components {
             /** Code */
             code: string;
         };
+        /** Generate */
+        Generate: {
+            /** Task Id */
+            task_id: string;
+            /** Product Id */
+            product_id: string;
+            /**
+             * Media
+             * @enum {string}
+             */
+            media: "image" | "video";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "requirements" | "reference";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "white" | "spec" | "selling" | "scene" | "detail" | "comparison" | "main-set" | "detail-set" | "video";
+            /** Platform */
+            platform?: ("domestic" | "crossborder") | null;
+            /**
+             * Requirements
+             * @default
+             */
+            requirements: string;
+            /**
+             * Count
+             * @default 1
+             */
+            count: number;
+            /** References */
+            references?: components["schemas"]["Source"][];
+        };
+        /** GenerationResult */
+        GenerationResult: {
+            /** Items */
+            items: components["schemas"]["PromptItem"][];
+            /** Id */
+            id: string;
+            /** Fact Version */
+            fact_version: number;
+            /** Bindings */
+            bindings: components["schemas"]["PromptImageBinding"][];
+            /** Guidance */
+            guidance: string[];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2619,6 +2741,50 @@ export interface components {
             count: number;
             /** Quality */
             quality?: string | null;
+        };
+        /** ImportPreview */
+        ImportPreview: {
+            draft?: components["schemas"]["CreationView"] | null;
+            specification: components["schemas"]["ImportSpecification"];
+            /** Ready Images */
+            ready_images: number[];
+            /** Missing Images */
+            missing_images: number[];
+        };
+        /** ImportPrompts */
+        ImportPrompts: {
+            /** Items */
+            items: components["schemas"]["PromptItem"][];
+            /** Position Id */
+            position_id: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Destination
+             * @enum {string}
+             */
+            destination: "quick" | "batch";
+            /**
+             * Action
+             * @default replace
+             * @enum {string}
+             */
+            action: "append" | "replace";
+            /** Expected Version */
+            expected_version?: number | null;
+            /** Ratio */
+            ratio?: ("1:1" | "3:4" | "9:16" | "16:9") | null;
+        };
+        /** ImportSpecification */
+        ImportSpecification: {
+            /** Ratio */
+            ratio: string;
+            /** Resolution */
+            resolution: string;
+            /** Duration */
+            duration?: number | null;
+            /** Model */
+            model: string;
         };
         /** InputSnapshot */
         InputSnapshot: {
@@ -3011,6 +3177,13 @@ export interface components {
             /** Bound Images */
             bound_images?: number[];
         };
+        /** PromptItem */
+        PromptItem: {
+            /** Title */
+            title: string;
+            /** Prompt */
+            prompt: string;
+        };
         /** PublicEdit */
         PublicEdit: {
             /**
@@ -3345,6 +3518,13 @@ export interface components {
             width: number;
             /** Height */
             height: number;
+        };
+        /** Source */
+        Source: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
         };
         /** SourceDetails */
         SourceDetails: {
@@ -8416,6 +8596,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediaFile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_expert_prompts_api_v1_prompt_expert_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Generate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_expert_prompts_api_v1_prompt_expert_export__extension__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                extension: "md" | "docx";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditedPrompts"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_expert_import_api_v1_prompt_expert__run_id__imports_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportPrompts"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_expert_import_api_v1_prompt_expert__run_id__imports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportPrompts"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreationView"][];
                 };
             };
             /** @description Validation Error */

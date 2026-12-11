@@ -92,12 +92,14 @@ export function TaskSearch({ onSearch, inPicker = false }: {
 
 export function TaskList({
   onOpen,
+  onOpenExpert,
   action = '继续制作',
   actionHint,
   showProgressTable = false,
   lifecycle,
 }: {
   onOpen: (id: string) => void;
+  onOpenExpert?: (id: string) => void;
   action?: string;
   actionHint?: string;
   showProgressTable?: boolean;
@@ -170,9 +172,10 @@ export function TaskList({
           <td className="task-progress-action" role="cell">
             <div className="task-progress-buttons">
               {open}
-              {lifecycle && menuAction && (
+              {lifecycle && (menuAction || (!archived && onOpenExpert)) && (
                 <TaskLifecycleActions task={task} action={menuAction} disabledReason={blockedReason}
                   token={lifecycle.token} onRefresh={page.reload}
+                  onOpenExpert={!archived && onOpenExpert ? () => onOpenExpert(task.id) : undefined}
                   onChanged={(nextAction, message) => {
                     lifecycle.onChanged(task.id, nextAction);
                     setNotice(message);
