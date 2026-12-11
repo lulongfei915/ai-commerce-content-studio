@@ -262,7 +262,10 @@ def test_task_list_summarizes_skus_scope_and_independent_progress(
     assert len(items) == 1
     assert items[0]["id"] == task["id"]
     assert items[0]["status"] == "draft"
-    assert items[0]["products"] == [{"name": "帆布鞋", "sku": "SHARED-SKU"}]
+    assert items[0]["products"] == [
+        {"name": "帆布鞋", "sku": "SHARED-SKU", "id": task["products"][0]["id"],
+         "cover_file_id": None}
+    ]
     assert items[0]["contents"] == ["main", "video"]
     assert items[0]["progress"] == {
         "in_progress": 3,

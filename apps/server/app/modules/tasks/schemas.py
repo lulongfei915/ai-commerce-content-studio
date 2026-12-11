@@ -67,6 +67,8 @@ class TaskResponse(TaskSummary):
 class TaskListProduct(BaseModel):
     name: str
     sku: str
+    id: str | None = None
+    cover_file_id: str | None = None
 
 
 class TaskListProgress(BaseModel):

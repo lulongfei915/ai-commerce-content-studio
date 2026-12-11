@@ -514,6 +514,25 @@ async function checkScrolling(page, desktop, width, height) {
   }
 
   await enter(page, '全部任务');
+  const table = page.getByRole('table', { name: '任务进度' });
+  const pagination = page.getByRole('button', { name: '下一页', exact: true });
+  const fixedControls = [
+    page.getByRole('heading', { name: '全部任务', exact: true }),
+    page.getByRole('button', { name: '新建制作', exact: true }),
+    page.getByRole('group', { name: '任务范围' }),
+    pagination,
+  ];
+  if (width > 900) fixedControls.push(table.getByRole('columnheader', { name: '任务 / 商品' }));
+  await expect(pagination).toBeVisible();
+  const controlPositions = () => Promise.all(fixedControls.map((control) => control.boundingBox()));
+  const positions = await controlPositions();
+  await checkWorkspaceScroll(page, true, table, table.locator('tbody tr').last(),
+    page.getByRole('searchbox', { name: '搜索任务、商品或 SKU' }));
+  expect(await controlPositions()).toEqual(positions);
+  await pagination.click();
+  await expect(table.getByRole('rowheader')).toHaveText(/第二页任务/);
+  await page.getByRole('button', { name: '回到首页' }).click();
+
   await page.getByRole('button', { name: `继续制作：${task.name}` }).click();
   const results = page.locator('.studio-result-grid');
   const quickDesktop = width >= 701 && height >= 500;
@@ -578,7 +597,15 @@ try {
       if (path.includes('/photos/')) return route.fulfill({
         path: fixture(path.includes('landscape') ? 'sneaker-red.jpg' : 'jacket.jpg'),
       });
-      if (path === '/tasks') return json({ items: [task], next_cursor: null });
+      if (path === '/tasks') {
+        if (url.searchParams.has('cursor')) {
+          return json({ items: [{ ...task, id: 'next-task', name: '第二页任务' }], next_cursor: null });
+        }
+        const items = scrollOnly ? [task, ...scrollRows((i) => ({
+          ...task, id: `scroll-task-${i}`, name: `滚动测试任务 ${i + 1}`,
+        }))] : [task];
+        return json({ items, next_cursor: scrollOnly ? 'next-tasks' : null });
+      }
       if (path === `/tasks/${task.id}`) return json(task);
       if (path === `/tasks/${task.id}/review-submission`) return json(submission);
       if (path === '/delivery-positions/main/adoption') return json(null);

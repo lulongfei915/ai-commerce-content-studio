@@ -3453,6 +3453,10 @@ export interface components {
             name: string;
             /** Sku */
             sku: string;
+            /** Id */
+            id?: string | null;
+            /** Cover File Id */
+            cover_file_id?: string | null;
         };
         /** TaskListProgress */
         TaskListProgress: {

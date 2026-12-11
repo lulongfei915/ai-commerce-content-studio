@@ -1,3 +1,39 @@
+.workspace:has(> .work-main > .task-progress-page) {
+  height: 100dvh;
+}
+
+.work-main:has(> .task-progress-page),
+.work-form.task-progress-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.work-main:has(> .task-progress-page) > :not(.task-progress-page),
+.task-progress-page > :not(.task-progress-scroll) {
+  flex-shrink: 0;
+}
+
+.task-progress-page > .work-actions:empty {
+  display: none;
+}
+
+.task-progress-page,
+.task-progress-scroll {
+  flex: 1 1 auto;
+}
+
+.task-progress-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.task-progress-scroll:focus-visible {
+  outline: 2px solid var(--work-focus);
+  outline-offset: -2px;
+}
+
 .task-progress-search {
   position: relative;
   width: min(342px, 100%);
@@ -108,10 +144,15 @@
 }
 
 .task-progress-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   color: var(--work-muted);
   background: var(--color-surface);
+  box-shadow: inset 0 -1px var(--work-line);
 }
 
+.task-progress-table .task-progress-head th { border-bottom: 0; }
 .task-progress-head th:first-child { width: 32%; }
 .task-progress-table th[scope='row'] { font-weight: 400; }
 .task-progress-identity {

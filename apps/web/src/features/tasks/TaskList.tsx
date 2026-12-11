@@ -216,7 +216,7 @@ export function TaskList({
   });
 
   return (
-    <section className="work-form" aria-label="全部任务">
+    <section className={showProgressTable ? 'work-form task-progress-page' : 'work-form'} aria-label="全部任务">
       {showProgressTable ? (
         <div className="task-progress-tools">
           <TaskSearch onSearch={page.search} />
@@ -238,24 +238,26 @@ export function TaskList({
       {notice && <p role="status" className="task-progress-notice">{notice}</p>}
       {!showProgressTable && feedback}
       {showProgressTable ? (
-        <table className="task-progress-table" role="table" aria-label="任务进度">
-          <thead className="task-progress-head" role="rowgroup">
-            <tr role="row">
-              <th scope="col" role="columnheader">任务 / 商品</th>
-              {columns.map((label) => <th key={label} scope="col" role="columnheader">{label}</th>)}
-              <th scope="col" role="columnheader" className="task-progress-action">操作</th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            {tableState ? (
+        <div className="task-progress-scroll" role="region" aria-label="任务列表" tabIndex={0}>
+          <table className="task-progress-table" role="table" aria-label="任务进度">
+            <thead className="task-progress-head" role="rowgroup">
               <tr role="row">
-                <td className="task-progress-empty" colSpan={columns.length + 2} role="cell">
-                  {tableState}
-                </td>
+                <th scope="col" role="columnheader">任务 / 商品</th>
+                {columns.map((label) => <th key={label} scope="col" role="columnheader">{label}</th>)}
+                <th scope="col" role="columnheader" className="task-progress-action">操作</th>
               </tr>
-            ) : rows}
-          </tbody>
-        </table>
+            </thead>
+            <tbody role="rowgroup">
+              {tableState ? (
+                <tr role="row">
+                  <td className="task-progress-empty" colSpan={columns.length + 2} role="cell">
+                    {tableState}
+                  </td>
+                </tr>
+              ) : rows}
+            </tbody>
+          </table>
+        </div>
       ) : empty ?? rows}
       <div className="work-actions">
         {page.hasPrevious && (

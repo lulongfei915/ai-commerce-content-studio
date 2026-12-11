@@ -8,7 +8,7 @@ from app.modules.assets.models import PrivateFile
 from app.modules.creation.models import Creation, CreationOutput
 from app.modules.creation.results import IMAGE_TYPES
 from app.modules.delivery.models import Adoption
-from app.modules.products.models import Product
+from app.modules.products.models import Product, ProductFact
 
 from .models import DeliveryPosition, Task, TaskProduct
 from .schemas import Purpose, TaskListItem, TaskListProduct, TaskListProgress
@@ -30,8 +30,14 @@ def list_summaries(db: Session, tenant: str, tasks: list[Task]) -> list[TaskList
     }
     ids = list(items)
     products = (
-        select(TaskProduct.task_id, Product.name, Product.sku)
+        select(TaskProduct.task_id, Product.id, Product.name, Product.sku, ProductFact.photos)
         .join(Product, Product.id == TaskProduct.product_id)
+        .outerjoin(
+            ProductFact,
+            (ProductFact.tenant_id == Product.tenant_id)
+            & (ProductFact.product_id == Product.id)
+            & (ProductFact.version == Product.fact_version),
+        )
         .where(
             TaskProduct.tenant_id == tenant,
             TaskProduct.task_id.in_(ids),
@@ -39,8 +45,11 @@ def list_summaries(db: Session, tenant: str, tasks: list[Task]) -> list[TaskList
         )
         .order_by(TaskProduct.task_id, TaskProduct.sequence)
     )
-    for task_id, name, sku in db.execute(products):
-        items[task_id].products.append(TaskListProduct(name=name, sku=sku))
+    for task_id, product_id, name, sku, photos in db.execute(products):
+        cover_file_id = str(photos[0]["file_id"]) if photos else None
+        items[task_id].products.append(
+            TaskListProduct(id=product_id, name=name, sku=sku, cover_file_id=cover_file_id)
+        )
 
     positions = (
         select(
