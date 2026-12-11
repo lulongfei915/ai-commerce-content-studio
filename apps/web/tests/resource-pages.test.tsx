@@ -148,12 +148,17 @@ test('gallery combines case search and media type with a compact toolbar', async
   render(<InspirationGallery categories={categories} token="test" canCreate={false}
     canPlayVideo={false} revision={0} />);
   const toolbar = within(screen.getByRole('region', { name: '案例列表' }));
-  expect(toolbar.queryByRole('combobox')).not.toBeInTheDocument();
+  const category = toolbar.getByRole('combobox', { name: '筛选案例品类' });
+  fireEvent.change(category, { target: { value: 'apparel' } });
+  await waitFor(() => expect(Object.fromEntries(requests.at(-1)!)).toEqual({ q: '', category: 'apparel' }));
+  fireEvent.change(toolbar.getByRole('combobox', { name: '筛选案例用途' }), { target: { value: 'main' } });
   fireEvent.change(toolbar.getByRole('searchbox'), { target: { value: '侧光' } });
   const media = toolbar.getByRole('group', { name: '案例媒体' });
   fireEvent.click(within(media).getByRole('button', { name: '视频' }));
-  await waitFor(() => expect(Object.fromEntries(requests.at(-1)!)).toEqual({ q: '侧光', media: 'video' }));
+  await waitFor(() => expect(Object.fromEntries(requests.at(-1)!)).toEqual({ q: '侧光', media: 'video', category: 'apparel', purpose: 'main' }));
   await toolbar.findByText('暂无符合条件的案例。');
+  fireEvent.click(toolbar.getByRole('button', { name: '重置筛选' }));
+  await waitFor(() => expect(Object.fromEntries(requests.at(-1)!)).toEqual({ q: '' }));
 });
 
 test('gallery sends a licensed company case only to the explicitly selected compatible draft', async () => {
