@@ -126,7 +126,7 @@ export function InspirationGallery({
     );
   }
   return (
-    <section aria-label="案例列表" className="inspiration-gallery resource-section work-scroll-page">
+    <section aria-label="案例列表" className="inspiration-gallery work-card-scroll resource-section work-scroll-page">
       <div className="inspiration-filters" role="group" aria-label="筛选案例">
         <div className="inspiration-media" role="group" aria-label="案例媒体">
           {[
@@ -204,7 +204,7 @@ export function InspirationGallery({
           {filtering && <button type="button" onClick={reset}>清除筛选条件</button>}
         </div>
       )}
-      <div className="inspiration-grid work-scroll-content">
+      <div className="inspiration-grid work-scroll-content" role="region" aria-label="图片列表" tabIndex={0}>
         {page.items.map((item) => (
           <article className="inspiration-card" key={item.id}>
             <button

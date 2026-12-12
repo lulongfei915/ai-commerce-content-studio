@@ -68,7 +68,7 @@ export function ProductCatalog({
     setDetails(product);
   }
   return (
-    <section className="products-page work-scroll-page" aria-label="商品资料">
+    <section className="products-page work-card-scroll work-scroll-page" aria-label="商品资料">
       <header className="products-heading">
         <div>
           <h2 ref={heading} tabIndex={-1}>商品资料</h2>
@@ -96,7 +96,7 @@ export function ProductCatalog({
       {!page.loading && !page.error && !page.items.length && (
         <p className="work-muted">暂无符合条件的商品。</p>
       )}
-      <div className="products-grid work-scroll-content">
+      <div className="products-grid work-scroll-content" role="region" aria-label="图片列表" tabIndex={0}>
         {page.items.map((product) => (
           <article className="product-card media-tile" key={product.id}>
             <button
