@@ -166,7 +166,7 @@ try {
   await expect(selected).toHaveText('单项提示词');
   const copied = page.waitForResponse((response) => response.url().endsWith('/copy'));
   await rows.last().getByRole('button', { name: /更多操作/ }).click();
-  await page.getByRole('menuitem', { name: '复制生成项' }).click();
+  await page.getByRole('menuitem', { name: '复制' }).click();
   const copyResponse = await copied;
   expect(copyResponse.ok(), `Copy ${copyResponse.status()} ${await copyResponse.text()}`).toBeTruthy();
   await expect(rows).toHaveCount(7);
@@ -189,7 +189,7 @@ try {
       await confirmation.dismiss();
       return message;
     }),
-    page.getByRole('menuitem', { name: '删除此项' }).click({ timeout: 8000 }),
+    page.getByRole('menuitem', { name: '删除' }).click({ timeout: 8000 }),
   ]);
   expect(confirmationText).toContain(`第 ${rowNumber} 项`);
   expect(confirmationText).toContain(sku.name);
@@ -197,7 +197,7 @@ try {
   await expect(rowToDelete.getByRole('button', { name: /更多操作/ })).toBeFocused();
   await rowToDelete.getByRole('button', { name: /更多操作/ }).click();
   page.once('dialog', (confirmation) => confirmation.accept());
-  await page.getByRole('menuitem', { name: '删除此项' }).click();
+  await page.getByRole('menuitem', { name: '删除' }).click();
   await expect(rows).toHaveCount(6);
   await expect(rows.filter({ hasText: '单项提示词' })).toHaveCount(1);
 
@@ -278,9 +278,9 @@ try {
   const record = page.getByRole('dialog', { name: '生成信息' });
   async function verifyGenerationInfo(screenshot) {
     await submittedMenu.click();
-    await expect(page.getByRole('menuitem', { name: '复制生成项' })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: '删除此项' })).toHaveCount(0);
-    await page.getByRole('menuitem', { name: '查看生成信息' }).click();
+    await expect(page.getByRole('menuitem', { name: '复制' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: '删除' })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: '查看信息' }).click();
     await expect(record.getByText('提交时的提示词 「参考 1」', { exact: true })).toBeVisible();
     await expect(record.getByText('参考 1 · 商品正面', { exact: true })).toBeVisible();
     await expect.poll(() => record.locator('img').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
@@ -298,7 +298,7 @@ try {
   await expect(rows.filter({ hasText: '未提交' }).first().locator('.batch-product-thumb img'))
     .toHaveAttribute('src', /\/photos\/source-photo\/preview/);
   await resultThumb.click();
-  await expect(publicPanel.getByText('生成结果', { exact: true })).toBeVisible();
+  await expect(publicPanel.getByRole('heading', { name: /第 \d+ 项结果/ })).toBeVisible();
   await expect(publicPanel.getByText(sku.name, { exact: false })).toBeVisible();
   await expect(publicPanel.getByRole('button', { name: '预览与审核' })).toHaveCount(1);
   await expect(publicPanel.getByRole('img', { name: 'unrelated' })).toHaveCount(0);
@@ -366,7 +366,7 @@ try {
   await page.unroute(`**/tasks/${task.id}/results`);
   await reloadBatch();
   await rows.filter({ hasText: '单项提示词' }).getByRole('button', { name: /更多操作/ }).click();
-  const deleteAction = page.getByRole('menuitem', { name: '删除此项' });
+  const deleteAction = page.getByRole('menuitem', { name: '删除' });
   await expect(deleteAction).toBeInViewport();
   await expect(page.locator('.ant-dropdown').filter({ has: deleteAction })).toHaveCSS('opacity', '1');
   await page.screenshot({ path: resolve(output, 'batch-row-menu-390x600.png') });

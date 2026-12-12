@@ -146,7 +146,7 @@ test.each(['main', 'video'] as const)('Enter submits the current %s batch from i
   });
 });
 
-test('shows a short reference label in both the batch row and its result heading', async () => {
+test('shows a short reference label in the batch row and an item number in the result heading', async () => {
   const item = { ...draft, prompt: '主图，[[ref:10122f22-2eaa-4b00-82b3-3a051381598c]]，使用自然光' };
   setup([], item, [{
     item_id: item.id,
@@ -166,7 +166,7 @@ test('shows a short reference label in both the batch row and its result heading
   fireEvent.click(await list.findByTitle(title));
   expect(list.getByRole('button', { name: '结果' })).toHaveAttribute('aria-pressed', 'true');
   expect(list.getByTitle(title)).toHaveTextContent(title);
-  expect(screen.getByRole('heading', { name: `01 · ${title}` })).toBeVisible();
+  expect(screen.getByRole('heading', { name: '第 01 项结果' })).toBeVisible();
 });
 
 test('keeps successful checks silent and moves configuration import to the row menu', async () => {
@@ -177,8 +177,8 @@ test('keeps successful checks silent and moves configuration import to the row m
   const editor = screen.getByRole('button', { name: '商品与用途' }).closest('.batch-editor')!;
   expect(within(editor as HTMLElement).queryByLabelText('更多操作')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '第 01 项更多操作' }));
-  await waitFor(() => expect(screen.getByRole('menuitem', { name: '复制生成项' })).toBeVisible());
-  expect(screen.queryByRole('menuitem', { name: '查看生成信息' })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('menuitem', { name: '复制' })).toBeVisible());
+  expect(screen.queryByRole('menuitem', { name: '查看信息' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('menuitem', { name: '导入已有配置' }));
   expect(await screen.findByText('暂无同用途的来源草稿')).toBeVisible();
 });
@@ -271,12 +271,12 @@ const snapshot: components['schemas']['BatchExecutionRecord'] = {
 test('shows only useful generation inputs in the submitted record', async () => {
   const record = vi.fn(() => Response.json(snapshot));
   setup([], { ...draft, prompt: '当前清单提示词' }, [submitted], record);
-  await screen.findByRole('heading', { name: '01 · 当前清单提示词' });
+  await screen.findByRole('heading', { name: '第 01 项结果' });
   expect(screen.queryByRole('button', { name: '输入与执行记录' })).not.toBeInTheDocument();
   expect(record).not.toHaveBeenCalled();
   const menu = screen.getByRole('button', { name: '第 01 项更多操作' });
   fireEvent.click(menu);
-  const recordAction = await screen.findByRole('menuitem', { name: '查看生成信息' });
+  const recordAction = await screen.findByRole('menuitem', { name: '查看信息' });
   await waitFor(() => expect(recordAction).toHaveFocus());
   fireEvent.click(recordAction);
   const info = within(screen.getByRole('dialog', { name: '生成信息' }));
@@ -305,7 +305,7 @@ test('hides the reference section when a submitted item has no reference materia
   }));
   setup([], draft, [submitted], record);
   fireEvent.click(await screen.findByRole('button', { name: '第 01 项更多操作' }));
-  fireEvent.click(await screen.findByRole('menuitem', { name: '查看生成信息' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '查看信息' }));
   const info = within(screen.getByRole('dialog', { name: '生成信息' }));
   await info.findByRole('region', { name: '生成参数' });
   expect(info.queryByRole('region', { name: '参考素材' })).not.toBeInTheDocument();
@@ -316,8 +316,8 @@ test('allows a view-only member to retry loading submitted information', async (
     .mockReturnValueOnce(new Response(null, { status: 503 }));
   setup([], draft, [submitted], record, { ...session, permissions: ['view'] });
   fireEvent.click(await screen.findByRole('button', { name: '第 01 项更多操作' }));
-  expect(screen.queryByRole('menuitem', { name: '复制生成项' })).not.toBeInTheDocument();
-  fireEvent.click(await screen.findByRole('menuitem', { name: '查看生成信息' }));
+  expect(screen.queryByRole('menuitem', { name: '复制' })).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('menuitem', { name: '查看信息' }));
   const info = within(screen.getByRole('dialog', { name: '生成信息' }));
   expect(await info.findByRole('alert')).toHaveTextContent('生成信息未加载');
   fireEvent.click(info.getByRole('button', { name: '重试' }));

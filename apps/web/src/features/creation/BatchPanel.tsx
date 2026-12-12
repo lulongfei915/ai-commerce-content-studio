@@ -18,6 +18,7 @@ export function BatchPanel(props: {
   title: string;
   subtitle?: string;
   busy: boolean;
+  deferDrawer?: boolean;
   onClose: () => void;
   onBack?: () => void;
   children: ReactNode;
@@ -28,6 +29,7 @@ export function BatchPanel(props: {
   const back = onBack && <button className="batch-plain batch-icon" type="button"
     disabled={busy} onClick={onBack} aria-label="返回" title="返回"><ArrowLeftOutlined /></button>;
   if (!wide) {
+    if (props.deferDrawer) return null;
     return (
       <Modal title={title} onClose={onClose} busy={busy} className="batch-drawer" dismissOnBackdrop>
         <div className="batch-panel-body">

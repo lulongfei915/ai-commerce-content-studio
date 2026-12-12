@@ -10,6 +10,7 @@ import {
   PlusOutlined,
   RightOutlined,
   SettingOutlined,
+  VideoCameraOutlined,
 } from '@ant-design/icons';
 import { Dropdown } from 'antd';
 import type { Task } from '../tasks/api';
@@ -69,7 +70,7 @@ export function BatchListHeader({
       <div className="batch-list-heading">
         <div className="batch-list-title">
           <h2>
-            生成项清单 <small>{count}</small>
+            生成项清单 {count > 0 && statusSummary.length === 0 && <small>{count}</small>}
           </h2>
           {statusSummary.length > 0 && (
             <div className="batch-status-overview" aria-label="生成状态概览">
@@ -172,25 +173,28 @@ function BatchRowThumbnail({
   result,
   photo,
   number,
+  card,
   disabled,
   onOpen,
 }: {
   result?: string;
   photo?: string;
   number: string;
+  card: boolean;
   disabled: boolean;
   onOpen: MouseEventHandler<HTMLButtonElement>;
 }) {
   const [failed, setFailed] = useState<string[]>([]);
   const output = result && !failed.includes(result) ? result : undefined;
-  const src = output ?? photo;
-  if (!src || failed.includes(src)) return null;
-  const image = (
+  const src = output ?? (photo && !failed.includes(photo) ? photo : undefined);
+  const className = `batch-product-thumb${card ? ' batch-item-thumbnail' : ''}`;
+  if (!src && !card) return null;
+  const image = src ? (
     <img src={src} alt="" loading="lazy" onError={() => setFailed((urls) => [...urls, src])} />
-  );
+  ) : <PictureOutlined aria-hidden="true" />;
   if (!output)
     return (
-      <span className="batch-product-thumb" title="商品实拍">
+      <span className={className} title={src ? '商品实拍' : undefined}>
         {image}
       </span>
     );
@@ -198,7 +202,7 @@ function BatchRowThumbnail({
   return (
     <button
       type="button"
-      className="batch-product-thumb batch-result-thumb"
+      className={`${className} batch-result-thumb`}
       aria-label={label}
       title={label}
       disabled={disabled}
@@ -251,7 +255,7 @@ function BatchRowMenu({
             ? [
                 {
                   key: 'record',
-                  label: '查看生成信息',
+                  label: '查看信息',
                   icon: <InfoCircleOutlined aria-hidden="true" />,
                 },
               ]
@@ -268,13 +272,13 @@ function BatchRowMenu({
           ...(submitted && canCreate && onDeleteResults
             ? [{
                 key: 'delete-results',
-                label: '删除已完成结果',
+                label: '删除',
                 icon: <DeleteOutlined aria-hidden="true" />,
                 danger: true,
               }]
             : []),
           ...(canCreate
-            ? [{ key: 'copy', label: '复制生成项', icon: <CopyOutlined aria-hidden="true" /> }]
+            ? [{ key: 'copy', label: '复制', icon: <CopyOutlined aria-hidden="true" /> }]
             : []),
           ...(canCreate && !submitted
             ? [
@@ -285,7 +289,7 @@ function BatchRowMenu({
                 },
                 {
                   key: 'remove',
-                  label: '删除此项',
+                  label: '删除',
                   icon: <DeleteOutlined aria-hidden="true" />,
                   danger: true,
                 },
@@ -328,10 +332,12 @@ function BatchItemStatus({
   row,
   invalid,
   missing,
+  compact,
 }: {
   row?: BatchExecution;
   invalid: boolean;
   missing: boolean;
+  compact: boolean;
 }) {
   const allOutputs = row?.execution.outputs ?? [];
   const outputs = allOutputs.filter((output) => !output.deleted);
@@ -373,7 +379,7 @@ function BatchItemStatus({
       >
         {status}
       </span>
-      {outputs.length > 0 && (
+      {outputs.length > 0 && (!compact || outputs.length > 1) && (
         <small>
           {finished}/{outputs.length} 份完成
         </small>
@@ -383,6 +389,7 @@ function BatchItemStatus({
 }
 
 export function BatchList({
+  media = 'image',
   task,
   items,
   rows,
@@ -401,9 +408,11 @@ export function BatchList({
   selectedItems = [],
   resultItemIds,
   selectedResults,
+  emptyHint,
   onToggleResult,
   onToggleItem,
 }: {
+  media?: BatchMedia;
   task: Task;
   items: Draft[];
   rows?: BatchExecution[];
@@ -426,18 +435,20 @@ export function BatchList({
   selectedItems?: string[];
   resultItemIds?: ReadonlySet<string>;
   selectedResults?: ReadonlySet<string>;
+  emptyHint?: string;
   onToggleResult?: (item: Draft, checked: boolean) => void;
   onToggleItem?: (item: Draft, checked: boolean) => void;
 }) {
   const executions = new Map(rows?.map((row) => [row.item_id, row]));
   const assets = new Map(results?.map((asset) => [asset.version_id, asset]));
+  const imageCards = media === 'image';
   return (
-    <ul className="batch-items" aria-label="生成项清单" tabIndex={0}>
+    <ul className={`batch-items${imageCards ? ' batch-image-cards' : ''}`} aria-label="生成项清单" tabIndex={0}>
       {items.map((item, index) => {
         const row = executions.get(item.id);
         const product = task.products.find((product) => product.id === item.product_id);
         const photo = product?.photos[0];
-        const result = row?.execution.outputs
+        const result = row?.execution.outputs.filter(({ deleted }) => !deleted)
           .map(({ id }) => assets.get(id))
           .find(
             (asset) =>
@@ -453,13 +464,15 @@ export function BatchList({
         const number = String(index + 1).padStart(2, '0');
         const slot = task.positions.find((position) => position.id === item.batch_position_id);
         const parameters = item.video_parameters ?? item.parameters ?? defaults;
-        const specs = `${parameters.ratio} · ${parameters.resolution} · ${
-          item.video_parameters
-            ? `${item.video_parameters.duration}s · ${parameters.count} 条`
-            : `${row?.execution.outputs.length ?? 1} 张`
-        }`;
+        const outputCount = row?.execution.outputs.filter(({ deleted }) => !deleted).length ?? 1;
+        const specs = [parameters.ratio, parameters.resolution, item.video_parameters
+          ? `${item.video_parameters.duration}s · ${parameters.count} 条`
+          : outputCount > 1 ? `${outputCount} 张` : undefined].filter(Boolean).join(' · ');
         const productName = taskProductName(task, product);
-        const context = `${productName} · ${product?.sku ?? ''} · ${slot?.module || purposeLabel[item.purpose]}`;
+        const purpose = slot?.module || purposeLabel[item.purpose];
+        const prompt = batchPrompt(item);
+        const context = (imageCards ? [product?.name, product?.sku] : [productName, product?.sku, purpose])
+          .filter(Boolean).join(' · ');
         const selected = selection === item.id;
         const hasRemovableResults = Boolean(row && results?.some((asset) =>
           asset.creation_id === item.id && asset.execution_id === row.execution.id && asset.removal === 'allowed',
@@ -467,6 +480,16 @@ export function BatchList({
         const checked = row ? selectedResults?.has(item.id) ?? false : selectedItems.includes(item.id);
         const selectable = rows && (row ? resultItemIds?.has(item.id) : canCreate);
         const canOpen = Boolean((row || canCreate) && rows && !busy);
+        const thumbnail = (
+          <BatchRowThumbnail
+            number={number}
+            result={src}
+            photo={product && photo ? photoPreviewUrl(product.id, photo.file_id) : undefined}
+            card={imageCards}
+            disabled={!canOpen}
+            onOpen={(event) => onOpen(item, event.currentTarget, row)}
+          />
+        );
         return (
           <li
             key={item.id}
@@ -488,7 +511,7 @@ export function BatchList({
               if (trigger) onOpen(item, trigger, row);
             }}
           >
-            <span className="batch-selection-cell" style={{ gridArea: 'number' }}>
+            <span className="batch-selection-cell">
               <input
                 type="checkbox"
                 aria-label={`选择第 ${number} 项${row ? '结果' : ''}`}
@@ -498,31 +521,28 @@ export function BatchList({
               />
               <span className="batch-number">{number}</span>
             </span>
+            {imageCards && thumbnail}
             <div className="batch-item-content">
-              <strong className="batch-item-title" title={batchPrompt(item)}>
-                {batchPrompt(item)}
+              <strong className="batch-item-title" title={imageCards ? purpose : prompt}>
+                {imageCards ? purpose : prompt}
               </strong>
               <div className="batch-item-context">
-                <BatchRowThumbnail
-                  number={number}
-                  result={src}
-                  photo={product && photo ? photoPreviewUrl(product.id, photo.file_id) : undefined}
-                  disabled={busy}
-                  onOpen={(event) => onOpen(item, event.currentTarget, row)}
-                />
-                <small title={context}>{context}</small>
+                {!imageCards && thumbnail}
+                {context && <small title={context}>{context}</small>}
                 {item.batch_import && (
                   <small className="batch-import-source" title={item.batch_import.filename}>
                     {item.batch_import.filename} · 第 {item.batch_import.number} 条
                   </small>
                 )}
               </div>
+              {imageCards && <small className="batch-item-prompt" title={prompt}>{prompt}</small>}
             </div>
             <small className="batch-item-specs">{specs}</small>
             <BatchItemStatus
               row={row}
               invalid={invalid === item.id}
               missing={!row && Boolean(item.batch_import?.missing_images?.length)}
+              compact={imageCards}
             />
             <div className="batch-item-actions">
               {(row || canCreate) && (
@@ -559,7 +579,11 @@ export function BatchList({
           </li>
         );
       })}
-      {items.length === 0 && <li className="batch-empty">暂无生成项</li>}
+      {items.length === 0 && <li className="batch-empty">
+        {media === 'video' ? <VideoCameraOutlined aria-hidden="true" /> : <PictureOutlined aria-hidden="true" />}
+        <strong>暂无生成项</strong>
+        {emptyHint && <small>{emptyHint}</small>}
+      </li>}
     </ul>
   );
 }

@@ -66,8 +66,11 @@
   gap: 4px;
   justify-content: space-between;
 }
-.batch-output-caption { min-height: 42px; padding: 5px 7px; }
+.batch-output-caption { min-height: 36px; padding: 4px 8px; justify-content: flex-start; }
 .batch-output-caption .review-dialog-status { overflow-wrap: anywhere; }
+.batch-output-caption .batch-output-review { margin-inline-start: auto; }
+.batch-output-caption .batch-output-delete { width: 28px; }
+.batch-output-caption .batch-output-delete:hover:enabled { color: var(--color-danger); }
 .batch-output-tools { margin-block: 8px; }
 
 .batch-download-action { white-space: nowrap; }
@@ -77,13 +80,14 @@
 
 .studio-dialog.batch-record[open] {
   --record-gutter: 20px;
+  --record-section-gap: 12px;
   display: flex;
   flex-direction: column;
   width: min(680px, calc(100% - 24px));
-  max-height: min(82dvh, calc(100dvh - 24px));
+  max-height: calc(100dvh - 24px);
   padding: 0;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 12px;
 }
 .studio-dialog.batch-record > header {
   flex: none;
@@ -91,25 +95,17 @@
   padding: 10px var(--record-gutter);
   border-bottom: 1px solid var(--work-line);
 }
-.studio-dialog.batch-record > header h2 { font-size: 16px; }
-.studio-dialog.batch-record > header button {
-  width: 32px;
-  min-height: 32px;
-  padding: 0;
-  border-color: transparent;
-  color: var(--work-muted);
-  font-size: 20px;
-}
+.studio-dialog.batch-record > header h2 { margin: 0; font-size: 17px; }
 .batch-record-body {
+  display: grid;
+  grid-template-rows: auto minmax(0, auto) auto;
   min-height: 0;
   padding: 4px var(--record-gutter) 8px;
-  overflow: auto;
-  overscroll-behavior: contain;
   font-size: 14px;
-  line-height: 1.55;
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.batch-record-body > section { padding-block: 12px; }
+.batch-record-body > section { padding-block: var(--record-section-gap); }
 .batch-record-body > section + section { border-top: 1px solid var(--work-line); }
 .batch-record-body > :is([role='alert'], [role='status']) { margin-block: 12px; }
 .batch-record-body h3 {
@@ -123,13 +119,7 @@
   font-size: 12px;
 }
 .batch-record dd { color: var(--work-text); }
-.batch-record-context {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: 6px 14px;
-}
 .batch-record-context dd { font-weight: 600; }
-.batch-record-context time { font-variant-numeric: tabular-nums; }
 .batch-record .batch-record-specs {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(76px, 100%), 1fr));
@@ -139,27 +129,52 @@
   border-radius: 6px;
   background: var(--color-surface-raised);
 }
+.batch-record-prompt-section { display: flex; flex-direction: column; min-height: 0; }
+.batch-record-prompt-section h3 { flex: none; }
 .batch-record-prompt {
-  max-height: min(38dvh, 360px);
+  height: clamp(100px, 26dvh, 188px);
+  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 8px 10px;
-  border-inline-start: 2px solid var(--work-line);
+  scrollbar-gutter: stable;
+  padding: 10px 12px;
+  border: 1px solid var(--work-line);
+  border-radius: 8px;
   background: var(--color-surface-raised);
   white-space: pre-wrap;
 }
 .batch-record-materials {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(136px, 100%), 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.batch-record-materials li { display: flex; min-width: 0; align-items: center; gap: 8px; }
-.batch-record-materials small { display: block; }
-@media (max-width: 480px) {
-  .studio-dialog.batch-record[open] { --record-gutter: 14px; }
-  .batch-record-context { grid-template-columns: 1fr; }
-  .batch-record .batch-record-specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.batch-record-materials li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--work-line);
+  border-radius: 7px;
+  font-size: 12px;
+}
+.batch-record-materials .reference-thumbnail { flex: none; width: 32px; height: 32px; }
+.batch-record-materials li > span:last-child { min-width: 0; }
+.batch-record-materials li > span:last-child > span,
+.batch-record-materials small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 560px) {
+  .studio-dialog.batch-record[open] { --record-gutter: 12px; --record-section-gap: 8px; }
+  .batch-record .batch-record-specs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .batch-record-materials { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .batch-record-materials li { gap: 4px; padding: 3px; font-size: 11px; }
+  .batch-record .batch-record-materials small { font-size: 10px; }
+  .batch-record-materials .reference-thumbnail { width: 24px; height: 24px; }
+}
+@media (max-height: 400px) and (min-width: 720px) {
+  .studio-dialog.batch-record[open] { --record-section-gap: 6px; }
+  .batch-record-body { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto minmax(0, auto); column-gap: 16px; }
+  .batch-record-body > section:first-child { grid-column: 1 / -1; }
 }

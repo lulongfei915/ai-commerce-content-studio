@@ -640,7 +640,8 @@ export function BatchCreation({
     }
   }
 
-  const itemTitle = draft ? batchItemTitle(draft, current.indexOf(draft)) : '';
+  const itemIndex = draft ? current.indexOf(draft) : -1;
+  const itemTitle = draft ? batchItemTitle(draft, itemIndex) : '';
   const invalidIndex = current.findIndex((item) => item.id === invalid);
   const statusSummary = [
     { label: '待提交', count: pending.length },
@@ -683,10 +684,9 @@ export function BatchCreation({
         ? '编辑'
         : panel === 'reuse'
           ? '导入已有配置'
-          : panel === 'outputs'
-            ? '生成结果'
-            : undefined;
-  const panelTitle = panel === 'public' ? '公共设置' : itemTitle;
+          : undefined;
+  const panelTitle = panel === 'public' ? '公共设置' : panel === 'outputs' && draft
+    ? `第 ${String(itemIndex + 1).padStart(2, '0')} 项结果` : itemTitle;
   const canGoBack = panel === 'scope' || panel === 'reuse';
   const undoable = undoableResults.filter(({ asset }) => asset.media === media);
   const undoInPanel = panel === 'outputs' && Boolean(outputRow);
@@ -770,9 +770,9 @@ export function BatchCreation({
                   ref={(node) => { if (node) node.indeterminate = pickedCount > 0 && pickedCount < resultItemIds.size; }}
                   disabled={busy}
                   onChange={(event) => setSelectedResults(event.target.checked ? new Set(resultItemIds) : new Set())} />
-                全选可操作结果
+                全选结果
               </label>
-              <span className="batch-selection-count" aria-live="polite">已选 {pickedCount} 项</span>
+              {pickedCount > 0 && <span className="batch-selection-count" aria-live="polite">已选 {pickedCount} 项</span>}
               {canDownload && <BatchResultDownload key={media} taskId={task.id} token={token} media={media}
                 results={pickedResults} disabled={busy} />}
               {canCreate && <button type="button" className="batch-plain batch-danger-action"
@@ -801,6 +801,7 @@ export function BatchCreation({
           )}
           {items ? (
             <BatchList
+              media={media}
               task={task}
               items={current}
               rows={progress.rows && rows}
@@ -812,6 +813,7 @@ export function BatchCreation({
               selectedItems={selectedIds}
               resultItemIds={resultItemIds}
               selectedResults={selectedResults}
+              emptyHint={media === 'video' && !fallback ? '为任务添加视频交付位置，即可新建视频项。' : undefined}
               onToggleResult={(item, checked) => setSelectedResults((previous) => {
                 const next = new Set(previous);
                 if (checked) next.add(item.id);
@@ -846,6 +848,7 @@ export function BatchCreation({
             title={panelTitle}
             subtitle={subview}
             busy={busy}
+            deferDrawer={Boolean(record)}
             onClose={close}
             onBack={canGoBack ? () => setPanel('edit') : undefined}
           >
@@ -998,14 +1001,13 @@ export function BatchCreation({
           </BatchPanel>
         )}
       </div>
-      {canCreate && panel !== 'prompt' && (
+      {canCreate && panel !== 'prompt' && pending.length > 0 && (
         <BatchSubmit
           selected={selectedPending}
           total={total}
           image={media === 'image'}
           generateButton={generateButton}
-          blockedReason={!pending.length ? '当前分类没有待提交项。'
-            : !selectedPending.length ? '请勾选要生成的项。' : undefined}
+          blockedReason={!selectedPending.length ? '请勾选要生成的项。' : undefined}
           issue={
             <>
               {promptImport.issues}

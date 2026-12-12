@@ -1,4 +1,4 @@
-/* global console, localStorage, process, URL */
+/* global console, getComputedStyle, localStorage, process, URL */
 import { chromium, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -118,7 +118,7 @@ try {
 
     const menu = page.getByRole('button', { name: '第 02 项更多操作' });
     await menu.click();
-    await page.getByRole('menuitem', { name: '查看生成信息' }).click();
+    await page.getByRole('menuitem', { name: '查看信息' }).click();
     const info = page.getByRole('dialog', { name: '生成信息' });
     await expect(info.getByRole('region', { name: '生成参数' })).toContainText('Seedream 5.5');
     await expect(info.getByRole('region', { name: '提示词' })).toContainText(submitted.prompt);
@@ -132,10 +132,19 @@ try {
 
     recordPrompt = longPrompt;
     await menu.click();
-    await page.getByRole('menuitem', { name: '查看生成信息' }).click();
+    await page.getByRole('menuitem', { name: '查看信息' }).click();
     await expect(info.getByRole('region', { name: '提示词' })).toContainText('画面 12');
     await withinViewport(info, '.batch-record-body');
-    await info.getByRole('region', { name: '参考素材' }).scrollIntoViewIfNeeded();
+    await expect(info.getByRole('region', { name: '参考素材' })).toBeInViewport({ ratio: 1 });
+    const body = info.locator('.batch-record-body');
+    expect(await body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+    const prompt = info.locator('.batch-record-prompt');
+    expect(await prompt.evaluate((element) => element.scrollHeight)).toBeGreaterThan(await prompt.evaluate((element) => element.clientHeight));
+    await prompt.focus();
+    await expect(prompt).toBeFocused();
+    await page.keyboard.press('End');
+    await expect.poll(() => prompt.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await expect(info.getByRole('region', { name: '参考素材' })).toBeInViewport({ ratio: 1 });
     await expect(info.getByRole('button', { name: '关闭' })).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Escape');
 

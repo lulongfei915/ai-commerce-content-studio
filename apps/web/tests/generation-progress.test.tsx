@@ -1,7 +1,8 @@
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { BatchList } from '../src/features/creation/BatchList';
 import { defaults, type Draft } from '../src/features/creation/api';
+import type { TaskResult } from '../src/features/creation/results';
 import { useBatchProgress, type BatchExecution } from '../src/features/creation/useBatchProgress';
 
 function execution(status: string): BatchExecution {
@@ -63,6 +64,34 @@ test('batch list reports selected draft items without selecting submitted items'
   expect(screen.queryByRole('checkbox', { name: '选择第 02 项' })).not.toBeInTheDocument();
 });
 
+test('batch image items use horizontal cards with a purpose title and a result thumbnail', () => {
+  const draft: Draft = {
+    id: 'draft', task_id: 'task', version: 1, prompt: '纯白背景，突出镜头细节', product_id: 'cup', purpose: 'main',
+    entry: 'batch', slot: 'draft', parameters: defaults, references: [], template_id: null,
+    template_version: null, video_parameters: null, batch_position_id: 'slot',
+  };
+  const row = execution('pending_review');
+  const result: TaskResult = {
+    task_id: 'task', version_id: 'output', version: 1, creation_id: draft.id, asset_id: 'asset',
+    execution_id: row.execution.id, media: 'image', previewable: true, file_version: 1, file_id: 'file',
+    product_id: draft.product_id, sku: 'PRJ-01', purpose: draft.purpose, label: '商品主图.jpg',
+    status: 'pending_review', referenceable: false,
+  };
+  render(<BatchList task={{
+    id: 'task', name: '便携投影仪', status: 'draft', version: 1,
+    products: [{ id: 'cup', name: '投影仪', sku: 'PRJ-01', category: 'digital',
+      version: 1, fact_version: 1, facts: {}, readiness: {}, photos: [] }],
+    positions: [{ id: 'slot', purpose: 'main', module: '商品主图', product_id: 'cup', status: 'unfilled' }],
+  }} items={[draft]} rows={[row]} results={[result]} busy={false} canCreate
+    onOpen={() => {}} onRecord={() => {}} onCopy={() => {}} onImport={() => {}} onRemove={() => {}} />);
+
+  const list = screen.getByRole('list', { name: '生成项清单' });
+  expect(within(list).getByText('商品主图')).toBeVisible();
+  expect(within(list).getByText('投影仪 · PRJ-01')).toBeVisible();
+  expect(within(list).getByText('纯白背景，突出镜头细节')).toBeVisible();
+  expect(within(list).getByRole('button', { name: '查看第 01 项生成结果' })).toHaveClass('batch-item-thumbnail');
+});
+
 test('offers prompt editing and another run for an already submitted batch item', () => {
   const draft: Draft = {
     id: 'draft', task_id: 'task', version: 1, prompt: '白底', product_id: 'cup', purpose: 'main',
@@ -100,7 +129,7 @@ test('offers deletion of completed results from a submitted item menu', () => {
     onDeleteResults={onDeleteResults} />);
 
   fireEvent.click(screen.getByRole('button', { name: '第 01 项更多操作' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: '删除已完成结果' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '删除' }));
   expect(onDeleteResults).toHaveBeenCalledWith(draft, row);
 });
 

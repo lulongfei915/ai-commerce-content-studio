@@ -70,7 +70,7 @@ export function BatchOutputs({
   return (
     <>
       <p className="batch-output-summary">
-        {[taskProductName(task, product), purpose, `${archived.length}/${outputs.length} 份完成`]
+        {[taskProductName(task, product), purpose, outputs.length > 1 ? `${archived.length}/${outputs.length} 份完成` : undefined]
           .filter(Boolean).join(' · ')}
       </p>
       {outputs.length === 0 && job.outputs.length > 0 && (
@@ -103,11 +103,13 @@ export function BatchOutputs({
                 <span className="review-dialog-status" data-status={failed ? 'rejected' : status}>
                   {asset ? statusLabel[status] ?? status : executionStatus(job.media, output)}
                 </span>
-                {asset && <button className="batch-plain" type="button" onClick={() => setSelected(asset)}>预览与审核</button>}
+                {asset && <button className="batch-plain batch-output-review" type="button"
+                  onClick={() => setSelected(asset)}>预览与审核</button>}
                 {asset?.removal === 'allowed' && (
-                  <button className="batch-plain" type="button" disabled={busy || changingResult}
+                  <button className="batch-plain batch-output-delete" type="button" disabled={busy || changingResult}
+                    aria-label="删除结果" title="删除结果"
                     onClick={() => void deleteOutput(asset)}>
-                    <DeleteOutlined aria-hidden="true" /> 删除结果
+                    <DeleteOutlined aria-hidden="true" />
                   </button>
                 )}
                 {canControl && retryable && (

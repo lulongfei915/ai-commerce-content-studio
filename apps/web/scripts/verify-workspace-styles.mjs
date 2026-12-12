@@ -384,7 +384,7 @@ try {
       await expect(page.getByRole('textbox', { name: '提示词' })).toHaveText('展示商品细节');
       await page.getByRole('button', { name: '关闭', exact: true }).click();
       await resultRow.getByRole('button', { name: '第 01 项更多操作' }).click();
-      await expect(page.getByRole('menuitem', { name: '复制生成项' })).toBeVisible({ timeout: 30000 });
+      await expect(page.getByRole('menuitem', { name: '复制' })).toBeVisible({ timeout: 30000 });
       await expect(resultAction).toHaveAttribute('aria-pressed', 'false');
       await page.keyboard.press('Escape');
       await resultRow.locator('.batch-item-state').click();
@@ -536,7 +536,7 @@ try {
       await expect(editor.getByRole('textbox', { name: '提示词' })).toHaveText('展示商品细节');
       if (width < 1100) await page.getByRole('dialog').getByRole('button', { name: '关闭' }).click();
       await list.getByRole('button', { name: '第 02 项更多操作' }).click();
-      await expect(page.getByRole('menuitem', { name: '复制生成项' })).toBeVisible();
+      await expect(page.getByRole('menuitem', { name: '复制' })).toBeVisible();
       await page.getByRole('menuitem', { name: '导入已有配置' }).click();
       await expect(page.getByText('暂无同用途的来源草稿')).toBeVisible();
       expect(errors).toEqual([]);

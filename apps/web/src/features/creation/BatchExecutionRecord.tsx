@@ -32,7 +32,7 @@ export function BatchExecutionRecord({ path, product, onClose, returnFocusTo }: 
     return () => request.abort();
   }, [path, retry]);
   return (
-    <Modal title="生成信息" onClose={onClose} className="batch-record" returnFocusTo={returnFocusTo}>
+    <Modal title="生成信息" onClose={onClose} className="batch-record studio-dialog-plain-close" returnFocusTo={returnFocusTo}>
       <div className="batch-record-body">
         {error ? (
           <p role="alert" className="work-error">
@@ -86,9 +86,10 @@ function RecordInputs({ record, product }: { record: RecordView; product?: Task[
           ))}
         </dl>
       </section>
-      <section aria-label="提示词">
+      <section aria-label="提示词" className="batch-record-prompt-section">
         <h3>提示词</h3>
-        {prompt.trim() ? <p className="batch-record-prompt">{prompt}</p> : <p className="work-muted">未填写提示词</p>}
+        {prompt.trim() ? <div className="batch-record-prompt" tabIndex={0} role="group" aria-label="提示词正文">{prompt}</div>
+          : <p className="work-muted">未填写提示词</p>}
       </section>
       {hasMaterials && <section aria-label="参考素材">
         <h3>参考素材</h3>
@@ -106,7 +107,7 @@ function RecordInputs({ record, product }: { record: RecordView; product?: Task[
           {references.map((ref, index) => (
             <li key={ref.id}>
               <ReferenceThumbnail src={referencePreview(draft, ref)} video={ref.media === 'video'} />
-              <span><span>参考 {index + 1} · {ref.label}</span>
+              <span><span title={ref.label}>参考 {index + 1} · {ref.label}</span>
                 <small>{usageLabel[ref.usage ?? 'expression']}</small></span>
             </li>
           ))}

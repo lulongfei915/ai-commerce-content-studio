@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { TaskResult } from '../src/features/creation/results';
 import type { Draft } from '../src/features/creation/api';
@@ -156,7 +156,7 @@ test('bulk deletion clears the selected generation row and its details', async (
     resultsError={false} refreshResults={refresh} onDirty={() => {}} />);
 
   fireEvent.click(await screen.findByRole('checkbox', { name: '选择第 01 项结果' }));
-  expect(screen.getByRole('complementary', { name: '01 · 白底' })).toBeVisible();
+  expect(screen.getByRole('complementary', { name: '第 01 项结果' })).toBeVisible();
   expect(screen.getByRole('checkbox', { name: '选择第 03 项结果' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: '批量删除' }));
   expect(screen.getByRole('dialog', { name: '批量删除结果' })).toBeVisible();
@@ -167,7 +167,7 @@ test('bulk deletion clears the selected generation row and its details', async (
   expect(list.queryByText('白底')).not.toBeInTheDocument();
   expect(list.getByText('第二项')).toBeVisible();
   expect(list.getByText('已采用项')).toBeVisible();
-  expect(screen.getByRole('heading', { name: '生成项清单 2' })).toBeVisible();
+  expect(list.getAllByRole('listitem')).toHaveLength(2);
   expect(screen.getByText('已完成 2')).toBeVisible();
   expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   expect(refresh).toHaveBeenCalled();
@@ -204,8 +204,10 @@ test.each([
     refreshResults={() => {}} onDirty={() => {}} />);
 
   expect(await screen.findByText(`已完成 ${count}`)).toBeVisible();
-  expect(screen.getByRole('heading', { name: `生成项清单 ${count}` })).toBeVisible();
-  expect(screen.getByRole('complementary', { name: `01 · ${first}` })).toBeVisible();
+  const list = within(screen.getByRole('list', { name: '生成项清单' }));
+  expect(list.getAllByRole('listitem')).toHaveLength(count);
+  expect(within(list.getAllByRole('listitem')[0]).getByText(first)).toBeVisible();
+  expect(screen.getByRole('complementary', { name: '第 01 项结果' })).toBeVisible();
 });
 
 test('deleting a single output keeps the row until the last result and can be undone', async () => {
@@ -238,13 +240,13 @@ test('deleting a single output keeps the row until the last result and can be un
 
   const panel = within(await screen.findByRole('complementary'));
   fireEvent.click(panel.getAllByRole('button', { name: '删除结果' })[0]);
-  expect(await panel.findByText(/1\/1 份完成/)).toBeVisible();
-  expect(screen.getByRole('heading', { name: '生成项清单 1' })).toBeVisible();
+  await waitFor(() => expect(panel.getAllByRole('button', { name: '删除结果' })).toHaveLength(1));
+  expect(screen.getByText('已完成 1')).toBeVisible();
   fireEvent.click(panel.getByRole('button', { name: '删除结果' }));
   expect(await screen.findByText('暂无生成项')).toBeVisible();
   expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   expect(screen.queryByText(/已完成 \d/)).not.toBeInTheDocument();
   fireEvent.click(screen.getAllByRole('button', { name: '撤销删除' }).at(-1)!);
-  expect(await screen.findByRole('heading', { name: '生成项清单 1' })).toBeVisible();
+  expect(await screen.findByText('已完成 1')).toBeVisible();
   expect(deleted).toEqual(new Set(['output']));
 });
