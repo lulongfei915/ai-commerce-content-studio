@@ -1,0 +1,4 @@
+interface:
+  display_name: "亚马逊主图与详情页提示词"
+  short_description: "根据商品特点和买家需求，生成亚马逊主图套装或 A+ 详情页提示词，也可两套联做"
+  default_prompt: "使用 $amazon-listing-prompts，按我的需求生成亚马逊套图提示词；还没提供资料时，请给我简短填写模板。"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "电商卖点图提示词"
+  short_description: "结合商品白底三视图和真实卖点，生成含构图与上图文案的生图提示词"
+  default_prompt: "请用 $selling-point-image-prompt 根据我的商品信息和白底三视图，写一条可直接用于生成电商卖点图的提示词。"
