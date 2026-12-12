@@ -340,11 +340,14 @@ export function StudioResults({
     },
   }] : []);
   const persistedById = new Map(persistedSlots.map((slot) => [slot.id, slot]));
-  const localSlots = Object.entries(imageExecution?.jobs ?? {}).flatMap(([owner, job]) =>
-    job.outputs.flatMap((output, index) => output.deleted || deleted.has(output.id) ? [] : [{
+  const localRuns = imageExecution?.runs ?? Object.fromEntries(
+    Object.entries(imageExecution?.jobs ?? {}).map(([owner, job]) => [owner, [job]]),
+  );
+  const localSlots = Object.entries(localRuns).flatMap(([owner, runs]) =>
+    runs.flatMap((job) => job.outputs.flatMap((output, index) => output.deleted || deleted.has(output.id) ? [] : [{
       id: output.id, index, media: job.media ?? 'image', work: { owner, job, output },
       submitter: scope ? session?.email : undefined,
-    }]),
+    }])),
   );
   const localIds = new Set(localSlots.map((slot) => slot.id));
   const slots: ImageSlot[] = [

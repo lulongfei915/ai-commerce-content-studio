@@ -226,10 +226,10 @@ test('quick generation reserves result slots before submission and replaces them
     }),
   );
   await waitFor(() => expect(within(cards()[0]).getByRole('status')).toHaveTextContent('生成中'));
-  expect(prompt).toHaveAttribute('contenteditable', 'false');
-  expect(prompt).toHaveAttribute('aria-readonly', 'true');
+  expect(prompt).toHaveAttribute('contenteditable', 'true');
+  expect(prompt).toHaveAttribute('aria-readonly', 'false');
   expect(prompt).toHaveTextContent('使用自然光');
-  for (const control of [remove, attach, preset]) expect(control).toBeDisabled();
+  for (const control of [remove, attach, preset]) expect(control).toBeEnabled();
   expect(within(cards()[1]).getByRole('button', { name: '取消排队' })).toBeEnabled();
   const firstCard = cards()[0];
   await within(gallery).findByText('载入图片中', {}, { timeout: 3500 });
@@ -439,7 +439,7 @@ test('quick generation saves edits before submitting and retries with the same r
   fireEvent.click(screen.getByRole('button', { name: '生成图片' }));
   expect(await screen.findByRole('button', { name: '取消排队' })).toBeVisible();
   expect(writes.slice(2)).toEqual([writes[1]]);
-  expect(screen.getByRole('button', { name: '制作中' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '再生成图片' })).toBeEnabled();
 });
 
 test('quick material sources add SKU photos in one selection and upload only to the draft', async () => {

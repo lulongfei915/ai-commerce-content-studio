@@ -38,8 +38,8 @@ def matches_module(position: DeliveryPosition, job: Execution | None) -> bool:
     return module_for(position) == (module or LABELS[position.purpose])
 
 
-def has_reservation(db: Session, position_id: str) -> bool:
-    return db.scalar(
+def has_reservation(db: Session, position_id: str, *, exclude_creation: str | None = None) -> bool:
+    query = (
         select(CreationOutput.id)
         .join(Execution, Execution.id == CreationOutput.execution_id)
         .where(
@@ -48,9 +48,10 @@ def has_reservation(db: Session, position_id: str) -> bool:
                 ("cancelled", "candidate", "rejected", "approved", "revoked")
             ),
         )
-        .limit(1)
-        .with_for_update()
-    ) is not None
+    )
+    if exclude_creation is not None:
+        query = query.where(Execution.creation_id != exclude_creation)
+    return db.scalar(query.limit(1).with_for_update()) is not None
 
 
 def matches_video_request(position: DeliveryPosition, snapshot: dict[str, Any]) -> bool:

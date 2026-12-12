@@ -73,6 +73,20 @@ export const archivedImageStatuses = new Set([
   'rejected',
 ]);
 
+function updateRun(runs: Record<string, Job[]>, owner: string, job: Job, newest = false) {
+  const existing = runs[owner] ?? [];
+  if (newest) {
+    return {
+      [owner]: [job, ...existing.filter(({ id }) => id !== job.id)],
+      ...Object.fromEntries(Object.entries(runs).filter(([id]) => id !== owner)),
+    };
+  }
+  const next = existing.some(({ id }) => id === job.id)
+    ? existing.map((run) => run.id === job.id ? job : run)
+    : [...existing, job];
+  return { ...runs, [owner]: next };
+}
+
 export function useImageExecution(
   draft: Draft | undefined,
   token: string,
@@ -80,26 +94,29 @@ export function useImageExecution(
   positionId?: string,
   canvasJobs?: ReadonlyMap<string, string>,
 ) {
-  const [jobs, setJobs] = useState<Record<string, Job>>({});
+  const [runs, setRuns] = useState<Record<string, Job[]>>({});
   const [syncIssues, setSyncIssues] = useState<Record<string, boolean>>({});
   const [checkedDraftId, setCheckedDraftId] = useState<string>();
-  const latestJobs = useRef(jobs);
+  const latestRuns = useRef(runs);
   const request = useRef<{ id: string; version: number; key: string; position?: string }>();
   const draftId = draft?.id;
+  const jobs = Object.fromEntries(Object.entries(runs).map(([owner, [latest]]) => [owner, latest]));
   const job = draftId ? jobs[draftId] : undefined;
   const loadingHistory = Boolean(draftId && !job && checkedDraftId !== draftId);
   const canvasJobId = draftId ? canvasJobs?.get(draftId) : undefined;
   const inProgress = Boolean(
     (canvasJobId && canvasJobId !== job?.id) ||
-    job?.outputs.some((output) => activeImageStatuses.has(output.status)),
+    (draftId && runs[draftId]?.some((run) =>
+      run.outputs.some((output) => activeImageStatuses.has(output.status)),
+    )),
   );
-  const hasActiveJobs = Object.values(jobs).some((item) =>
+  const hasActiveJobs = Object.values(runs).some((items) => items.some((item) =>
     item.outputs.some((output) => activeImageStatuses.has(output.status)),
-  );
+  ));
 
   useEffect(() => {
-    latestJobs.current = jobs;
-  }, [jobs]);
+    latestRuns.current = runs;
+  }, [runs]);
 
   useEffect(() => {
     if (!draftId) return;
@@ -112,10 +129,14 @@ export function useImageExecution(
       window.clearTimeout(retry);
       retry = undefined;
       void apiFetch<Job[]>(`/creations/${draftId}/executions`, { signal: ctl.signal })
-        .then(([latest]) => {
+        .then((history) => {
           if (ctl.signal.aborted) return;
           setSyncIssues((current) => ({ ...current, [draftId]: false }));
-          if (latest) setJobs((current) => (current[draftId] ? current : { ...current, [draftId]: latest }));
+          setRuns((current) => {
+            const known = new Set((current[draftId] ?? []).map(({ id }) => id));
+            const missing = history.filter(({ id }) => !known.has(id));
+            return missing.length ? { ...current, [draftId]: [...(current[draftId] ?? []), ...missing] } : current;
+          });
         })
         .catch(() => {
           if (ctl.signal.aborted) return;
@@ -141,15 +162,14 @@ export function useImageExecution(
     if (!canvasJobs?.size) return;
     const ctl = new AbortController();
     for (const [owner, id] of canvasJobs) {
-      const previous = latestJobs.current[owner];
+      const previous = latestRuns.current[owner]?.[0];
       if (previous?.id === id) continue;
       void apiFetch<Job>(`/executions/${id}`, { signal: ctl.signal })
         .then((next) => {
           if (ctl.signal.aborted) return;
           setSyncIssues((current) => ({ ...current, [owner]: false }));
-          setJobs((current) => current[owner] === previous
-            ? { ...current, [owner]: next }
-            : current);
+          setRuns((current) => current[owner]?.[0] === previous
+            ? updateRun(current, owner, next, true) : current);
         })
         .catch(() => {
           if (!ctl.signal.aborted) setSyncIssues((current) => ({ ...current, [owner]: true }));
@@ -163,38 +183,39 @@ export function useImageExecution(
     const ctl = new AbortController();
     const polling = new Set<string>();
     const poll = () => {
-      for (const [owner, currentJob] of Object.entries(latestJobs.current)) {
-        if (
-          polling.has(currentJob.id) ||
-          !currentJob.outputs.some((output) => activeImageStatuses.has(output.status))
-        )
-          continue;
-        polling.add(currentJob.id);
-        void apiFetch<Job>(`/executions/${currentJob.id}`, { signal: ctl.signal })
-          .then((next) => {
-            if (ctl.signal.aborted || latestJobs.current[owner] !== currentJob) return;
-            setSyncIssues((current) => ({ ...current, [owner]: false }));
-            setJobs((current) =>
-              current[owner] === currentJob ? { ...current, [owner]: next } : current,
-            );
-            const newlyArchived = next.outputs.some(
-              (output) =>
-                archivedImageStatuses.has(output.status) &&
-                currentJob.outputs.some(
-                  (old) => old.id === output.id && activeImageStatuses.has(old.status),
-                ),
-            );
-            if (
-              newlyArchived ||
-              !next.outputs.some((output) => activeImageStatuses.has(output.status))
-            )
-              window.dispatchEvent(new CustomEvent('studio-results', { detail: taskId }));
-          })
-          .catch(() => {
-            if (!ctl.signal.aborted && latestJobs.current[owner] === currentJob)
-              setSyncIssues((current) => ({ ...current, [owner]: true }));
-          })
-          .finally(() => polling.delete(currentJob.id));
+      for (const [owner, ownerRuns] of Object.entries(latestRuns.current)) {
+        for (const currentJob of ownerRuns) {
+          if (
+            polling.has(currentJob.id) ||
+            !currentJob.outputs.some((output) => activeImageStatuses.has(output.status))
+          )
+            continue;
+          polling.add(currentJob.id);
+          void apiFetch<Job>(`/executions/${currentJob.id}`, { signal: ctl.signal })
+            .then((next) => {
+              if (ctl.signal.aborted || !latestRuns.current[owner]?.includes(currentJob)) return;
+              setSyncIssues((current) => ({ ...current, [owner]: false }));
+              setRuns((current) => current[owner]?.includes(currentJob)
+                ? updateRun(current, owner, next) : current);
+              const newlyArchived = next.outputs.some(
+                (output) =>
+                  archivedImageStatuses.has(output.status) &&
+                  currentJob.outputs.some(
+                    (old) => old.id === output.id && activeImageStatuses.has(old.status),
+                  ),
+              );
+              if (
+                newlyArchived ||
+                !next.outputs.some((output) => activeImageStatuses.has(output.status))
+              )
+                window.dispatchEvent(new CustomEvent('studio-results', { detail: taskId }));
+            })
+            .catch(() => {
+              if (!ctl.signal.aborted && latestRuns.current[owner]?.includes(currentJob))
+                setSyncIssues((current) => ({ ...current, [owner]: true }));
+            })
+            .finally(() => polling.delete(currentJob.id));
+        }
       }
     };
     const timer = window.setInterval(poll, 2000);
@@ -218,10 +239,7 @@ export function useImageExecution(
       idempotency_key: pending.key,
       position_id: position,
     });
-    setJobs((current) => ({
-      [input.id]: next,
-      ...Object.fromEntries(Object.entries(current).filter(([id]) => id !== input.id)),
-    }));
+    setRuns((current) => updateRun(current, input.id, next, true));
     setSyncIssues((current) => ({ ...current, [input.id]: false }));
     if (canvasJobs) window.dispatchEvent(new CustomEvent('studio-results', { detail: taskId }));
     if (request.current === pending) request.current = undefined;
@@ -230,13 +248,14 @@ export function useImageExecution(
   async function update(path: string, owner = draftId) {
     if (!owner) return;
     const next = await apiWrite<Job>(path, token);
-    setJobs((current) => ({ ...current, [owner]: next }));
+    setRuns((current) => updateRun(current, owner, next));
     if (canvasJobs || next.media === 'video')
       window.dispatchEvent(new CustomEvent('studio-results', { detail: taskId }));
   }
 
-  return { job, jobs, inProgress, loadingHistory, submit, update, syncIssues };
+  return { job, jobs, runs, inProgress, loadingHistory, submit, update, syncIssues };
 }
 
-export type ImageExecution = Omit<ReturnType<typeof useImageExecution>, 'syncIssues'> &
-  Partial<Pick<ReturnType<typeof useImageExecution>, 'syncIssues'>>;
+type ExecutionDetails = 'syncIssues' | 'runs';
+export type ImageExecution = Omit<ReturnType<typeof useImageExecution>, ExecutionDetails> &
+  Partial<Pick<ReturnType<typeof useImageExecution>, ExecutionDetails>>;

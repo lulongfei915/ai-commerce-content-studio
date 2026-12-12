@@ -118,7 +118,7 @@ export function QuickCreation({
     ...references.filter((ref) => ref.usage === 'product'),
     ...references.filter((ref) => ref.usage !== 'product'),
   ];
-  const disabled = busy || loading || execution.inProgress;
+  const disabled = busy || loading || (execution.inProgress && isVideo);
   const editorFeedback = feedback?.id === editorId ? feedback : undefined;
   const missingExpertImages = selected?.batch_import?.filename === '提示词专家.md' &&
     /[@＠]图[ \t]*[0-9]+/.test(value.prompt);
@@ -331,7 +331,7 @@ export function QuickCreation({
             }
           >
             <ArrowRightOutlined aria-hidden="true" />{' '}
-            {execution.inProgress ? '制作中' : isVideo ? '生成视频' : '生成图片'}
+            {execution.inProgress ? (isVideo ? '制作中' : '再生成图片') : isVideo ? '生成视频' : '生成图片'}
           </button>
         </div>
         {onRetryDrafts && (

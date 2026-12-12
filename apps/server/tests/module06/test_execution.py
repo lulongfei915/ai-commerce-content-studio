@@ -16,6 +16,27 @@ from ..module03.test_production_setup import photo as seed_photo
 from ..module05.test_canvas import add_product_photo_reference, create_draft, setup_task
 
 
+def test_quick_image_can_submit_twice_to_the_same_delivery_position(client, db, monkeypatch):
+    headers, product, _, task = setup_task(client, db)
+    draft = create_draft(client, headers, task, product, entry="quick")
+    position = next(row for row in task["positions"] if row["product_id"] == product["id"]
+                    and row["purpose"] == draft["purpose"])
+    monkeypatch.setattr(get_settings(), "image_budget_cents", 2)
+    monkeypatch.setattr(get_settings(), "image_ceiling_cents", 1)
+    path = f"{API}/creations/{draft['id']}/executions"
+    jobs = []
+    for key in ("first-quick-image", "second-quick-image"):
+        response = client.post(path, headers=headers, json={
+            "expected_version": draft["version"], "idempotency_key": key,
+            "position_id": position["id"],
+        })
+        assert response.status_code == 202, response.text
+        jobs.append(response.json())
+    assert jobs[0]["id"] != jobs[1]["id"]
+    assert all(job["outputs"][0]["status"] == "queued" for job in jobs)
+    assert all(db.get(Execution, job["id"]).position_id == position["id"] for job in jobs)
+
+
 @pytest.mark.parametrize("entry", ["quick", "canvas"])
 def test_image_without_product_inputs_reaches_provider_as_text(client, db, monkeypatch, entry):
     headers, _, _, _ = setup_task(client, db)

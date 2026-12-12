@@ -360,7 +360,9 @@ def submit(
             ):
                 raise HTTPException(422, "delivery_spec_mismatch")
             if data.position_id and not is_batch_candidate and (
-                has_reservation(db, position.id) or position.status == "adopted"
+                has_reservation(
+                    db, position.id, exclude_creation=draft.id if draft.entry == "quick" else None,
+                ) or position.status == "adopted"
             ):
                 raise HTTPException(409, "position_already_reserved")
             snapshot["delivery_module"] = module_for(position)
