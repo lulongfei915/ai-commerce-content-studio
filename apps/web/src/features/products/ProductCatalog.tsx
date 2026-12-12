@@ -190,11 +190,21 @@ export function ProductCatalog({
       )}
       {removing && (
         <Modal title="删除商品" onClose={() => setRemoving(undefined)} busy={deleting}
-          className="product-delete-dialog studio-dialog-plain-close">
+          className="product-delete-dialog studio-dialog-plain-close"
+          header={<div className="product-delete-heading">
+            <span className="product-delete-icon" aria-hidden="true"><DeleteOutlined /></span>
+            <span>删除商品</span>
+          </div>}>
           <div className="product-delete-content">
-            <div className="product-delete-identity">
-              <strong>{removing.name}</strong>
-              <small>SKU {removing.sku}</small>
+            <div className="product-delete-summary">
+              <div className="product-delete-photo">
+                <CardPreviewImage src={removing.photos[0] && photoPreviewUrl(removing.id, removing.photos[0].file_id, true)}
+                  alt="" emptyLabel="" failedLabel="" />
+              </div>
+              <div className="product-delete-identity">
+                <strong>{removing.name}</strong>
+                <small>SKU {removing.sku}</small>
+              </div>
             </div>
             <p className="product-delete-description">删除后，该商品将从商品库和新建任务中移除。已有任务及实拍记录仍可查看。</p>
             {deleteError && <p role="alert" className="product-delete-error">{deleteError}</p>}

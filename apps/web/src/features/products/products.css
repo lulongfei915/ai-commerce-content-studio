@@ -702,23 +702,54 @@
 }
 .studio-dialog[open].product-delete-dialog {
   width: min(440px, calc(100% - 24px));
-  padding: 20px 22px 0;
-  border-radius: 12px;
+  --delete-gutter: 20px;
+  padding: 0;
+  border-radius: 14px;
 }
-.product-delete-dialog > header {
+.studio-dialog.product-delete-dialog > header {
   align-items: center;
-  margin-bottom: 14px;
-}
-.product-delete-dialog > header h2 {
   margin: 0;
+  padding: 16px var(--delete-gutter) 0;
+}
+.product-delete-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 18px;
-  line-height: 1.4;
+  font-weight: 650;
+}
+.product-delete-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
 }
 .product-delete-content {
   display: grid;
-  gap: 10px;
-  margin-bottom: 18px;
+  gap: 12px;
+  padding: 14px var(--delete-gutter) 16px;
 }
+.product-delete-summary {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px;
+  border: 1px solid var(--work-line);
+  border-radius: 9px;
+  background: var(--color-surface-raised);
+}
+.product-delete-photo {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--color-surface);
+}
+.product-delete-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .product-delete-identity {
   display: grid;
   gap: 3px;
@@ -744,22 +775,22 @@
   font-size: 13px;
 }
 .product-delete-dialog .product-dialog-footer {
-  margin-inline: -22px;
-  padding: 12px 22px;
+  padding: 10px var(--delete-gutter);
 }
-.studio-dialog .product-delete-confirm,
-.studio-dialog .product-delete-confirm:hover {
-  border-color: var(--color-danger);
-  background: var(--color-danger-bg);
-  color: var(--color-danger);
+.studio-dialog .product-delete-confirm {
+  border-color: transparent;
+  background: #b8333d;
+  color: #fff;
+  font-weight: 650;
+}
+.studio-dialog .product-delete-confirm:enabled:hover {
+  border-color: transparent;
+  background: #a72a34;
+  color: #fff;
 }
 @media (max-width: 480px) {
   .studio-dialog[open].product-delete-dialog {
-    padding: 16px 16px 0;
-  }
-  .product-delete-dialog .product-dialog-footer {
-    margin-inline: -16px;
-    padding-inline: 16px;
+    --delete-gutter: 14px;
   }
   .product-delete-dialog .product-dialog-footer button {
     flex: 1 1 0;
