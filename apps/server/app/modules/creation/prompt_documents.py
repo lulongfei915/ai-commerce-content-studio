@@ -14,6 +14,10 @@ NUMBERED = re.compile(r"^([ \t]*)([0-9]{1,9})[.)](?:[ \t]+|$)(.*)$")
 WORD_NUMBERED = re.compile(r"^([ \t]*)([0-9]{1,9})(?:[.)](?![0-9])|[、．）])[ \t]*(.*)$")
 FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 HEADING = re.compile(r"^ {0,3}#{1,6}(?:\s+|$)(.*)$")
+PRODUCT_PROMPT_HEADING = re.compile(
+    r"^([0-9]{1,6})[ \t]+·[ \t]+.+[ \t]+·[ \t]+(?:卖点图|规格说明图)$"
+)
+PRODUCT_IMAGE_LINK = re.compile(r"[ \t]*商品图[ \t]+\[[^\]]+\]\(.+\)[ \t]*")
 INDEPENDENT = re.compile(
     r"^(?:\s*!\[[^\]]*\]\(|\s*(?:\*\*)?参考(?:图|素材)(?:说明)?(?:[：:*]|\s*$))",
 )
@@ -26,7 +30,7 @@ _STANDALONE_SHAPE = re.compile(
     rf"{_OPENING}({_SHAPE})(?=[ \t]*"
     r"(?:纯白底|白底|商品|成品|画幅|画面|图片|静物|特写|手持|容量|[，。；]|$))",
 )
-_LABELLED_RATIO = re.compile(rf"(^|[。！？；\n][ \t]*)({_NAMED_RATIO}){_RATIO}")
+_LABELLED_RATIO = re.compile(rf"{_OPENING}({_NAMED_RATIO}){_RATIO}")
 _BARE_RATIO = re.compile(rf"{_OPENING}{_RATIO}(?=[ \t]*(?:纯白底|白底|画幅|商品|成品|图片|构图))")
 DocumentNumber = Annotated[int, Field(ge=0, le=999_999_999)]
 ImageNumber = Annotated[int, Field(ge=0, le=999_999)]
@@ -44,7 +48,7 @@ def sync_image_ratio(prompt: str, ratio: str) -> str:
         prompt,
     )
     prompt = _STANDALONE_SHAPE.sub(lambda match: f"{match[1]}{match[2]}{orientation}", prompt)
-    prompt = _LABELLED_RATIO.sub(lambda match: f"{match[1]}{match[2]}{ratio}", prompt)
+    prompt = _LABELLED_RATIO.sub(lambda match: f"{match[1]}{match[2]}{match[3]}{ratio}", prompt)
     return _BARE_RATIO.sub(lambda match: f"{match[1]}{match[2]}{ratio}", prompt)
 
 
@@ -143,6 +147,41 @@ def _markdown_fenced_items(source: str) -> list[tuple[int, list[str]]]:
     return items
 
 
+def _markdown_product_items(source: str) -> list[tuple[int, list[str]]]:
+    items: list[tuple[int, list[str]]] = []
+    number: int | None = None
+    lines: list[str] | None = None
+    fence: str | None = None
+    for line in source.splitlines():
+        marker = FENCE.match(line)
+        if fence is None:
+            if heading := HEADING.match(line):
+                product = PRODUCT_PROMPT_HEADING.fullmatch(heading[1].strip())
+                number = int(product[1]) if product else None
+                lines = None
+                continue
+            if number is not None and line.strip():
+                if PRODUCT_IMAGE_LINK.fullmatch(line):
+                    lines = []
+                    items.append((number, lines))
+                    number = None
+                    continue
+                number = None
+            if marker:
+                fence = marker[1]
+        elif marker and marker[1].startswith(fence) and not marker[2].strip():
+            fence = None
+        if lines is not None:
+            lines.append(line)
+
+    for number, lines in items:
+        while lines and not lines[-1].strip():
+            lines.pop()
+        if lines and not any(number in image_mentions(line) for line in lines):
+            lines.extend(("", f"商品图参考：@图{number}。"))
+    return items
+
+
 def _word_items(source: bytes) -> list[tuple[int, list[str]]]:
     items: list[tuple[int, list[str]]] = []
     lines: list[str] | None = None
@@ -187,7 +226,7 @@ def read_prompt_document(file: UploadFile) -> PromptDocument:
             source = payload.decode("utf-8-sig")
             if "\x00" in source:
                 raise ValueError("embedded null")
-            parsed = _markdown_items(source)
+            parsed = _markdown_product_items(source) or _markdown_items(source)
         else:
             parsed = _word_items(payload)
     except (ValueError, InvalidWordDocument) as exc:

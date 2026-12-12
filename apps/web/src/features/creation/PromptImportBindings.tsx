@@ -6,10 +6,9 @@ import type { Task } from '../tasks/api';
 import { photoPreviewUrl } from '../products/preview';
 import { actionError } from './api';
 import type { PromptImageBinding } from './batch-prompt-import';
-import { CompanyAssetSelection } from './CompanyAssetPicker';
+import { CreationAssetLibrary } from './CreationAssetLibrary';
 import { QuickMaterialMenu, QuickPhotoPicker } from './QuickMaterials';
 import { ReferenceThumbnail } from './ReferenceThumbnail';
-import { resultPreview } from './results';
 
 export type ImportBinding = { input: PromptImageBinding; label: string; preview?: string; file?: File };
 export type ImportBindings = Record<number, ImportBinding>;
@@ -25,12 +24,14 @@ function BindingThumbnail({ binding }: { binding: ImportBinding }) {
   return <ReferenceThumbnail src={binding.preview ?? local} />;
 }
 
-export function PromptImportBindings({ needs, product, token, disabled, bindings, onChange, onBusy }: {
+export function PromptImportBindings({ needs, taskId, product, token, disabled, bindings, defaults, onChange, onBusy }: {
   needs: [number, number][];
+  taskId: string;
   product?: Task['products'][number];
   token: string;
   disabled: boolean;
   bindings: ImportBindings;
+  defaults?: Record<number, Pick<ImportBinding, 'label' | 'preview'>>;
   onChange: (number: number, bind?: ImportBinding) => void;
   onBusy: (busy: boolean) => void;
 }) {
@@ -70,14 +71,17 @@ export function PromptImportBindings({ needs, product, token, disabled, bindings
     <section className="prompt-import-bindings" aria-label="编号参考图">
       {needs.map(([number, count]) => {
         const binding = bindings[number];
+        const shared = defaults?.[number];
+        const assigned = binding ?? shared;
         return (
-          <div key={number} className={`prompt-import-binding${binding ? '' : ' prompt-import-binding-missing'}`}>
+          <div key={number} className={`prompt-import-binding${assigned ? '' : ' prompt-import-binding-missing'}`}>
             {binding ? <BindingThumbnail key={binding.input.source_id} binding={binding} />
+              : shared ? <ReferenceThumbnail src={shared.preview} />
               : <span className="prompt-import-binding-icon"><PictureOutlined aria-hidden="true" /></span>}
             <div className="prompt-import-binding-copy"><div><strong>@图{number}</strong><span>{count} 项共用</span></div>
-              {(binding || uploading === number) && <small>{uploading === number ? '上传中…' : binding?.label}</small>}
+              {(assigned || uploading === number) && <small>{uploading === number ? '上传中…' : assigned?.label}</small>}
             </div>
-            <QuickMaterialMenu label={binding ? '更换' : '选择参考图'} ariaLabel={`${binding ? '更换参考图' : '选择参考图'} @图${number}`}
+            <QuickMaterialMenu label={assigned ? '更换' : '选择参考图'} ariaLabel={`${assigned ? '更换参考图' : '选择参考图'} @图${number}`}
               disabled={disabled || !product || uploading !== undefined}
               onPhotos={() => setPicker({ number, kind: 'photos' })}
               onLibrary={() => setPicker({ number, kind: 'library' })}
@@ -106,14 +110,16 @@ export function PromptImportBindings({ needs, product, token, disabled, bindings
           });
           setPicker(undefined);
         }} />}
-      {product && picker?.kind === 'library' && <CompanyAssetSelection productId={product.id} sku={product.sku}
-        onClose={() => setPicker(undefined)} onSelect={(item) => onChange(picker.number, {
-          label: item.label,
-          preview: item.previewable && item.file_version
-            ? resultPreview(item.task_id, item.version_id, item.file_version, item.version) : undefined,
-          input: { number: picker.number, kind: 'result', usage: 'expression', source_id: item.version_id, source_version: item.version,
-            file_version: item.file_version },
-        })} />}
+      {product && picker?.kind === 'library' && <CreationAssetLibrary taskId={taskId} productId={product.id}
+        sku={product.sku} video={false} onClose={() => setPicker(undefined)}
+        onAdd={(asset) => {
+          onChange(picker.number, {
+            label: asset.name,
+            preview: asset.thumbnail,
+            input: { number: picker.number, usage: 'expression', ...asset.source },
+          });
+          setPicker(undefined);
+        }} />}
     </section>
   );
 }

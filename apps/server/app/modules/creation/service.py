@@ -132,7 +132,10 @@ def save(
         parameters = parameters.model_copy(update={"count": 1})
     if item.purpose != "video":
         validate_parameters(parameters, len(files))
-    item.references = [ref.model_dump() for ref in references]
+    rows = [ref.model_dump() for ref in references]
+    if rows != item.references:
+        override(item, "references")
+    item.references = rows
     item.parameters = parameters.model_dump()
     item.version += 1
     db.commit()

@@ -3,10 +3,11 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from app.modules.creation.capabilities import ImageParameters
+from app.modules.creation.models import CreationOutput
 from app.modules.tasks.models import DeliveryPosition
 from app.shared.config import get_settings
 
-from ..module03.test_production_setup import API
+from ..module03.test_production_setup import API, photo
 from ..module05.test_canvas import create_draft, setup_task
 
 SAMPLE = Path(__file__).with_name("fixtures") / "cup-prompts.md"
@@ -193,6 +194,99 @@ def test_selling_point_heading_document_previews_and_imports_full_prompts(client
     assert all(row["batch_import"]["missing_images"] == [] for row in drafts)
 
 
+def test_single_image_expert_document_can_import_bind_and_submit(client, db, monkeypatch):
+    headers, product, _, task = setup_task(client, db)
+    path, target = import_scope(task, product)
+    filename = "单图提示词专家-逐条生成提示词.md"
+    source = """# 单图提示词专家 · 逐条生成提示词
+
+图片比例统一为 1:1。每条提示词搭配该条链接的商品图提交。
+
+## 01 · 深棕 POLO 衫 · 卖点图
+
+商品图 [深棕 POLO 衫](<../../素材库/卖点/深棕 POLO 衫.png>)
+
+生成一张宽高比为 1:1 的商品卖点图。
+
+展示领口与落肩细节。
+
+## 08 · 深棕 POLO 衫 · 规格说明图
+
+商品图 [深棕 POLO 衫](<../../素材库/规格/深棕 POLO 衫.png>)
+
+生成一张宽高比为 1:1 的尺码说明图。
+
+保留「胸宽（in）」和「衣长（in）」。
+
+## 备注
+
+核对商品资料。
+"""
+    preview = client.post(f"{path}/preview", headers=headers, files={"file": (filename, source)})
+    assert preview.status_code == 200, preview.text
+    assert preview.json() == {
+        "filename": filename,
+        "items": [
+            {
+                "number": 1,
+                "images": [1],
+                "prompt": (
+                    "生成一张宽高比为 1:1 的商品卖点图。\n\n"
+                    "展示领口与落肩细节。\n\n商品图参考：@图1。"
+                ),
+            },
+            {
+                "number": 8,
+                "images": [8],
+                "prompt": (
+                    "生成一张宽高比为 1:1 的尺码说明图。\n\n"
+                    "保留「胸宽（in）」和「衣长（in）」。\n\n商品图参考：@图8。"
+                ),
+            },
+        ],
+    }
+    photo(db, "spec-photo", "alpha", "alice")
+    photo_ids = [product["photos"][0]["file_id"], "spec-photo"]
+    rows = preview.json()["items"]
+    response = client.post(
+        path,
+        headers=headers,
+        json={
+            **target,
+            "filename": filename,
+            "idempotency_key": "single-image-expert",
+            "items": [{"number": row["number"], "prompt": row["prompt"]} for row in rows],
+            "bindings": [
+                {"number": row["number"], "kind": "upload", "source_id": file_id}
+                for row, file_id in zip(rows, photo_ids, strict=True)
+            ],
+            "image_size": {"ratio": "3:4", "resolution": "2K"},
+        },
+    )
+    assert response.status_code == 201, response.text
+    drafts = response.json()
+    assert [row["batch_import"]["number"] for row in drafts] == [1, 8]
+    for draft, file_id in zip(drafts, photo_ids, strict=True):
+        assert draft["batch_import"]["missing_images"] == []
+        assert [reference["file_id"] for reference in draft["references"]] == [file_id]
+        assert draft["prompt"].startswith("生成一张宽高比为 3:4 的")
+        assert draft["prompt"].endswith(f"商品图参考：[[ref:{draft['references'][0]['id']}]]。")
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "image_budget_cents", 10)
+    monkeypatch.setattr(settings, "image_ceiling_cents", 1)
+    queued = client.post(
+        path.replace("/prompt-imports", "/executions"),
+        headers=headers,
+        json={
+            "idempotency_key": "single-image-ready",
+            "items": [{"id": row["id"], "expected_version": row["version"]} for row in drafts],
+        },
+    )
+    assert queued.status_code == 202, queued.text
+    assert [row["item_id"] for row in queued.json()] == [draft["id"] for draft in drafts]
+
+
 def test_fixed_delivery_spec_rejects_conflict_and_binding_is_saved_at_confirmation(client, db):
     headers, red, _, task = setup_task(client, db)
     path, target = import_scope(task, red)
@@ -249,6 +343,50 @@ def test_fixed_delivery_spec_rejects_conflict_and_binding_is_saved_at_confirmati
     assert detached.status_code == 200, detached.text
     assert detached.json()["batch_import"]["missing_images"] == [1]
     assert detached.json()["prompt"].endswith("参考@图1。")
+
+
+def test_import_can_bind_and_generate_with_history_from_the_same_task(client, db, monkeypatch):
+    headers, product, _, task = setup_task(client, db)
+    draft = create_draft(client, headers, task, product, entry="quick")
+    photo(db, "history-image", "alpha", "alice")
+    db.add(CreationOutput(
+        id="history-image", creation_id=draft["id"], execution_id="history-job",
+        output_index=0, version=1, status="pending_review", file_id="history-image", file_version=2,
+    ))
+    db.commit()
+    history = client.get(
+        f"{API}/tasks/{task['id']}/results", params={"history_product": product["id"]},
+    )
+    assert [row["version_id"] for row in history.json()] == ["history-image"]
+    path, scope = import_scope(task, product)
+    payload = {
+        "filename": "商品.md", "idempotency_key": "history-import",
+        "items": [{"number": 1, "prompt": "参考@图1"}],
+        "bindings": [{
+            "number": 1, "kind": "result", "source_id": "history-image",
+            "source_version": 1, "file_version": 2,
+        }],
+    }
+    other_task = client.post(f"{API}/tasks", headers=headers, json={
+        "product_ids": [product["id"]], "contents": ["main"],
+    }).json()
+    other_path, other_scope = import_scope(other_task, product)
+    rejected = client.post(other_path, headers=headers, json={**payload, **other_scope})
+    assert rejected.status_code == 422, rejected.text
+    assert rejected.json()["detail"]["code"] == "reference_not_ready"
+
+    response = client.post(path, headers=headers, json={**payload, **scope})
+    assert response.status_code == 201, response.text
+    item = response.json()[0]
+    assert item["references"][0]["source_id"] == "history-image"
+    assert item["batch_import"]["missing_images"] == []
+    monkeypatch.setattr(get_settings(), "image_budget_unlimited", True)
+    monkeypatch.setattr(get_settings(), "image_ceiling_cents", 1)
+    generation = client.post(path.replace("/prompt-imports", "/executions"), headers=headers, json={
+        "idempotency_key": "generate-history-import",
+        "items": [{"id": item["id"], "expected_version": item["version"]}],
+    })
+    assert generation.status_code == 202, generation.text
 
 
 def test_preview_reports_invalid_documents_and_keeps_nested_content(client, db):

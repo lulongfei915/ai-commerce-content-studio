@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Any
 
 from fastapi import HTTPException
@@ -6,8 +7,11 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.modules.execution.models import Execution
 from app.shared.db import Base
+from app.shared.studio_errors import reject
 
+from .capabilities import MAX_REFERENCES
 from .models import Creation, CreationOutput
+from .prompt_documents import IMAGE_MENTION, image_mentions
 
 MAX_BATCH_ITEMS = 100
 
@@ -96,12 +100,12 @@ def require_no_active_batch_execution(db: Session, item: Creation) -> None:
         raise HTTPException(409, "batch_item_running")
 
 
-def require_prompt_rework(db: Session, item: Creation, prompt: str) -> None:
+def require_prompt_rework(db: Session, item: Creation, *, changed: bool) -> None:
     previous = latest_batch_execution(db, item)
     if previous is None:
         raise HTTPException(409, "batch_item_not_submitted")
     require_no_active_batch_execution(db, item)
-    if prompt == item.prompt and previous.snapshot["draft"]["version"] >= item.version:
+    if not changed and previous.snapshot["draft"]["version"] >= item.version:
         raise HTTPException(409, "batch_item_prompt_unchanged")
 
 
@@ -118,7 +122,7 @@ def override(item: Creation, *fields: str) -> None:
     if item.entry == "batch":
         current = item.batch_overrides
         if current is None:
-            current = ["prompt", *item.parameters, *(item.video_parameters or {})]
+            current = ["prompt", "references", *item.parameters, *(item.video_parameters or {})]
         changes = set(fields)
         if changes & {"ratio", "resolution", "model", "provider"}:
             changes.update(("ratio", "resolution"))
@@ -128,17 +132,22 @@ def override(item: Creation, *fields: str) -> None:
         item.batch_overrides = sorted(changes)
 
 
-def apply_public(item: Creation, values: dict[str, Any]) -> bool:
+def apply_public(
+    item: Creation, values: dict[str, Any], previous_images: Sequence[dict[str, Any]] = (),
+) -> bool:
     if item.batch_overrides is None:
         return False  # Legacy items are explicitly configured.
     overrides = set(item.batch_overrides)
     inherited = {k: v for k, v in values.items() if k not in overrides}
+    images = inherited.pop("reference_images", None)
     if {"ratio", "resolution"} & overrides:
         inherited.pop("ratio", None)
         inherited.pop("resolution", None)
     changed = "prompt" in inherited and item.prompt != inherited["prompt"]
     if "prompt" in inherited:
         item.prompt = inherited.pop("prompt")
+    if images is not None and "references" not in overrides:
+        changed = apply_public_images(item, images, previous_images) or changed
     current = item.video_parameters if item.purpose == "video" else item.parameters
     assert current is not None
     if {"provider", "model"} & overrides:
@@ -159,3 +168,49 @@ def apply_public(item: Creation, values: dict[str, Any]) -> bool:
         else:
             item.parameters = updated
     return changed
+
+
+def apply_public_images(
+    item: Creation, images: list[dict[str, Any]], previous_images: Sequence[dict[str, Any]],
+) -> bool:
+    current = item.references or []
+    known = {ref["id"]: ref["number"] for ref in [*previous_images, *images]}
+    if any(ref["id"] not in known for ref in current):
+        return False  # Preserve references set before public images were introduced.
+    prompt = item.prompt
+    for ref in current:
+        prompt = prompt.replace(f"[[ref:{ref['id']}]]", f"@图{known[ref['id']]}")
+    numbers = set(image_mentions(prompt))
+    compatible = [row for row in images if row.get("product_id") in (None, item.product_id)]
+    allowed: set[int] | None
+    if len(compatible) > MAX_REFERENCES:
+        # Existing implicit references still belong to drafts without numbered mentions.
+        allowed = numbers or {known[ref["id"]] for ref in current}
+    else:
+        allowed = numbers if item.batch_import and numbers else None
+    selected = {
+        row["number"]: {
+            key: value for key, value in row.items() if key not in ("number", "product_id")
+        }
+        for row in compatible
+        if allowed is None or row["number"] in allowed
+    }
+    prompt = IMAGE_MENTION.sub(
+        lambda match: f"[[ref:{selected[int(match[1])]['id']}]]"
+        if int(match[1]) in selected else match[0],
+        prompt,
+    )
+    if len(prompt) > 6000:
+        reject("prompt", "import_prompt_too_long")
+    references = list(selected.values())
+    if prompt == item.prompt and references == current:
+        return False
+    item.prompt, item.references = prompt, references
+    if item.batch_import:
+        item.batch_import = {
+            **item.batch_import,
+            "bindings": {
+                str(number): ref["id"] for number, ref in selected.items() if number in numbers
+            },
+        }
+    return True

@@ -5,6 +5,7 @@ import { BatchPublicSettings } from '../src/features/creation/BatchPublicFields'
 import { defaults } from '../src/features/creation/api';
 
 const value = { prompt: '商品棚拍', parameters: defaults };
+const batchPath = '/tasks/task/batches/image';
 const sizes = [
   { ratio: '1:1', resolution: '1K', width: 1024, height: 1024 },
   { ratio: '1:1', resolution: '1.5K', width: 1536, height: 1536 },
@@ -55,8 +56,8 @@ test.each([false, true])('preserves a legacy image size with delivery lock set t
 test('batch public settings offer the quick image specs without an output count selector', async () => {
   const config = { version: 1, prompt: '', ratio: '1:1', resolution: '1.5K', count: 3 };
   const onChange = vi.fn();
-  render(<BatchPublicSettings config={config} image busy={false} dirty={false}
-    onChange={onChange} onSubmit={vi.fn()} />);
+  render(<BatchPublicSettings config={config} saved={config} path={batchPath} image token="test"
+    busy={false} dirty={false} onBusy={vi.fn()} onChange={onChange} onSubmit={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: '画面规格，1:1 · 1.5K' }));
   const specs = screen.getByRole('group', { name: '画面规格' });
   expect(await within(specs).findByRole('group', { name: '画面比例' })).toBeVisible();
@@ -78,9 +79,10 @@ test('batch public settings select GPT Image before offering its sizes and quali
         ] },
     ],
   }));
-  const props = { image: true, busy: false, dirty: false, onSubmit: vi.fn() };
   const onChange = vi.fn();
   const config = { version: 0, count: 1, prompt: '' };
+  const props = { image: true, saved: config, path: batchPath, token: 'test', busy: false, dirty: false,
+    onBusy: vi.fn(), onSubmit: vi.fn() };
   const { rerender } = render(<BatchPublicSettings {...props} config={config} onChange={onChange} />);
   fireEvent.click(screen.getByRole('button', { name: /^生成模型/ }));
   fireEvent.click(await screen.findByRole('button', { name: model }));

@@ -3705,6 +3705,63 @@
         }
       }
     },
+    "/api/v1/tasks/{task_id}/batches/{media}/reference-images/{reference_id}/preview": {
+      "get": {
+        "tags": [
+          "批量制作"
+        ],
+        "summary": "Preview Public Image",
+        "operationId": "preview_public_image_api_v1_tasks__task_id__batches__media__reference_images__reference_id__preview_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "media",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "image",
+                "video"
+              ],
+              "type": "string",
+              "title": "Media"
+            }
+          },
+          {
+            "name": "reference_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Reference Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{task_id}/batches/{media}/items/{item_id}": {
       "patch": {
         "tags": [
@@ -8055,6 +8112,35 @@
         ],
         "title": "BatchExecutionRecord"
       },
+      "BatchReferenceChange": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "BatchReferenceChange"
+      },
       "BatchSubmission": {
         "properties": {
           "idempotency_key": {
@@ -10052,6 +10138,14 @@
             "type": "string",
             "maxLength": 6000,
             "title": "Prompt"
+          },
+          "reference_changes": {
+            "items": {
+              "$ref": "#/components/schemas/BatchReferenceChange"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Reference Changes"
           }
         },
         "additionalProperties": false,
@@ -10346,6 +10440,71 @@
           "id"
         ],
         "title": "NodePosition"
+      },
+      "NumberedReferenceInput": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "upload",
+              "result"
+            ],
+            "title": "Kind"
+          },
+          "source_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Source Id"
+          },
+          "usage": {
+            "type": "string",
+            "enum": [
+              "product",
+              "expression"
+            ],
+            "title": "Usage",
+            "default": "expression"
+          },
+          "number": {
+            "type": "integer",
+            "maximum": 999999.0,
+            "minimum": 0.0,
+            "title": "Number"
+          },
+          "file_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Version"
+          },
+          "source_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "source_id",
+          "number"
+        ],
+        "title": "NumberedReferenceInput"
       },
       "OutputState": {
         "properties": {
@@ -11125,6 +11284,11 @@
             "type": "array",
             "maxItems": 100,
             "title": "Bindings"
+          },
+          "update_public_images": {
+            "type": "boolean",
+            "title": "Update Public Images",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -11296,6 +11460,21 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Expected Version"
+          },
+          "reference_images": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NumberedReferenceInput"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Images"
           }
         },
         "additionalProperties": false,
@@ -11304,6 +11483,106 @@
           "expected_version"
         ],
         "title": "PublicEdit"
+      },
+      "PublicReference": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "case",
+              "upload",
+              "result"
+            ],
+            "title": "Kind"
+          },
+          "source_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Source Id"
+          },
+          "usage": {
+            "type": "string",
+            "enum": [
+              "product",
+              "expression",
+              "composition",
+              "lighting",
+              "first_frame",
+              "last_frame"
+            ],
+            "title": "Usage",
+            "default": "expression"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "independent",
+              "template"
+            ],
+            "title": "Origin"
+          },
+          "file_id": {
+            "type": "string",
+            "title": "File Id"
+          },
+          "file_version": {
+            "type": "integer",
+            "title": "File Version"
+          },
+          "source_version": {
+            "type": "integer",
+            "title": "Source Version"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "media": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "title": "Media",
+            "default": "image"
+          },
+          "number": {
+            "type": "integer",
+            "maximum": 999999.0,
+            "minimum": 0.0,
+            "title": "Number"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "source_id",
+          "id",
+          "origin",
+          "file_id",
+          "file_version",
+          "source_version",
+          "label",
+          "number"
+        ],
+        "title": "PublicReference"
       },
       "PublicState": {
         "properties": {
@@ -11382,6 +11661,13 @@
           "version": {
             "type": "integer",
             "title": "Version"
+          },
+          "reference_images": {
+            "items": {
+              "$ref": "#/components/schemas/PublicReference"
+            },
+            "type": "array",
+            "title": "Reference Images"
           }
         },
         "additionalProperties": false,

@@ -72,6 +72,46 @@
 }
 .prompt-import-settings > label { display: grid; align-content: start; gap: 6px; min-width: 0; }
 .prompt-import-settings select { width: 100%; min-width: 0; }
+.prompt-import-image-size { position: relative; display: block; }
+.prompt-import-image-size > .anticon {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 50%;
+  color: var(--work-muted);
+  font-size: 14px;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+.prompt-import-image-size :is(select, input) {
+  width: 100%;
+  min-width: 0;
+  padding-inline-start: 34px;
+  border-radius: 8px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .prompt-import-image-size select:open { border-color: var(--color-focus); }
+  .prompt-import-image-size select::picker(select) {
+    max-block-size: min(15rem, 46dvh);
+    border-radius: 10px;
+    border-color: var(--color-border-control);
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .prompt-import-image-size select option {
+    min-block-size: 31px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  .prompt-import-image-size select option:checked { font-weight: 650; }
+  .prompt-import-image-size select option:checked::checkmark {
+    display: block;
+    order: 1;
+    margin-inline-start: auto;
+  }
+}
 .prompt-import-settings .creative-parameters { grid-column: 1 / -1; }
 .prompt-import-scope { display: grid; align-content: start; gap: 5px; min-width: 0; }
 .prompt-import-scope strong { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
@@ -216,7 +256,7 @@
   .prompt-import-filename { gap: 5px; font-size: 12px; }
   .prompt-import-settings { grid-template-columns: 1fr; gap: 14px; }
   .prompt-import-settings .creative-parameters { grid-template-columns: 1fr; }
-  .prompt-import-settings select, .prompt-import-binding button { min-height: 44px; }
+  .prompt-import-settings select, .prompt-import-image-size input, .prompt-import-binding button { min-height: 44px; }
   .prompt-import-footer { flex-wrap: wrap; gap: 6px; }
   .prompt-import-selection { flex-basis: 100%; margin-bottom: 4px; }
   .prompt-import-footer button { min-height: 44px; }
@@ -233,3 +273,6 @@
   .prompt-import-binding-copy { flex-basis: 100px; }
   .prompt-import-binding .studio-reference { margin-inline-start: auto; }
 }
+
+.prompt-import-sync { margin: 6px 0 14px; }
+.prompt-import-extra { justify-self: start; }

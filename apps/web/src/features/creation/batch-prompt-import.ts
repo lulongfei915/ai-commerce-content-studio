@@ -42,8 +42,9 @@ export function neededImages(rows: number[][]) {
 // Display-only excerpts. Importing and editing always use the complete prompt.
 export function promptExcerpt(prompt: string) {
   const sentences = prompt.trim().split(/[。！？；\n]+/).map((text) => text.trim()).filter(Boolean)
-    .filter((text) => !/^(?:参考\s*[@＠]图\s*\d+(?:[、，,\s和及]*[@＠]图\s*\d+)*|生成时上传.*)$/.test(text));
+    .filter((text) => !/^(?:参考\s*[@＠]图\s*\d+(?:[、，,\s和及]*[@＠]图\s*\d+)*|生成时上传.*|商品图参考：[@＠]图\d+)$/.test(text));
   const lead = (sentences[0] ?? prompt.trim().split(/[。！？；\n]+/)[0]).replace(/^只?生成(?:一|1)张\s*/, '')
+    .replace(/^(?:画幅|宽高比|图片比例)[ \t]*[:：为]?[ \t]*[1-9]\d?[:：][1-9]\d?(?!\d)\s*(?:的\s*)?/, '')
     .replace(/^[1-9]\d?[:：][1-9]\d?\s*/, '').replace(/^(?:方形|横向|竖向|纵向|横版|竖版)\s*/, '')
     .replace(/^纯白底/, '白底');
   const [first, ...rest] = lead.split(/[，,]/);
@@ -62,7 +63,7 @@ const ratioWithShape = new RegExp(
 const standaloneShape = new RegExp(
   `${opening}(${shape})(?=[ \\t]*(?:纯白底|白底|商品|成品|画幅|画面|图片|静物|特写|手持|容量|[，。；]|$))`, 'g',
 );
-const labelledRatio = new RegExp(`(^|[。！？；\\n][ \\t]*)(${namedRatio})${ratioToken}`, 'g');
+const labelledRatio = new RegExp(`${opening}(${namedRatio})${ratioToken}`, 'g');
 const bareRatio = new RegExp(
   `${opening}${ratioToken}(?=[ \\t]*(?:纯白底|白底|画幅|商品|成品|图片|构图))`, 'g',
 );
@@ -74,7 +75,7 @@ export function syncImageRatio(prompt: string, ratio: PromptImageSize['ratio']) 
     .replace(ratioWithShape, (_match, boundary, prefix, label, space) =>
       `${boundary}${prefix}${label}${ratio}${space || ' '}${orientation}`)
     .replace(standaloneShape, (_match, boundary, prefix) => `${boundary}${prefix}${orientation}`)
-    .replace(labelledRatio, (_match, boundary, label) => `${boundary}${label}${ratio}`)
+    .replace(labelledRatio, (_match, boundary, prefix, label) => `${boundary}${prefix}${label}${ratio}`)
     .replace(bareRatio, (_match, boundary, prefix) => `${boundary}${prefix}${ratio}`);
 }
 

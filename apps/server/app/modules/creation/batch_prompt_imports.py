@@ -29,12 +29,12 @@ from .batch_domain import (
     override,
     require_unsubmitted,
 )
-from .capabilities import ImageParameters, validate_parameters
+from .batch_references import NumberedReferenceInput, apply_public_to_pending, public_images
+from .capabilities import MAX_REFERENCES, ImageParameters, validate_parameters
 from .models import Creation
 from .prompt_documents import (
     IMAGE_MENTION,
     DocumentNumber,
-    ImageNumber,
     PromptDocument,
     document_filename,
     image_mentions,
@@ -42,7 +42,7 @@ from .prompt_documents import (
     sync_image_ratio,
 )
 from .references import resolve_reference
-from .schemas import CreationView, ReferenceInput, ReferenceView, VideoParameters
+from .schemas import CreationView, ReferenceView, VideoParameters
 from .service import member_product, view
 
 router = APIRouter(prefix="/tasks/{task_id}/batches/{media}/prompt-imports", tags=["批量制作"])
@@ -61,12 +61,8 @@ class PromptImageSize(WriteSchema):
     resolution: str
 
 
-class PromptImageBinding(ReferenceInput):
-    kind: Literal["upload", "result"]
-    usage: Literal["product", "expression"] = "expression"
-    number: ImageNumber
-    file_version: int | None = Field(default=None, ge=1)
-    source_version: int | None = Field(default=None, ge=1)
+class PromptImageBinding(NumberedReferenceInput):
+    pass
 
 
 class PromptImportInput(WriteSchema):
@@ -77,6 +73,7 @@ class PromptImportInput(WriteSchema):
     video_parameters: VideoParameters | None = None
     items: list[PromptImportItem] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
     bindings: list[PromptImageBinding] = Field(default_factory=list, max_length=MAX_BATCH_ITEMS)
+    update_public_images: bool = False
 
 
 class PromptImportDraft(WriteSchema):
@@ -137,7 +134,6 @@ def _apply_bindings(
             field,
             item.purpose,
             draft=item,
-            allow_pending_canvas=False,
         )
         if ref.media != "image":
             reject(field, "reference_media_unsupported")
@@ -264,7 +260,7 @@ def write_prompt_import(
 ) -> list[CreationView]:
     require_permission(identity, Permission.CREATE)
     tenant = identity.tenant.id
-    get_task(db, tenant, task_id, lock=True)
+    task = get_task(db, tenant, task_id, lock=True)
     key = data.idempotency_key
     fingerprint = sha256(data.model_dump_json(exclude_unset=True).encode()).hexdigest()
     prior = db.get(BatchPromptImport, (task_id, media, key), with_for_update=True)
@@ -320,6 +316,32 @@ def write_prompt_import(
         row[0] != position.id for row in pending
     )
     bindings = _bindings(data.bindings)
+    share_images = data.update_public_images and bool(bindings)
+    inherited = config.values if config else {}
+    if share_images:
+        previous = inherited.get("reference_images", [])
+        needed = {number for row in data.items for number in image_mentions(row.prompt)}
+        images = public_images(
+            db, task, media, [
+                binding for number, binding in bindings.items() if not needed or number in needed
+            ],
+            previous, product=product, merge=True,
+        )
+        if images != previous:
+            if config is None:
+                config = BatchConfig(task_id=task_id, media=media, version=0, values={})
+                db.add(config)
+            config.values = {**config.values, "reference_images": images}
+            config.version += 1
+            apply_public_to_pending(
+                db, task_id, media, {"reference_images": images}, previous, settings,
+            )
+        inherited = config.values if config else {}
+        if not needed and len(images) > MAX_REFERENCES:
+            shared = [row for row in images if row["number"] in bindings]
+            if len(shared) > MAX_REFERENCES:
+                reject("references", "reference_limit")
+            inherited = {**inherited, "reference_images": shared}
     batch_sequence = next_batch_sequence(db, task_id)
     instances = []
     for index, row in enumerate(data.items):
@@ -351,11 +373,14 @@ def write_prompt_import(
             version=1,
         )
         override(item, "prompt", *overridden)
-        if config:
-            apply_public(item, config.values)
-        _apply_bindings(
-            db, item, product, select_bindings(item, bindings) if select_bindings else bindings,
-        )
+        if inherited:
+            apply_public(item, inherited)
+        if not share_images:
+            local = select_bindings(item, bindings) if select_bindings else bindings
+            if _apply_bindings(db, item, product, local):
+                override(item, "references")
+        if media == "image":
+            validate_parameters(image, len(item.references), settings=settings)
         instances.append(item)
     db.add_all(instances)
     db.add(
@@ -413,6 +438,7 @@ def bind_prompt_import_images(
             products[row.product_id] = member_product(db, tenant, task_id, row.product_id)
         try:
             if _apply_bindings(db, row, products[row.product_id], bindings):
+                override(row, "references")
                 row.version += 1
         except HTTPException as exc:
             detail = exc.detail if isinstance(exc.detail, dict) else {"code": exc.detail}

@@ -485,7 +485,7 @@ export function CreationEditor({
             setError('');
             setPicker(undefined);
           }}
-          onAdd={(operation) => run(() => operation(draft, token), 'references')} />
+          onAdd={({ source }) => run(() => draftWrite(draft, token, '/references', source), 'references')} />
       )}
       {picker === 'case' && (
         <Modal title="添加案例参考" className="case-reference-dialog"

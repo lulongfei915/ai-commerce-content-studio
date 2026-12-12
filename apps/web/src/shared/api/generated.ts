@@ -987,6 +987,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/batches/{media}/reference-images/{reference_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Public Image */
+        get: operations["preview_public_image_api_v1_tasks__task_id__batches__media__reference_images__reference_id__preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/batches/{media}/items/{item_id}": {
         parameters: {
             query?: never;
@@ -2221,6 +2238,13 @@ export interface components {
             submitted_at: string;
             inputs: components["schemas"]["InputSnapshot"];
         };
+        /** BatchReferenceChange */
+        BatchReferenceChange: {
+            /** Id */
+            id: string;
+            /** Source Id */
+            source_id?: string | null;
+        };
         /** BatchSubmission */
         BatchSubmission: {
             /** Idempotency Key */
@@ -2851,6 +2875,8 @@ export interface components {
             expected_version: number;
             /** Prompt */
             prompt: string;
+            /** Reference Changes */
+            reference_changes?: components["schemas"]["BatchReferenceChange"][];
         };
         /** ItemRestore */
         ItemRestore: {
@@ -2949,6 +2975,28 @@ export interface components {
             id: string;
             /** Hidden */
             hidden?: true | null;
+        };
+        /** NumberedReferenceInput */
+        NumberedReferenceInput: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "upload" | "result";
+            /** Source Id */
+            source_id: string;
+            /**
+             * Usage
+             * @default expression
+             * @enum {string}
+             */
+            usage: "product" | "expression";
+            /** Number */
+            number: number;
+            /** File Version */
+            file_version?: number | null;
+            /** Source Version */
+            source_version?: number | null;
         };
         /** OutputState */
         OutputState: {
@@ -3194,6 +3242,11 @@ export interface components {
             items: components["schemas"]["PromptImportItem"][];
             /** Bindings */
             bindings?: components["schemas"]["PromptImageBinding"][];
+            /**
+             * Update Public Images
+             * @default false
+             */
+            update_public_images: boolean;
         };
         /** PromptImportItem */
         PromptImportItem: {
@@ -3246,6 +3299,49 @@ export interface components {
             resolution?: string | null;
             /** Expected Version */
             expected_version: number;
+            /** Reference Images */
+            reference_images?: components["schemas"]["NumberedReferenceInput"][] | null;
+        };
+        /** PublicReference */
+        PublicReference: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "case" | "upload" | "result";
+            /** Source Id */
+            source_id: string;
+            /**
+             * Usage
+             * @default expression
+             * @enum {string}
+             */
+            usage: "product" | "expression" | "composition" | "lighting" | "first_frame" | "last_frame";
+            /** Id */
+            id: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "independent" | "template";
+            /** File Id */
+            file_id: string;
+            /** File Version */
+            file_version: number;
+            /** Source Version */
+            source_version: number;
+            /** Label */
+            label: string;
+            /**
+             * Media
+             * @default image
+             * @enum {string}
+             */
+            media: "image" | "video";
+            /** Number */
+            number: number;
+            /** Product Id */
+            product_id?: string | null;
         };
         /** PublicState */
         PublicState: {
@@ -3271,6 +3367,8 @@ export interface components {
             resolution?: string | null;
             /** Version */
             version: number;
+            /** Reference Images */
+            reference_images?: components["schemas"]["PublicReference"][];
         };
         /** Readiness */
         Readiness: {
@@ -6436,6 +6534,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PublicState"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_public_image_api_v1_tasks__task_id__batches__media__reference_images__reference_id__preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                media: "image" | "video";
+                reference_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

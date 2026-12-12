@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { Session } from '../src/features/auth/session';
 import { BatchCreation } from '../src/features/creation/BatchCreation';
 import { defaults, type Draft } from '../src/features/creation/api';
-import { promptExcerpt } from '../src/features/creation/batch-prompt-import';
+import { promptExcerpt, syncImageRatio } from '../src/features/creation/batch-prompt-import';
 import type { Task } from '../src/features/tasks/api';
 
 const session: Session = {
@@ -51,6 +51,14 @@ test('keeps reference-only and arbitrary video prompts readable in the excerpt',
   expect(promptExcerpt(' \n ')).toEqual({ title: '空提示词', summary: '' });
 });
 
+test('uses the selected image ratio in a single-image expert prompt preview', () => {
+  const prompt = '生成一张宽高比为 1:1 的深棕 POLO 衫尺码说明图。\n\n商品图参考：@图8。';
+  expect(syncImageRatio(prompt, '3:4')).toBe(
+    '生成一张宽高比为 3:4 的深棕 POLO 衫尺码说明图。\n\n商品图参考：@图8。',
+  );
+  expect(promptExcerpt(prompt)).toEqual({ title: '深棕 POLO 衫尺码说明图', summary: '' });
+});
+
 function setup(options: { beforeConfirm?: () => Response; confirm?: Draft[]; viewer?: Session; task?: Task } = {}) {
   const preview = vi.fn(() => Response.json({ filename, items }));
   const add = vi.fn<(body: unknown) => Response>(() => Response.json(options.confirm ?? imported));
@@ -69,9 +77,17 @@ function setup(options: { beforeConfirm?: () => Response; confirm?: Draft[]; vie
     if (url.endsWith('/prompt-imports/upload/references')) return bind(JSON.parse(String(init?.body)));
     if (url.endsWith('/executions') && init?.method === 'POST') return generate(JSON.parse(String(init.body)));
     if (url.includes('/creations?')) return Response.json([original]);
+    if (url.endsWith('/tasks/task/results?history_product=cup')) return Response.json([{
+      version_id: 'result', file_id: 'generated-file', display_name: '历史商品图',
+      media: 'image', version: 3, file_version: 2, previewable: true,
+    }]);
+    if (url.endsWith('/files/uploads')) return Response.json([
+      { id: 'upload-file', filename: '我的商品图.png', content_type: 'image/png', version: 4 },
+    ]);
     if (url.endsWith('/creation-capabilities')) return Response.json({
       sizes: [
-        { ratio: '1:1', resolution: '1K' }, { ratio: '3:4', resolution: '2K' },
+        { ratio: '1:1', resolution: '1K' }, { ratio: '1:1', resolution: '1.5K' },
+        { ratio: '1:1', resolution: '2K' }, { ratio: '3:4', resolution: '2K' },
         { ratio: '9:16', resolution: '2K' },
       ],
       video_models: ['seedance-2.0'], video_resolutions: { 'seedance-2.0': ['720p'] },
@@ -93,6 +109,33 @@ async function openDocument() {
   await screen.findByText('识别到 3 条提示词');
   return trigger;
 }
+
+test('offers only 1K and 2K image sizes when importing prompts', async () => {
+  setup();
+  await openDocument();
+  const dialog = screen.getByRole('dialog', { name: '确认导入图片项' });
+  const size = within(dialog).getByRole('combobox', { name: '图片画幅' });
+  await waitFor(() => expect(size).toBeEnabled());
+  expect(within(size).getAllByRole('option').map((option) => option.textContent)).toEqual([
+    '1:1 · 1K', '1:1 · 2K', '3:4 · 2K', '9:16 · 2K',
+  ]);
+});
+
+test('shows an existing locked delivery size without offering it in the dropdown', async () => {
+  const { add } = setup({ task: {
+    ...task,
+    positions: task.positions.map((position) => position.id === 'slot'
+      ? { ...position, ratio: '1:1', resolution: '1.5K' } : position),
+  } });
+  await openDocument();
+  const dialog = within(screen.getByRole('dialog', { name: '确认导入图片项' }));
+  expect(await dialog.findByRole('textbox', { name: '图片画幅' })).toHaveValue('1:1 · 1.5K');
+  expect(dialog.queryByRole('combobox', { name: '图片画幅' })).not.toBeInTheDocument();
+  fireEvent.click(dialog.getByRole('button', { name: '添加 3 个图片项' }));
+  await waitFor(() => expect(add).toHaveBeenCalledWith(expect.objectContaining({
+    image_size: { ratio: '1:1', resolution: '1.5K' },
+  })));
+});
 
 test('imports the edited selection once, keeps the existing draft and restores focus', async () => {
   const { add, preview } = setup({ beforeConfirm: () => Response.json(
@@ -234,6 +277,28 @@ test('previews a shared reference and restores missing counts after removal', as
   fireEvent.click(within(dialog).getByRole('button', { name: '添加 3 个图片项' }));
   await waitFor(() => expect(add).toHaveBeenCalled());
   expect(add.mock.calls[0][0]).toMatchObject({ bindings: [] });
+});
+
+test.each([
+  ['历史生成', '历史商品图', { kind: 'result', source_id: 'result', source_version: 3, file_version: 2 }],
+  ['我上传的', '我的商品图.png', { kind: 'upload', source_id: 'upload-file', file_version: 4 }],
+])('binds a numbered reference from the shared asset library source %s', async (source, name, asset) => {
+  const { add } = setup();
+  await openDocument();
+  const dialog = screen.getByRole('dialog', { name: '确认导入图片项' });
+  const referenceTrigger = within(dialog).getByRole('button', { name: '选择参考图 @图1' });
+  fireEvent.click(referenceTrigger);
+  fireEvent.click(await screen.findByRole('menuitem', { name: '资产库' }));
+  const library = within(screen.getByRole('dialog', { name: '资产库' }));
+  fireEvent.click(library.getByRole('button', { name: source }));
+  fireEvent.click(await library.findByRole('button', { name }));
+  fireEvent.click(library.getByRole('button', { name: '添加为参考' }));
+  expect(screen.queryByRole('dialog', { name: '资产库' })).not.toBeInTheDocument();
+  expect(within(dialog).getByRole('region', { name: '编号参考图' })).toHaveTextContent(name);
+  fireEvent.click(within(dialog).getByRole('button', { name: '添加 3 个图片项' }));
+  await waitFor(() => expect(add).toHaveBeenCalledWith(expect.objectContaining({
+    bindings: [expect.objectContaining({ number: 1, usage: 'expression', ...asset })],
+  })));
 });
 
 test('keeps product selection and automatically uses main when multiple purposes are available', async () => {

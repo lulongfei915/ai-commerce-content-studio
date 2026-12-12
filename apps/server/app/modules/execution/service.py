@@ -334,7 +334,7 @@ def submit(
     # Auto-approval still requires approved sources when the worker archives the result.
     verify_sources(
         db, tenant, snapshot,
-        allow_pending_canvas=draft.entry == "quick" or not snapshot["skip_review"],
+        allow_pending_canvas=draft.entry in ("quick", "batch") or not snapshot["skip_review"],
     )
     position = None
     if is_video:

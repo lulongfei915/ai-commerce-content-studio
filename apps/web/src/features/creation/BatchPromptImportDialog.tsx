@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { EditOutlined, FileTextOutlined } from '@ant-design/icons';
+import { EditOutlined, FileTextOutlined, PictureOutlined } from '@ant-design/icons';
 
 import { ApiError, apiWrite } from '../../shared/api/client';
 import { Modal } from '../../shared/ui/Modal';
@@ -10,6 +10,8 @@ import {
   syncImageRatio, type PromptDocument, type PromptImageSize, type PromptImportInput,
 } from './batch-prompt-import';
 import type { BatchMedia } from './BatchTabs';
+import { publicBatchImageLimit, publicImagePreview } from './batch-reference-images';
+import { selectableImageSizes } from './imageOptions';
 import { PromptImportBindings, type ImportBindings } from './PromptImportBindings';
 import type { BatchConfig } from './useBatchProgress';
 import { VideoFields } from './VideoFields';
@@ -19,7 +21,7 @@ export type PromptImportContext = {
   path: string;
   token: string;
   beforeWrite: () => Promise<Draft | undefined>;
-  onSaved: (items: Draft[]) => void;
+  onSaved: (items: Draft[], publicImagesUpdated?: boolean) => void;
 };
 
 type DialogProps = PromptImportContext & {
@@ -37,7 +39,7 @@ type PreviewRow = PromptDocument['items'][number] & { chosen: boolean; ratio?: P
 
 function DocumentExample() {
   return <div className="prompt-import-example">
-    <p>支持编号列表，或在每个标题下放置一条提示词代码块。</p>
+    <p>支持编号列表、标题下的提示词代码块，以及单图提示词专家文档。</p>
     <code>0. 白底商品图，产品居中。<br />1. 参考@图1，展示使用场景。</code>
     <code>## 商品卖点图<br />{'```text'}<br />生成一张商品卖点图，保留文案和排版。<br />{'```'}</code>
   </div>;
@@ -106,6 +108,8 @@ function PromptImportForm({
   const [sizeChoice, setSizeChoice] = useState('');
   const [videoChoice, setVideoChoice] = useState<Partial<VideoParameters>>({});
   const [bindings, setBindings] = useState<ImportBindings>({});
+  const [shareImages, setShareImages] = useState(true);
+  const [extraImage, setExtraImage] = useState(false);
   const [caps, setCaps] = useState<Capabilities>();
   const [capsError, setCapsError] = useState(false);
 
@@ -141,12 +145,12 @@ function PromptImportForm({
   const images = caps?.models?.find((model) => model.model === (config?.model ?? defaults.model)
     && model.provider === (config?.provider ?? defaults.provider))?.sizes
     ?? caps?.sizes ?? [];
-  const eligible = images.flatMap<PromptImageSize>(({ ratio, resolution }) =>
-    ratio === '1:1' || ratio === '3:4' || ratio === '4:3' || ratio === '9:16' || ratio === '16:9'
-      ? [{ ratio, resolution }] : []);
   const sizeKey = (value: { ratio?: string | null; resolution?: string | null }) =>
     `${value.ratio}|${value.resolution}`;
-  const sizes = fixed ? eligible.filter((size) => sizeKey(size) === sizeKey(fixed)) : eligible;
+  const supported = fixed ? images.filter((size) => sizeKey(size) === sizeKey(fixed)) : selectableImageSizes(images);
+  const sizes = supported.flatMap<PromptImageSize>(({ ratio, resolution }) =>
+    ratio === '1:1' || ratio === '3:4' || ratio === '4:3' || ratio === '9:16' || ratio === '16:9'
+      ? [{ ratio, resolution }] : []);
   const preferred = sizeChoice || sizeKey({ ratio: config?.ratio ?? defaults.ratio, resolution: config?.resolution ?? defaults.resolution });
   const size = sizes.find((value) => sizeKey(value) === preferred) ?? sizes[0];
   const videoDefaults = { ...defaultVideo, count: config?.count ?? 1,
@@ -162,13 +166,22 @@ function PromptImportForm({
     ? syncImageRatio(row.prompt, size.ratio) : row.prompt;
   const selections = rows.filter((row) => row.chosen);
   const needs = neededImages(selections.map((row) => missingImages(row.prompt)));
-  const incomplete = selections.filter((row) => missingImages(row.prompt).some((number) => !bindings[number])).length;
+  const shared = (config?.reference_images ?? []).filter((ref) => !ref.product_id || ref.product_id === product?.id);
+  const required = needs.length ? needs : extraImage ? [[1, selections.length] as [number, number]] : [];
+  const selectedBindings = required.flatMap(([number]) => bindings[number] ? [bindings[number].input] : []);
+  const updatePublicImages = (!needs.length || shareImages) && selectedBindings.length > 0;
+  const publicLimit = updatePublicImages && new Set([
+    ...(config?.reference_images ?? []).map((ref) => ref.number), ...selectedBindings.map((item) => item.number),
+  ]).size > publicBatchImageLimit;
+  const incomplete = selections.filter((row) => missingImages(row.prompt).some((number) =>
+    !bindings[number] && !shared.some((ref) => ref.number === number))).length;
   const blank = selections.some((row) => !row.prompt.trim());
   const tooLong = selections.some((row) => [...format(row)].length > maxPromptLength);
   const remaining = limit ?? available;
   const overLimit = selections.length > remaining;
-  const issue = error || (overLimit ? `当前最多可再添加 ${remaining} 个待提交项，请调整勾选。` : '');
-  const canAdd = slot && !(working || specConflict || blank || tooLong || overLimit)
+  const issue = error || (overLimit ? `当前最多可再添加 ${remaining} 个待提交项，请调整勾选。` : '')
+    || (publicLimit ? `公共设置最多保存 ${publicBatchImageLimit} 张参考图。${needs.length ? '可取消同步，仅为本次导入绑定参考图。' : ''}` : '');
+  const canAdd = slot && !(working || specConflict || blank || tooLong || overLimit || publicLimit)
     && (!image || size) && selections.length;
 
   function changeScope() {
@@ -176,6 +189,8 @@ function PromptImportForm({
     setSizeChoice('');
     setVideoChoice({});
     setBindings({});
+    setExtraImage(false);
+    setShareImages(true);
     setError('');
   }
 
@@ -188,10 +203,11 @@ function PromptImportForm({
     if (saving.current || !canAdd || !slot) return;
     const data: Omit<PromptImportInput, 'idempotency_key'> = {
       filename: document.filename, position_id: slot.id,
+      update_public_images: updatePublicImages,
       items: selections.map((item) => ({ number: item.number, prompt: format(item) })),
       ...(size && image ? { image_size: size } : {}),
       ...(!image && Object.keys(videoChoice).length ? { video_parameters: videoChoice } : {}),
-      bindings: needs.flatMap(([number]) => bindings[number] ? [bindings[number].input] : []),
+      bindings: selectedBindings,
     };
     const payload = JSON.stringify(data);
     if (request.current?.payload !== payload) request.current = { key: crypto.randomUUID(), payload };
@@ -200,7 +216,7 @@ function PromptImportForm({
     setError('');
     try {
       await beforeWrite();
-      onSaved(await apiWrite<Draft[]>(path, token, { ...data, idempotency_key: request.current.key }));
+      onSaved(await apiWrite<Draft[]>(path, token, { ...data, idempotency_key: request.current.key }), updatePublicImages);
     } catch (cause) {
       if (cause instanceof ApiError && cause.available !== undefined) setLimit(cause.available);
       setError(importError(cause));
@@ -240,15 +256,19 @@ function PromptImportForm({
           </select>
         </label>}
         {image ? <label>图片画幅
-          <select disabled={!sizes.length} value={size ? sizeKey(size) : ''} onChange={(event) => {
-            setSizeChoice(event.target.value);
-            setError('');
-          }}>
-            {!size && <option value="">{caps ? '无可用规格' : '正在读取规格…'}</option>}
-            {sizes.map((option) => <option key={sizeKey(option)} value={sizeKey(option)}>
-              {option.ratio} · {option.resolution}
-            </option>)}
-          </select>
+          <span className="prompt-import-image-size">
+            <PictureOutlined aria-hidden="true" />
+            {fixed && size ? <input type="text" readOnly value={`${size.ratio} · ${size.resolution}`} />
+              : <select disabled={!size} value={size ? sizeKey(size) : ''} onChange={(event) => {
+                setSizeChoice(event.target.value);
+                setError('');
+              }}>
+                {!size && <option value="">{caps ? '无可用规格' : '正在读取规格…'}</option>}
+                {sizes.map((option) => <option key={sizeKey(option)} value={sizeKey(option)}>
+                  {option.ratio} · {option.resolution}
+                </option>)}
+              </select>}
+          </span>
         </label> : <VideoFields value={video} onChange={(next) => {
           setVideoChoice(Object.fromEntries(Object.entries(next).filter(
             ([key, value]) => value !== videoDefaults[key as keyof VideoParameters],
@@ -262,8 +282,12 @@ function PromptImportForm({
       </p>}
       {capsError && <p className="work-error" role="alert">图片规格读取失败。 <button type="button"
         onClick={() => { setCapsError(false); setRetryCaps((value) => value + 1); }}>重试</button></p>}
-      <PromptImportBindings needs={needs} product={product} token={token} disabled={working}
-        bindings={bindings} onBusy={onBusy} onChange={(number, binding) => {
+      {!needs.length && !extraImage && <button type="button" className="prompt-import-text-button prompt-import-extra"
+        disabled={working || !product || !selections.length} onClick={() => setExtraImage(true)}>添加共用参考图</button>}
+      <PromptImportBindings needs={required} taskId={task.id} product={product} token={token} disabled={working}
+        bindings={bindings} onBusy={onBusy} defaults={Object.fromEntries(shared.map((ref) => [ref.number, {
+          label: `${ref.label} · 公共设置`, preview: publicImagePreview(path.slice(0, -'/prompt-imports'.length), ref),
+        }]))} onChange={(number, binding) => {
           setBindings((previous) => {
             const next = { ...previous };
             if (binding) next[number] = binding;
@@ -272,6 +296,11 @@ function PromptImportForm({
           });
           setError('');
         }} />
+      {selectedBindings.length > 0 && <label className="work-check prompt-import-sync">
+        <input type="checkbox" checked={!needs.length || shareImages} disabled={working || !needs.length}
+          onChange={(event) => setShareImages(event.target.checked)} />
+        同步到公共设置（替换同编号参考图）
+      </label>}
       <div className="prompt-import-list">
         <div className="prompt-import-list-heading">
           <label>

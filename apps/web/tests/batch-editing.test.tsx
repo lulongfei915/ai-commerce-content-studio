@@ -5,7 +5,7 @@ import type { components } from '../src/shared/api/generated';
 import { BatchCreation } from '../src/features/creation/BatchCreation';
 import { BatchItemScope } from '../src/features/creation/BatchItemScope';
 import { defaults, type Draft } from '../src/features/creation/api';
-import type { BatchExecution } from '../src/features/creation/useBatchProgress';
+import type { BatchConfig, BatchExecution } from '../src/features/creation/useBatchProgress';
 import type { Session } from '../src/features/auth/session';
 import type { Task } from '../src/features/tasks/api';
 
@@ -38,6 +38,7 @@ function setup(
   rows: BatchExecution[] = [],
   record?: () => Response,
   viewer = session,
+  config: BatchConfig = { ...defaults, prompt: '公共提示词', version: 1 },
 ) {
   const media = item.purpose === 'video' ? 'video' : 'image';
   const submit = vi.fn<(body: unknown) => Response>(() => Response.json(rows));
@@ -45,6 +46,7 @@ function setup(
     ...item, version: 2, parameters: defaults, batch_overrides: ['prompt'],
   }));
   const readiness = vi.fn(() => Response.json({ issues }));
+  const savePublic = vi.fn((body: BatchConfig) => Response.json({ ...body, version: config.version + 1 }));
   vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
     matches: query === '(min-width: 1100px)', addEventListener: vi.fn(), removeEventListener: vi.fn(),
     addListener: vi.fn(), removeListener: vi.fn(),
@@ -53,7 +55,9 @@ function setup(
     if (url.includes('/creations?entry=batch')) return Response.json([item]);
     if (url.includes('/creations?entry=')) return Response.json([]);
     if (url.includes('/templates?') || url.includes('/cases?')) return Response.json({ items: [] });
-    if (url.endsWith(`/batches/${media}`)) return Response.json({ ...defaults, prompt: '公共提示词', version: 1 });
+    if (url.endsWith(`/batches/${media}`)) {
+      return init?.method === 'PUT' ? savePublic(JSON.parse(String(init.body))) : Response.json(config);
+    }
     if (url.endsWith(`/batches/${media}/executions`)) {
       return init?.method === 'POST' ? submit(JSON.parse(String(init.body))) : Response.json(rows);
     }
@@ -68,7 +72,7 @@ function setup(
   const currentTask = { ...task, positions: task.positions.map((position) => ({ ...position, purpose: item.purpose })) };
   render(<BatchCreation task={currentTask} session={viewer} categories={[]} onDirty={() => {}}
     resultsError={false} refreshResults={() => {}} />);
-  return { readiness, restore, submit };
+  return { readiness, restore, submit, savePublic };
 }
 
 test('batch offers main-image white background inline and opens cases from the reference menu', async () => {
@@ -87,6 +91,39 @@ test.each(['main', 'video'] as const)('batch %s keeps public settings without an
   await screen.findByRole('textbox', { name: '提示词' });
   expect(screen.getByRole('button', { name: /^公共设置/ })).toBeVisible();
   expect(screen.queryByRole('button', { name: '创作设置' })).not.toBeInTheDocument();
+});
+
+test('public settings can clear twenty reference images or reset the entire configuration', async () => {
+  const references: NonNullable<BatchConfig['reference_images']> = Array.from({ length: 20 }, (_, index) => ({
+    number: index + 1, id: `ref-${index}`, source_id: `file-${index}`, file_id: `file-${index}`,
+    kind: 'upload', media: 'image', usage: 'expression', origin: 'independent',
+    label: `图片 ${index + 1}`, file_version: 1, source_version: 1,
+  }));
+  const { savePublic } = setup([], draft, [], undefined, session, {
+    ...defaults, ratio: '3:4', resolution: '2K', prompt: '商品特写', version: 3, reference_images: references,
+  });
+  const trigger = await screen.findByRole('button', { name: '公共设置' });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  fireEvent.click(trigger);
+  const panel = within(await screen.findByRole('complementary', { name: '公共设置' }));
+  expect(panel.getByText('20 / 20')).toBeVisible();
+  expect(panel.getByRole('button', { name: '上传参考图' })).toBeDisabled();
+  expect(panel.getByRole('button', { name: '更换参考图 @图20' })).toBeEnabled();
+
+  fireEvent.click(panel.getByRole('button', { name: '清空参考图' }));
+  expect(panel.getByText('0 / 20')).toBeVisible();
+  expect(panel.getByRole('button', { name: '上传参考图' })).toBeEnabled();
+  expect(panel.getByRole('textbox', { name: '提示词' })).toHaveTextContent('商品特写');
+  expect(panel.getByRole('button', { name: '画面规格，3:4 · 2K' })).toBeVisible();
+
+  fireEvent.click(panel.getByRole('button', { name: '恢复默认' }));
+  expect(panel.getByRole('textbox', { name: '提示词' })).toHaveTextContent(/^$/);
+  expect(panel.getByRole('button', { name: '画面规格，1:1 · 1K' })).toBeVisible();
+  expect(savePublic).toHaveBeenCalledTimes(0);
+  fireEvent.click(panel.getByRole('button', { name: '应用设置' }));
+  await waitFor(() => expect(savePublic).toHaveBeenCalledWith({
+    expected_version: 3, count: 1, prompt: '', reference_images: [],
+  }));
 });
 
 test('a batch image with a legacy output count still offers one image and no count selector', async () => {
@@ -205,13 +242,14 @@ const submitted: BatchExecution = {
   },
 };
 
-test('opens a prompt-only editor for regenerating a submitted batch item', async () => {
+test('opens a prompt and reference editor for regenerating a submitted batch item', async () => {
   setup([], draft, [submitted]);
 
   fireEvent.click(await screen.findByRole('button', { name: '第 01 项更多操作' }));
   fireEvent.click(await screen.findByRole('menuitem', { name: '编辑' }));
 
   expect(await screen.findByRole('textbox', { name: '提示词' })).toHaveTextContent('白底');
+  expect(screen.getByRole('button', { name: '上传参考图' })).toBeEnabled();
   expect(screen.getByRole('button', { name: '保存并重新生成' })).toBeDisabled();
 });
 

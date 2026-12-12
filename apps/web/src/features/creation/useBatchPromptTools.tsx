@@ -56,9 +56,9 @@ export function useBatchPromptTools({ path: batchPath, media, config, pending, u
   const overlay = workflow && ('file' in workflow
     ? <BatchPromptImportDialog {...context} file={workflow.file} trigger={workflow.trigger} path={path}
       media={media} config={config} available={Math.max(0, maxBatchItems - pending.length)} onClose={close}
-      onSaved={(items) => {
-        context.onSaved(items);
-        setNotice({ media, text: `已添加 ${items.length} 个${media === 'image' ? '图片项' : '视频项'}` });
+      onSaved={(items, publicImagesUpdated) => {
+        context.onSaved(items, publicImagesUpdated);
+        setNotice({ media, text: `已添加 ${items.length} 个${media === 'image' ? '图片项' : '视频项'}${publicImagesUpdated ? '，已同步公共参考图' : ''}` });
         close();
       }} />
     : <BatchPromptRepairDialog {...context} path={path} group={workflow.group} trigger={workflow.trigger}

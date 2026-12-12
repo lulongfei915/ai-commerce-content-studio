@@ -23,7 +23,7 @@ import { batchItemTitle } from './batch-labels';
 import { submissionKey } from './batch-prompt-import';
 import { ReuseConfiguration } from './ReuseBatchConfiguration';
 import { changeResultVisibility, type TaskResult } from './results';
-import { BatchPromptReworkEditor } from './BatchPromptReworkEditor';
+import { BatchPromptReworkEditor, type BatchReferenceChange, type BatchReworkEdits } from './BatchPromptReworkEditor';
 import { activeImageStatuses, archivedImageStatuses, canRetryExecution } from './useImageExecution';
 import './batch-creation.css';
 
@@ -58,7 +58,7 @@ export function BatchCreation({
   const [resultNotice, setResultNotice] = useState('');
   const [unselectedItems, setUnselectedItems] = useState<Set<string>>(() => new Set());
   const [edits, setEdits] = useState<DraftEdits>();
-  const [promptDrafts, setPromptDrafts] = useState<Record<string, string>>({});
+  const [promptDrafts, setPromptDrafts] = useState<Record<string, BatchReworkEdits>>({});
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<
     'edit' | 'prompt' | 'scope' | 'reuse' | 'outputs' | 'public'
@@ -69,6 +69,7 @@ export function BatchCreation({
     product?: Task['products'][number];
   }>();
   const [config, setConfig] = useState<BatchConfig>();
+  const [configRevision, setConfigRevision] = useState(0);
   const [publicEdits, setPublicEdits] = useState<BatchConfig>();
   const [invalid, setInvalid] = useState<string>();
   const [submitError, setSubmitError] = useState<{ message: string; code?: string }>();
@@ -194,7 +195,7 @@ export function BatchCreation({
       })
       .catch(() => {});
     return () => request.abort();
-  }, [batchPath]);
+  }, [batchPath, configRevision]);
   const firstId = current[0]?.id;
   const firstSubmitted = firstId !== undefined && executions.has(firstId);
   const loaded = Boolean(items && progress.rows);
@@ -271,7 +272,13 @@ export function BatchCreation({
     disabled: busy || !loaded,
     invalidReference: /^(?:video_)?reference_/.test(submitError?.code ?? '') ? invalid : undefined,
     beforeWrite: preserveEdits,
-    onSaved: (drafts) => drafts.forEach(save),
+    onSaved: (drafts, publicImagesUpdated) => {
+      drafts.forEach(save);
+      if (publicImagesUpdated) {
+        setRetry((n) => n + 1);
+        setConfigRevision((n) => n + 1);
+      }
+    },
   });
 
   function navigate(action: () => void) {
@@ -398,7 +405,7 @@ export function BatchCreation({
     }
   }
 
-  async function regeneratePrompt(prompt: string) {
+  async function regeneratePrompt(prompt: string, referenceChanges: BatchReferenceChange[]) {
     if (!draft || !progress.rows) return;
     setBusy(true);
     setError('');
@@ -409,21 +416,22 @@ export function BatchCreation({
         {
           expected_version: draft.version,
           prompt,
+          ...(referenceChanges.length > 0 && { reference_changes: referenceChanges }),
         },
         'PATCH',
       );
       save(updated);
+      setPromptDrafts((current) => {
+        const next = { ...current };
+        delete next[updated.id];
+        return next;
+      });
       const entries = [{ id: updated.id, expected_version: updated.version }];
       const rows = await apiWrite<BatchExecution[]>(`${batchPath}/executions`, token, {
         idempotency_key: await submissionKey(entries),
         items: entries,
       });
       progress.update(rows);
-      setPromptDrafts((current) => {
-        const next = { ...current };
-        delete next[updated.id];
-        return next;
-      });
       setPanel('outputs');
     } finally {
       setBusy(false);
@@ -527,6 +535,10 @@ export function BatchCreation({
           quality: publicEdits.quality,
           ratio: publicEdits.ratio,
           resolution: publicEdits.resolution,
+          reference_images: publicEdits.reference_images?.map(({ number, kind, source_id, usage, file_version, source_version }) => ({
+            number, kind: kind === 'result' ? 'result' : 'upload', source_id, usage: usage === 'product' ? 'product' : 'expression',
+            file_version, source_version,
+          })),
         },
         'PUT',
       );
@@ -914,16 +926,18 @@ export function BatchCreation({
               <BatchPromptReworkEditor
                 key={draft.id}
                 draft={draft}
-                prompt={promptDrafts[draft.id] ?? draft.prompt}
+                edits={promptDrafts[draft.id]}
+                token={token}
                 busy={busy}
-                onChange={(prompt) =>
+                onBusy={setBusy}
+                onChange={(edit) =>
                   setPromptDrafts((current) => {
-                    if (prompt === draft.prompt) {
+                    if (!edit) {
                       const next = { ...current };
                       delete next[draft.id];
                       return next;
                     }
-                    return { ...current, [draft.id]: prompt };
+                    return { ...current, [draft.id]: edit };
                   })
                 }
                 onRegenerate={regeneratePrompt}
@@ -934,7 +948,11 @@ export function BatchCreation({
                 alert={alert}
                 config={publicEdits ?? config}
                 image={media === 'image'}
+                saved={config}
+                path={batchPath}
+                token={token}
                 busy={busy}
+                onBusy={setBusy}
                 dirty={Boolean(publicEdits)}
                 onChange={setPublicEdits}
                 onSubmit={() => void savePublic()}

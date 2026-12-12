@@ -42,7 +42,7 @@ export function BatchPromptRepairDialog({ group, task, path, trigger, token, bef
       <div><strong>{group.source.filename}</strong><small>{product?.name} · {product?.sku}</small></div>
     </div>
     <div className="prompt-import-scroll">
-      <PromptImportBindings needs={group.needs} product={product} token={token} disabled={busy}
+      <PromptImportBindings needs={group.needs} taskId={task.id} product={product} token={token} disabled={busy}
         bindings={bindings} onBusy={setUploading} onChange={(number, material) => {
           setBindings((previous) => {
             const next = { ...previous };

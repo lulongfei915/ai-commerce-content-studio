@@ -413,7 +413,7 @@ export function QuickCreation({
         <CreationAssetLibrary key={product.id} taskId={task.id} productId={product.id} sku={product.sku}
           video={isVideo} references={references} busy={disabled}
           error={editorFeedback?.message} onClose={closePromptTool}
-          onAdd={(operation) => addMaterial((draft) => operation(draft, token))} />
+          onAdd={({ source }) => addMaterial((draft) => draftWrite(draft, token, '/references', source))} />
       )}
     </section>
   );

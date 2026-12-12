@@ -38,12 +38,13 @@ def is_quick_history_source(
 def result_reference_status_allowed(
     output: CreationOutput, source: Creation, file: PrivateFile | None, target: Mapping[str, object]
 ) -> bool:
-    return output.status == "approved" or is_quick_history_source(output, source, file, target) or (
-        target.get("entry") == "canvas"
-        and target.get("task_id") == source.task_id
-        and target.get("product_id") == source.product_id
-        and pending_canvas_image(output, source, file)
-    )
+    if output.status == "approved" or is_quick_history_source(output, source, file, target):
+        return True
+    if target.get("task_id") != source.task_id or target.get("product_id") != source.product_id:
+        return False
+    if target.get("entry") == "batch":
+        return quick_history_image(output, source, file)
+    return target.get("entry") == "canvas" and pending_canvas_image(output, source, file)
 
 
 def references_creation(

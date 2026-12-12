@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 
 from app.adapters.ark_image import ArkImageClient, ImageGenerationResponse
 from app.modules.assets.models import PrivateFile
+from app.modules.creation.capabilities import ImageParameters
 from app.modules.creation.models import Creation, CreationOutput
 from app.modules.delivery.service import has_reservation
 from app.modules.execution import runner
@@ -341,7 +342,7 @@ def test_batch_public_gpt_settings_apply_to_inheriting_items(client, db, monkeyp
     }
     response = client.put(path, headers=headers, json={"expected_version": 0, **parameters})
     assert response.status_code == 200, response.text
-    assert response.json() == {"version": 1, "prompt": "", **parameters}
+    assert response.json() == {"version": 1, "prompt": "", "reference_images": [], **parameters}
     assert client.get(f"{API}/creations/{inherited['id']}").json()["parameters"] == parameters
     assert client.get(f"{API}/creations/{manual['id']}").json()["parameters"] == {
         **manual_parameters, "ratio": "1:1", "resolution": "1K", "count": 1,
@@ -354,6 +355,53 @@ def test_batch_public_gpt_settings_apply_to_inheriting_items(client, db, monkeyp
     )
     assert restored.status_code == 200, restored.text
     assert restored.json()["parameters"] == parameters
+
+
+def test_batch_public_settings_accept_twenty_references_and_reset_inherited_values(client, db):
+    headers, red, _, task = setup_task(client, db)
+    inherited = create_draft(client, headers, task, red, entry="batch", prompt="")
+    manual = create_draft(client, headers, task, red, entry="batch", primary=False, prompt="自定义")
+    manual = add_product_photo_reference(client, headers, manual, red["photos"][0])
+    path = f"{API}/tasks/{task['id']}/batches/image"
+    images = []
+    for number in range(1, 22):
+        source = f"public-{number}"
+        photo(db, source, "alpha", "alice")
+        images.append({"number": number, "kind": "upload", "source_id": source})
+    settings = {"prompt": "公共提示词 @图20", "ratio": "3:4", "resolution": "2K"}
+    saved = client.put(path, headers=headers, json={
+        "expected_version": 0, **settings, "reference_images": images[:20],
+    })
+    assert saved.status_code == 200, saved.text
+    assert len(saved.json()["reference_images"]) == 20
+    inherited_url = f"{API}/creations/{inherited['id']}"
+    current = client.get(inherited_url).json()
+    ref, = current["references"]
+    assert ref["file_id"] == "public-20"
+    assert current["prompt"] == f"公共提示词 [[ref:{ref['id']}]]"
+    assert create_draft(
+        client, headers, task, red, entry="batch", primary=False, prompt="",
+    )["references"] == [ref]
+    rejected = client.put(path, headers=headers, json={
+        "expected_version": saved.json()["version"], **settings, "reference_images": images,
+    })
+    assert rejected.status_code == 422, rejected.text
+    assert client.get(path).json() == saved.json()
+
+    reset = client.put(path, headers=headers, json={
+        "expected_version": saved.json()["version"],
+        "prompt": "", "count": 1, "reference_images": [],
+    })
+    assert reset.status_code == 200, reset.text
+    assert reset.json()["reference_images"] == []
+    assert client.get(path).json() == reset.json()
+    cleared = client.get(inherited_url).json()
+    assert cleared["prompt"] == ""
+    assert cleared["references"] == []
+    assert cleared["parameters"] == ImageParameters().model_dump()
+    retained = client.get(f"{API}/creations/{manual['id']}").json()
+    assert retained["prompt"] == manual["prompt"]
+    assert retained["references"] == manual["references"]
 
 
 def test_batch_scope_change_clears_old_sku_references_and_can_restore_defaults(client, db):
@@ -403,3 +451,40 @@ def test_batch_scope_change_clears_old_sku_references_and_can_restore_defaults(c
         f"{item}?expected_version={restored.json()['version']}", headers=headers,
     ).status_code == 204
     assert client.get(f"{API}/tasks/{task['id']}/creations?entry=batch").json() == []
+
+
+def test_submitted_batch_item_accepts_reference_only_replacement(client, db, monkeypatch):
+    headers, product, _, task = setup_task(client, db)
+    photo(db, "replacement", "alpha", "alice")
+    settings = get_settings()
+    monkeypatch.setattr(settings, "image_budget_cents", 10)
+    monkeypatch.setattr(settings, "image_ceiling_cents", 1)
+    item = create_draft(client, headers, task, product, entry="batch")
+    item = add_product_photo_reference(client, headers, item, product["photos"][0])
+    ref, = item["references"]
+    base = f"{API}/tasks/{task['id']}/batches/image"
+    first = client.post(f"{base}/executions", headers=headers, json={
+        "idempotency_key": "initial-reference-run",
+        "items": [{"id": item["id"], "expected_version": item["version"]}],
+    })
+    assert first.status_code == 202, first.text
+    db.get_one(CreationOutput, first.json()[0]["execution"]["outputs"][0]["id"]).status = (
+        "pending_review"
+    )
+    db.commit()
+    updated = client.patch(f"{base}/items/{item['id']}/prompt", headers=headers, json={
+        "expected_version": item["version"], "prompt": item["prompt"],
+        "reference_changes": [{"id": ref["id"], "source_id": "replacement"}],
+    })
+    assert updated.status_code == 200, updated.text
+    latest, = updated.json()["references"]
+    assert (latest["id"], latest["source_id"]) == (ref["id"], "replacement")
+    record = client.get(f"{base}/executions/{first.json()[0]['execution']['id']}/record").json()
+    assert record["inputs"]["draft"]["references"][0]["source_id"] == ref["source_id"]
+    second = client.post(f"{base}/executions", headers=headers, json={
+        "idempotency_key": "replaced-reference-run",
+        "items": [{"id": item["id"], "expected_version": updated.json()["version"]}],
+    })
+    assert second.status_code == 202, second.text
+    record = client.get(f"{base}/executions/{second.json()[0]['execution']['id']}/record").json()
+    assert record["inputs"]["draft"]["references"][0]["source_id"] == "replacement"

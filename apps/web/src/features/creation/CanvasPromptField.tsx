@@ -61,7 +61,7 @@ export function DraftPromptField({ text, prompt, busy, onChange }: PromptFieldPr
 
 export function CanvasPromptField({
   control, prompt, video, busy, references, materials = [], preview, onChange, onAttach,
-  variant = 'canvas', referenceLabel, audio = false, errorId, generateButton,
+  variant = 'canvas', referenceLabel, audio = false, errorId, generateButton, placeholder: placeholderText,
 }: PromptFieldProps & {
   control?: RefObject<CanvasPromptHandle>;
   video: boolean;
@@ -73,6 +73,7 @@ export function CanvasPromptField({
   referenceLabel?: (ref: Reference) => string;
   audio?: boolean;
   errorId?: string;
+  placeholder?: string;
   generateButton?: RefObject<HTMLButtonElement>;
 }) {
   const id = useId();
@@ -101,8 +102,8 @@ export function CanvasPromptField({
   const open = Boolean(mention);
   const quickAnchor = quick ? mention?.start : undefined;
   const guidance = video ? '描述场景、动作和镜头' : canvas ? '描述想生成的图片' : '描述画面、光线和构图';
-  const placeholder = audio ? '输入完整台词，并描述语言、音色、语速、配乐或环境声'
-    : `${guidance}，${canvas ? '可输入 @ 引用素材' : labels.hint}`;
+  const placeholder = placeholderText ?? (audio ? '输入完整台词，并描述语言、音色、语速、配乐或环境声'
+    : `${guidance}，${canvas ? '可输入 @ 引用素材' : labels.hint}`);
   const editor = useCanvasPromptEditor(mount, {
     prompt,
     maxLength: audio ? 10000 : undefined,

@@ -209,7 +209,9 @@ def create_creation(
             override(item, "ratio", "resolution")
         if data.purpose != "video":
             item.parameters = {**item.parameters, "count": 1}
-            validate_parameters(ImageParameters.model_validate(item.parameters))
+            validate_parameters(
+                ImageParameters.model_validate(item.parameters), len(item.references or []),
+            )
     db.add(item)
     db.commit()
     return view(item)
